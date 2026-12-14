@@ -23,7 +23,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # The +1 here is only a placeholder: CI passes --build-number=<github run
 # number>, which is what becomes the Android versionCode. That has to rise on
 # every build or Android refuses the install, and a run number always does.
-version: 1.12.67+1
+version: 1.12.68+1
 
 environment:
   sdk: ^3.11.1
@@ -69,6 +69,9 @@ dependencies:
   image: ^4.12.0
   workmanager: ^0.10.10
   in_app_update: ^5.0.0
+  # Location "All the time" asked on its own (v1.12.68): geolocator asks for
+  # it with the location the app already has, which Android 11+ ignores.
+  permission_handler: ^11.4.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
