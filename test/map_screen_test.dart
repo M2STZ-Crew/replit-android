@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/report_queue.dart';
+import 'package:replit/location/closed_alerts.dart';
 import 'package:replit/location/live_position.dart';
 import 'package:replit/location/last_place.dart';
 import 'package:replit/widgets/responsive_frame.dart';
@@ -149,7 +150,9 @@ void main() {
   );
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // The notice for fire alerts with the app closed (v1.12.67) was offered
+    // already: it opens over the map once, which its own test below checks.
+    SharedPreferences.setMockInitialValues({ClosedAlerts.offeredKey: true});
     GeolocatorPlatform.instance = _HereGeo();
     // A fix an earlier test's map offered must not stand in for this one's.
     LivePosition.instance.here.value = null;
@@ -244,6 +247,29 @@ void main() {
       },
     );
   }
+
+  // v1.12.67: Google Play asks that the notice show in the app's normal
+  // use, not only in a settings screen.
+  testWidgets('location allowed while in use: the notice for fire alerts '
+      'with the app closed, once', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pump(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    final notice = find.byKey(const ValueKey('closed-alerts-notice'));
+    expect(notice, findsOneWidget);
+    expect(
+      find.textContaining('even when the app is closed or not in use'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Not now'));
+    // The dialog's way out, frame by frame (the map never settles).
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(notice, findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(ClosedAlerts.offeredKey), isTrue);
+  });
 
   // 8 November: the map is the resident's home screen.
   testWidgets('"There\'s a new update!" above the chips while one is '

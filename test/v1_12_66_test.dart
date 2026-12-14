@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -11,31 +9,10 @@ import 'package:replit/api/api_client.dart';
 import 'package:replit/screens/area_detail_screen.dart';
 import 'package:replit/theme.dart';
 
-/// v1.12.66: a fire's alert checks where the resident is when it is opened,
-/// and neither copy asks for location "All the time" (27 Nov 2026).
+/// v1.12.66: a fire's alert checks where the resident is when it is opened
+/// (27 Nov 2026). It also left location "All the time" out of both copies,
+/// which v1.12.67 brought back (test/v1_12_67_test.dart).
 void main() {
-  group('no location "All the time" in either copy', () {
-    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
-
-    test('the manifest and the build do not ask for it', () {
-      expect(manifest, isNot(contains('ACCESS_BACKGROUND_LOCATION')));
-      expect(manifest, isNot(contains('backgroundLocationPermission')));
-      expect(gradle, isNot(contains('ACCESS_BACKGROUND_LOCATION')));
-      expect(gradle, isNot(contains('backgroundLocationPermission')));
-    });
-
-    test('Profile no longer offers fire alerts with the app closed', () {
-      final profile = File(
-        'lib/screens/profile_screen.dart',
-      ).readAsStringSync();
-      expect(profile, isNot(contains('Fire alerts with the app closed')));
-      expect(profile, isNot(contains('LocationPermission.always')));
-    });
-  });
-
   group('a fire near you, checked as you open it', () {
     Map<String, dynamic> area({String status = 'verified'}) => {
       'id': 'a1',

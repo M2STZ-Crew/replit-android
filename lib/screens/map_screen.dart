@@ -29,6 +29,7 @@ import 'directions_screen.dart';
 import '../widgets/you_are_here.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/responsive_frame.dart';
+import '../location/closed_alerts.dart';
 import '../location/last_place.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/fire_names.dart';
@@ -570,6 +571,9 @@ class _MapScreenState extends State<MapScreen> {
       });
       // Also where the live stream starts, now that permission is settled.
       LivePosition.instance.offer(here, accuracy: pos.accuracy);
+      // Location is allowed while in use: once, RepLiT's notice for fire
+      // alerts with the app closed (v1.12.67).
+      unawaited(ClosedAlerts.offerOnce(context));
       LastPlace.remember(here);
       if (recenter) _bringTo(here);
       _streetFrom = here;

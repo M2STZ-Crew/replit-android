@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_updates.dart';
+import 'play_updates.dart';
 import '../store_build.dart';
 
 /// "There's a new update!" (WHAT'S NEXT, 1.1), on the home screens.
@@ -23,6 +24,10 @@ import '../store_build.dart';
 /// told a newer version is out, to install with Sideloadly as before, since
 /// nothing sideloaded can update itself (only Android installs:
 /// [AppUpdates.supported]).
+///
+/// Google Play's copy had no banner from v1.12.44, since Play updates it.
+/// Since v1.12.67 it asks Google Play instead of GitHub (PlayUpdates), so the
+/// banner shows only once Play has the new version for this phone.
 abstract final class UpdateNudge {
   /// Coming back to the front looks again only this long after the last look.
   static const Duration every = Duration(minutes: 15);
@@ -43,14 +48,11 @@ abstract final class UpdateNudge {
 
   /// Look as the app opens, however recent the last look was.
   static Future<void> start() async {
-    // A Google Play copy is updated by Play (v1.12.44): no banner from GitHub.
-    if (StoreBuild.play) return;
     await _look();
   }
 
   /// Look on coming back to the front, unless one looked in the last [every].
   static Future<void> maybeCheck() async {
-    if (StoreBuild.play) return;
     final last = _lookedAt;
     if (last != null && now().difference(last) < every) return;
     await _look();
@@ -60,7 +62,9 @@ abstract final class UpdateNudge {
     if (!AppUpdates.canTell || _looking) return;
     _looking = true;
     try {
-      final found = await AppUpdates.check();
+      final found = StoreBuild.play
+          ? await PlayUpdates.check()
+          : await AppUpdates.check();
       // No answer (offline, GitHub down): what is shown stays, and the next
       // look tries again.
       if (found is UpdateCheckFailed) return;

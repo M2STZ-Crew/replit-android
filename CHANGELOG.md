@@ -7,6 +7,55 @@ nothing shows it — the version alone names a release everywhere.
 
 ---
 
+## v1.12.67 — 14 December 2026 — Fire alerts with the app closed; staff on Google Play
+
+Goes with backend v1.12.53; no server change. Google Play's production access
+was granted after the closed test (14 Dec 2026).
+
+- **Fire alerts with the app closed, in both copies** (14 Dec 2026: "the
+  corroboration is the main feature of replit"; answered "Restore the
+  original"). `ACCESS_BACKGROUND_LOCATION` is back, and with it the
+  closed-app reports v1.12.63 had (`LocationBeacon`: every 15 minutes through
+  WorkManager while closed, every 5 minutes while open), so "Do you see it
+  too?" reaches residents within 100 m of a new report again with RepLiT
+  closed. Opening a fire still checks where the resident is (v1.12.66).
+- **RepLiT's notice comes before Android's question** (`ClosedAlerts`), as
+  Google Play requires for location in the background: in Play's own words,
+  "RepLiT collects location data to enable fire alerts near you and "Do you
+  see it too?" checks, even when the app is closed or not in use", what it is
+  for, and that it is never used for ads. The map shows it once, after
+  location is allowed while in use; Profile's "Fire alerts with the app
+  closed" shows it whenever the resident wants. Android asks only after
+  Allow; Not now asks nothing.
+- **Coordinators and responders sign in to Google Play's copy** (14 Dec:
+  "they will not download a separate app such as the apk"). `WebOnly` refuses
+  only Admins again, in both copies. The responders' location foreground
+  service (`FOREGROUND_SERVICE_LOCATION`) is declared in both copies again, so
+  a dispatched responder's location keeps going with the screen off.
+- **Google Play's copy asks Google Play for updates** (14 Dec: "if they
+  press the update button" it goes to Google Play; answered "Ask Google
+  Play"). `PlayUpdates` uses Play's in-app updates (`in_app_update`): "There's
+  a new update!" shows only once Play has the new version for that phone, and
+  UPDATE opens Play's own update screen. Check for updates asks Play too. A
+  copy Play did not install is told it cannot reach Google Play, with a
+  button to RepLiT's Play page.
+- **The APK page's copy can be moved to Google Play** (answered "Move them to
+  Play"). When a release's `latest.json` says `switch_to_play`, its update
+  sheet explains the switch (open Google Play, Uninstall then Install there,
+  sign in with the same email and password; the account and reports stay)
+  and still offers "Update without Google Play" for phones without it. CI
+  writes `switch_to_play` from the repository variable `PLAY_SWITCH`, to be
+  set only once Google Play has a version staff can sign in to; until then
+  the APK updates itself as before.
+- **Update notes in general words** (14 Dec: "put the description of the
+  updates in a general way like "bug fixes..."" ; answered "General for
+  users"). What people read — the update sheet, the GitHub release, Google
+  Play's What's new — is the pull request's "What's new" in plain words, or
+  "Bug fixes and improvements." without one. This changelog keeps the
+  details.
+
+---
+
 ## v1.12.66 — 27 November 2026 — A fire's alert checks where you are
 
 Goes with backend v1.12.53; no server change.
