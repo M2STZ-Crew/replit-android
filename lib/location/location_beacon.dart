@@ -19,8 +19,9 @@ import '../api/session.dart';
 /// resident who had long left home was still alerted for a fire next to it
 /// (the 5 November issue list, 2.2). So this reports:
 ///
-/// - while the app is open, every [openInterval] ([startOpen], from the app
-///   root), as well as on resume (PushService.refreshLocation);
+/// - while the app is open: as it opens or comes back to the front, unless
+///   one went within [openSkipIfSentWithin], then every [openInterval]
+///   ([startOpen], from the app root, with PushService.refreshLocation);
 /// - while it is closed, about every [closedInterval] through Android's
 ///   WorkManager ([syncClosed]), for a resident who allows location "All the
 ///   time". Without that permission Android gives a closed app no location at
@@ -38,6 +39,10 @@ abstract final class LocationBeacon {
 
   /// A closed-app report is skipped when the open app reported this recently.
   static const Duration skipIfSentWithin = Duration(minutes: 10);
+
+  /// Opening the app reports at once unless one went this recently, so
+  /// coming back from the camera or a call does not send again (v1.12.68).
+  static const Duration openSkipIfSentWithin = Duration(minutes: 2);
 
   static const String _task = 'replit-location-beacon';
 
@@ -68,11 +73,33 @@ abstract final class LocationBeacon {
     }
   }
 
-  /// Report every [openInterval] while the app is in front. [send] is the
-  /// report itself (PushService.refreshLocation, which asks no questions).
+  /// Report now, then every [openInterval] while the app is in front. [send]
+  /// is the report itself (PushService.refreshLocation, which asks no
+  /// questions).
+  ///
+  /// The report now is new in v1.12.68. Before it the first one waited five
+  /// minutes from every return to the front, so a resident who opened RepLiT
+  /// for a minute was never located, and one who had just allowed location
+  /// was not either: the sign-in's own report lost the race with the map's
+  /// question (found filming Google Play's video, 14 Dec 2026).
   static void startOpen(Future<void> Function() send) {
     _open?.cancel();
-    _open = Timer.periodic(openInterval, (_) => unawaited(send()));
+    _open = Timer.periodic(openInterval, (_) => unawaited(_send(send)));
+    unawaited(_sendUnlessFresh(send));
+  }
+
+  static Future<void> _sendUnlessFresh(Future<void> Function() send) async {
+    if (await sentWithin(openSkipIfSentWithin)) return;
+    await _send(send);
+  }
+
+  /// One report. A failed one waits for the next beat.
+  static Future<void> _send(Future<void> Function() send) async {
+    try {
+      await send();
+    } catch (_) {
+      // The five-minute beat tries again.
+    }
   }
 
   static void stopOpen() {

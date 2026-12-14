@@ -7,6 +7,34 @@ nothing shows it — the version alone names a release everywhere.
 
 ---
 
+## v1.12.68 — 14 December 2026 — "Allow" opens Android's "Allow all the time"
+
+Goes with backend v1.12.54; no server change. Found filming Google Play's
+background-location video on an Android 15 emulator.
+
+- **"Allow" on "Fire alerts with the app closed" now reaches Android's "Allow
+  all the time" page.** RepLiT asked for it through geolocator, which puts
+  `ACCESS_BACKGROUND_LOCATION` in the same request as the location RepLiT
+  already had. Android 11 and later ignore such a request without showing
+  anything; the log says "For SDK 30+ apps requesting
+  android.permission-group.LOCATION, background permissions must be requested
+  alone after foreground permissions are already granted". So the notice's
+  Allow did nothing, and only residents who found the setting themselves had
+  closed-app alerts. v1.12.63 and earlier asked the same way. Now
+  `ClosedAlerts` asks for while-in-use location first (geolocator, as before)
+  and then for "All the time" alone (`permission_handler`'s
+  `Permission.locationAlways`, which requests only the background
+  permission on Android 10 and later). If Android will no longer show its
+  page (declined twice), the app's page in Settings opens instead.
+  `permission_handler` declares no permission of its own; the manifest is
+  unchanged.
+- **The app sends its location as it opens** (`LocationBeacon.startOpen`):
+  at once on start and on every return to the front, unless a report went in
+  the last 2 minutes, then every 5 minutes as before. The first report used
+  to wait 5 minutes after every return, so a resident who opened RepLiT for a
+  minute was never located, and the sign-in's own report could lose the race
+  with the map's location question. A failed report waits for the next beat.
+
 ## v1.12.67 — 14 December 2026 — Fire alerts with the app closed; staff on Google Play
 
 Goes with backend v1.12.53; no server change. Google Play's production access

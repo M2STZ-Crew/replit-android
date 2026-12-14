@@ -25,6 +25,8 @@ void main() {
     ClosedAlerts.availableOverride = null;
     ClosedAlerts.checkOverride = null;
     ClosedAlerts.requestOverride = null;
+    ClosedAlerts.requestAlwaysOverride = null;
+    ClosedAlerts.settingsOverride = null;
     ClosedAlerts.syncOverride = null;
     LocationBeacon.schedulerOverride = null;
     AppUpdates.supportedOverride = null;
@@ -108,6 +110,12 @@ void main() {
       ClosedAlerts.checkOverride = () async => permission;
       ClosedAlerts.requestOverride = () async {
         asked.add('request');
+        permission = LocationPermission.whileInUse;
+        return permission;
+      };
+      // v1.12.68: "All the time" is a question of its own.
+      ClosedAlerts.requestAlwaysOverride = () async {
+        asked.add('always');
         permission = LocationPermission.always;
         return permission;
       };
@@ -141,8 +149,9 @@ void main() {
       await tester.tap(find.text('Allow'));
       await tester.pumpAndSettle();
       expect(await result, isTrue);
-      // Android's question, then the closed-app reports scheduled.
-      expect(asked, ['request', 'sync']);
+      // Android's question, then the closed-app reports scheduled. Since
+      // v1.12.68 that question is "All the time" alone (v1_12_68_test).
+      expect(asked, ['always', 'sync']);
     });
 
     testWidgets('Not now asks Android nothing', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../i18n/i18n.dart';
@@ -41,8 +42,18 @@ abstract final class ClosedAlerts {
   /// For tests: the permission as Android would answer.
   @visibleForTesting
   static Future<LocationPermission> Function()? checkOverride;
+
+  /// For tests: Android's question for location while in use.
   @visibleForTesting
   static Future<LocationPermission> Function()? requestOverride;
+
+  /// For tests: Android's question for "All the time", asked on its own.
+  @visibleForTesting
+  static Future<LocationPermission> Function()? requestAlwaysOverride;
+
+  /// For tests: what opening the app's page in Settings does.
+  @visibleForTesting
+  static Future<void> Function()? settingsOverride;
 
   /// For tests: what [ask] does after Android answers, in place of
   /// scheduling the closed-app reports.
@@ -53,6 +64,31 @@ abstract final class ClosedAlerts {
       (checkOverride ?? Geolocator.checkPermission)();
   static Future<LocationPermission> _request() =>
       (requestOverride ?? Geolocator.requestPermission)();
+
+  static Future<void> _openSettings() async {
+    final open = settingsOverride;
+    if (open != null) return open();
+    await Geolocator.openAppSettings();
+  }
+
+  /// Android's question for "All the time", on its own (v1.12.68).
+  ///
+  /// geolocator asks for it in the same request as the location the app
+  /// already has, and Android 11 and later ignore such a request without
+  /// showing anything: "Allow" on the notice did nothing (found filming
+  /// Google Play's video, 14 Dec 2026). permission_handler asks for it alone,
+  /// and Android opens its page in Settings, where "Allow all the time" is.
+  ///
+  /// Permanently denied is Android's word for "it will not show that page
+  /// again": then the app's page in Settings is the only way left to it.
+  static Future<LocationPermission> _requestAlways() async {
+    final override = requestAlwaysOverride;
+    if (override != null) return override();
+    final status = await ph.Permission.locationAlways.request();
+    if (status.isGranted) return LocationPermission.always;
+    if (status.isPermanentlyDenied) await _openSettings();
+    return _check();
+  }
 
   /// Whether location is allowed "All the time".
   static Future<bool> isOn() async {
@@ -75,12 +111,15 @@ abstract final class ClosedAlerts {
     if (go != true) return false;
     try {
       var perm = await _check();
-      // While in use first; Android asks for "All the time" only after it
-      // (from Android 11, on a page in Settings).
+      // While in use first; Android asks for "All the time" only after it,
+      // in a question of its own (from Android 11, on a page in Settings).
       if (perm == LocationPermission.denied) perm = await _request();
-      if (perm == LocationPermission.whileInUse) perm = await _request();
-      if (perm == LocationPermission.deniedForever) {
-        await Geolocator.openAppSettings();
+      if (perm == LocationPermission.whileInUse) {
+        await _requestAlways();
+      } else if (perm == LocationPermission.deniedForever) {
+        // Location turned off for RepLiT altogether: only Settings can
+        // turn it back on.
+        await _openSettings();
       }
     } catch (_) {
       // Where it stands is read again below.

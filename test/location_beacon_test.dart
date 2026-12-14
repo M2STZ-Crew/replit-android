@@ -152,18 +152,23 @@ void main() {
     });
   });
 
-  testWidgets('while open, it reports every 5 minutes', (tester) async {
+  testWidgets('while open, it reports at once, then every 5 minutes', (
+    tester,
+  ) async {
     var sent = 0;
     LocationBeacon.startOpen(() async => sent++);
-    await tester.pump(const Duration(minutes: 4));
-    expect(sent, 0);
-    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+    // At once since v1.12.68: nothing went in the last 2 minutes.
     expect(sent, 1);
+    await tester.pump(const Duration(minutes: 4));
+    expect(sent, 1);
+    await tester.pump(const Duration(minutes: 1));
+    expect(sent, 2);
     await tester.pump(const Duration(minutes: 10));
-    expect(sent, 3);
+    expect(sent, 4);
     LocationBeacon.stopOpen();
     await tester.pump(const Duration(minutes: 10));
-    expect(sent, 3);
+    expect(sent, 4);
     // A widget test checks the platform override is gone before tearDown.
     debugDefaultTargetPlatformOverride = null;
   });
