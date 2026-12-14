@@ -183,7 +183,7 @@ jobs:
       # request...'. we want to see only here is the version and what are the
       # new things. and type it in a professional way"): the "What's new:"
       # list of the pull request this merge closed, never GitHub's merge
-      # message; "Improvements and fixes." without one. Read through the API
+      # message; "Bug fixes and improvements." without one. Read through the API
       # and written to a file, never interpolated into a command.
       - name: Write the release notes
         env:
@@ -223,9 +223,16 @@ jobs:
       # than failing. The app offers only a newer version, so a change goes
       # out to phones with a new version in pubspec.yaml. latest.json keeps
       # the build number for apps before 1.12.37, which compare it.
+      #
+      # switch_to_play (v1.12.67; 14 Dec 2026, "Move them to Play"): the APK
+      # page's copy asks people to move to Google Play's copy. Set the
+      # repository variable PLAY_SWITCH to true only once Google Play has a
+      # version that coordinators and responders can sign in to; until then
+      # it is false and the APK updates itself as before.
       - name: Publish on GitHub Releases, for "Check for updates"
         env:
           GH_TOKEN: ${{ github.token }}
+          SWITCH_TO_PLAY: ${{ vars.PLAY_SWITCH == 'true' }}
         run: |
           version=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
           build="${{ github.run_number }}"
@@ -239,7 +246,8 @@ jobs:
             --arg tag "$tag" --arg apk "$apk" \
             --argjson size "$size" --arg sha256 "$sha256" \
             --rawfile notes "$RUNNER_TEMP/release-notes.txt" \
-            '{version: $version, build: $build, tag: $tag, apk: $apk, size: $size, sha256: $sha256, notes: $notes}' \
+            --argjson switch_to_play "$SWITCH_TO_PLAY" \
+            '{version: $version, build: $build, tag: $tag, apk: $apk, size: $size, sha256: $sha256, notes: $notes, switch_to_play: $switch_to_play}' \
             > "$RUNNER_TEMP/latest.json"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$tag" "$RUNNER_TEMP/$apk" "$RUNNER_TEMP/latest.json" \

@@ -14,6 +14,7 @@ import '../widgets/design.dart';
 import '../widgets/sheet_grip.dart';
 import '../i18n/i18n.dart';
 import '../store_build.dart';
+import 'play_updates.dart';
 
 /// A newer build of RepLiT, published on the repository's GitHub releases.
 /// A release's notes as the update sheet says them (v1.12.58; 20 Nov 2026:
@@ -44,7 +45,20 @@ class AvailableRelease {
     this.size = 0,
     this.sha256 = '',
     this.notes,
-  });
+    this.switchToPlay = false,
+  }) : fromPlay = false;
+
+  /// A newer version Google Play has for this phone (PlayUpdates): Play
+  /// tells only its build number, and installs it itself.
+  const AvailableRelease.fromPlay(this.build)
+    : version = '',
+      tag = '',
+      apk = '',
+      size = 0,
+      sha256 = '',
+      notes = null,
+      switchToPlay = false,
+      fromPlay = true;
 
   final String version;
   final int build;
@@ -59,6 +73,15 @@ class AvailableRelease {
   final int size;
   final String sha256;
   final String? notes;
+
+  /// Found by asking Google Play, for Google Play's copy (v1.12.67).
+  final bool fromPlay;
+
+  /// The release says Google Play has a version for everyone, staff too:
+  /// the APK page's copy is asked to move there (v1.12.67; 14 Dec 2026,
+  /// "Move them to Play"). CI writes it from the repository's PLAY_SWITCH
+  /// variable, set once Play has such a version out.
+  final bool switchToPlay;
 
   /// "1.12.37": the version alone, the way Profile writes it.
   String get label => version;
@@ -105,6 +128,7 @@ class AvailableRelease {
       size: size,
       sha256: sha256.toLowerCase(),
       notes: notes is String ? cleanNotes(notes) : null,
+      switchToPlay: json['switch_to_play'] == true,
     );
   }
 }
@@ -636,16 +660,14 @@ abstract final class AppUpdates {
       "Android couldn't open the installer. Try again in a little while.",
     ),
     'UPDATE_NOT_AVAILABLE' => t('You already have the newest version.'),
+    'PLAY' => t("Couldn't reach Google Play. Try again in a little while."),
     _ => t("Couldn't check for updates. Try again in a little while."),
   };
 }
 
 /// Open the "Check for updates" sheet; it checks at once. A Google Play copy
-/// (v1.12.44) opens its Play Store page instead: Play updates it.
-Future<void> showUpdateSheet(BuildContext context) {
-  if (StoreBuild.play) return StoreBuild.openPlayListing();
-  return _showUpdateSheet(context);
-}
+/// asks Google Play (v1.12.67, PlayUpdates), which installs it.
+Future<void> showUpdateSheet(BuildContext context) => _showUpdateSheet(context);
 
 Future<void> _showUpdateSheet(BuildContext context) => showAppSheet<void>(
   context: context,
@@ -704,7 +726,9 @@ class _UpdateSheetState extends State<UpdateSheet> {
       _stage = _Stage.checking;
       _problem = null;
     });
-    final found = await AppUpdates.check();
+    final found = StoreBuild.play
+        ? await PlayUpdates.check()
+        : await AppUpdates.check();
     if (!mounted) return;
     setState(() {
       switch (found) {
@@ -787,6 +811,50 @@ class _UpdateSheetState extends State<UpdateSheet> {
               icon: AppIcons.checkCircle,
               tint: pal.ok,
               text: t('You have the latest version.'),
+            ),
+          ],
+          _Stage.available when release!.fromPlay => [
+            _Status(
+              icon: AppIcons.download,
+              tint: pal.accent,
+              text: t('A newer version of RepLiT is ready on Google Play.'),
+            ),
+            const SizedBox(height: 20),
+            AppButton(
+              t('Update'),
+              icon: AppIcons.download,
+              onPressed: PlayUpdates.update,
+            ),
+          ],
+          _Stage.available when release!.switchToPlay => [
+            _Status(
+              icon: AppIcons.download,
+              tint: pal.accent,
+              text: t('Version {v} is ready.', {'v': release.label}),
+            ),
+            if ((release.notes ?? '').isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                release.notes!,
+                maxLines: 8,
+                overflow: TextOverflow.ellipsis,
+                style: context.type.bodySm.copyWith(color: pal.textSoft),
+              ),
+            ],
+            const SizedBox(height: 16),
+            const SwitchToPlay(),
+            const SizedBox(height: 20),
+            AppButton(
+              t('Open Google Play'),
+              icon: AppIcons.openInNew,
+              onPressed: StoreBuild.openPlayListing,
+            ),
+            const SizedBox(height: 8),
+            // For a phone without Google Play: the APK, as before.
+            AppButton.secondary(
+              t('Update without Google Play'),
+              icon: AppIcons.download,
+              onPressed: _install,
             ),
           ],
           _Stage.available => [
@@ -884,11 +952,85 @@ class _UpdateSheetState extends State<UpdateSheet> {
             AppButton.secondary(
               t('Try again'),
               icon: AppIcons.refresh,
-              onPressed: _release != null ? _install : _check,
+              onPressed: _release != null && !_release!.fromPlay
+                  ? _install
+                  : _check,
             ),
+            if (StoreBuild.play) ...[
+              const SizedBox(height: 8),
+              AppButton.secondary(
+                t('Open Google Play'),
+                icon: AppIcons.openInNew,
+                onPressed: StoreBuild.openPlayListing,
+              ),
+            ],
           ],
         },
       ],
+    );
+  }
+}
+
+/// How the APK page's copy moves to Google Play's (v1.12.67). The two are
+/// signed with different keys, so Android will not put one over the other:
+/// this copy comes off first, and the account carries over by signing in.
+class SwitchToPlay extends StatelessWidget {
+  const SwitchToPlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final steps = [
+      t('Tap Open Google Play.'),
+      t("On RepLiT's page, tap Uninstall, then Install."),
+      t('Open RepLiT and sign in with the same email and password.'),
+    ];
+    return Container(
+      key: const ValueKey('switch-to-play'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pal.accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: pal.accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t('RepLiT is now on Google Play'),
+            style: context.type.body.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t(
+              'Updates come from Google Play from now on. Switch once; your '
+              'account and reports stay.',
+            ),
+            style: context.type.bodySm.copyWith(color: pal.textSoft),
+          ),
+          const SizedBox(height: 10),
+          for (final (i, step) in steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: Text(
+                      '${i + 1}.',
+                      style: context.type.bodySm.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: pal.accent,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Text(step, style: context.type.bodySm)),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

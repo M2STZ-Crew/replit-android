@@ -2691,12 +2691,35 @@ const Map<String, String> kTagalog = {
   'The alarm can be raised once the first fire team on scene says what is burning.':
       'Maitataas ang alarm kapag nasabi na ng unang fire team sa lugar kung ano ang nasusunog.',
   'Terms': 'Terms',
-  'What you agree to when you use RepLiT': 'Ang sinasang-ayunan mo sa paggamit ng RepLiT',
-  'This Google Play version of RepLiT is for residents. Coordinators and responders: use the RepLiT app from the link in your welcome email.':
-      'Para sa mga residente ang bersyong ito ng RepLiT sa Google Play. Mga coordinator at responder: gamitin ang RepLiT app mula sa link sa inyong welcome email.',
-  'This fire is about {distance} from you': 'Mga {distance} mula sa iyo ang sunog na ito',
+  'What you agree to when you use RepLiT':
+      'Ang sinasang-ayunan mo sa paggamit ng RepLiT',
+  'This fire is about {distance} from you':
+      'Mga {distance} mula sa iyo ang sunog na ito',
   'Move away from the smoke and the fire, and keep the road clear for fire trucks. If anyone is trapped, call 911.':
       'Lumayo sa usok at sa apoy, at huwag harangan ang daan ng mga fire truck. Kung may na-trap, tumawag sa 911.',
   'Allow location to see how far this fire is from you.':
       'Payagan ang lokasyon para makita kung gaano kalayo sa iyo ang sunog na ito.',
+  'RepLiT collects location data to enable fire alerts near you and "Do you see it too?" checks, even when the app is closed or not in use.':
+      'Kinokolekta ng RepLiT ang location data para gumana ang mga alerto sa sunog malapit sa iyo at ang tanong na "Nakikita mo rin ba?", kahit sarado o hindi ginagamit ang app.',
+  'When someone reports a fire within 100 m of you, RepLiT asks if you see it too, so responders know the fire is real. Your phone sends its location to RepLiT about every 15 minutes while you are signed in with alerts on. It is used only for these alerts, never for ads.':
+      'Kapag may nag-report ng sunog sa loob ng 100 m mula sa iyo, tatanungin ka ng RepLiT kung nakikita mo rin ito, para malaman ng mga responder na totoo ang sunog. Ipinapadala ng phone mo ang location nito sa RepLiT mga bawat 15 minuto habang naka-sign in ka at naka-on ang mga alerto. Para lang ito sa mga alertong ito, hindi kailanman para sa ads.',
+  'On the next screen, choose "Allow all the time".':
+      'Sa susunod na screen, piliin ang "Allow all the time" (o "Payagan sa lahat ng oras").',
+  'A newer version of RepLiT is ready on Google Play.':
+      'May mas bagong bersyon ng RepLiT na handa na sa Google Play.',
+  'A newer version is ready on Google Play.':
+      'May mas bagong bersyon na sa Google Play.',
+  'Update': 'I-update',
+  'Open Google Play': 'Buksan ang Google Play',
+  'Update without Google Play': 'Mag-update nang walang Google Play',
+  'Couldn\'t reach Google Play. Try again in a little while.':
+      'Hindi maabot ang Google Play. Subukan ulit mamaya.',
+  'Tap Open Google Play.': 'Pindutin ang "Buksan ang Google Play".',
+  'On RepLiT\'s page, tap Uninstall, then Install.':
+      'Sa page ng RepLiT, pindutin ang Uninstall (I-uninstall), tapos ang Install (I-install).',
+  'Open RepLiT and sign in with the same email and password.':
+      'Buksan ang RepLiT at mag-sign in gamit ang parehong email at password.',
+  'RepLiT is now on Google Play': 'Nasa Google Play na ang RepLiT',
+  'Updates come from Google Play from now on. Switch once; your account and reports stay.':
+      'Sa Google Play na manggagaling ang mga update simula ngayon. Isang beses lang lumipat; mananatili ang account at mga report mo.',
 };

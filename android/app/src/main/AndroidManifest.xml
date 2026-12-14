@@ -3,10 +3,13 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- No location "All the time" (v1.12.66): neither copy asks for it. A
-         fire's alert checks where the resident is when they open it
-         (lib/screens/area_detail_screen.dart), and the 100 m alert uses the
-         location the open app last sent (lib/location/location_beacon.dart). -->
+    <!-- Location while the app is closed (back in v1.12.67, both copies; 14
+         Dec 2026: "the corroboration is the main feature of replit"): for a
+         resident who chooses "Allow all the time" after RepLiT's notice, it
+         keeps the 100 m "Do you see it too?" alert pointed at where they are
+         (lib/location/location_beacon.dart, lib/location/closed_alerts.dart).
+         Google Play approves it through its location declaration. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- The camera plugin declares these for filming with sound and saving
@@ -20,13 +23,12 @@
     <!-- A dispatched responder's location keeps going to command with the
          screen off (lib/location/responder_tracker.dart): geolocator runs it as
          a location-type foreground service, which Android 14+ refuses without
-         both of these. No background-location permission is needed, because
-         the service starts while the app is open. Google Play's copy is for
-         residents (v1.12.65), who never start it, so it names a permission
-         nobody defines instead (android/app/build.gradle.kts,
-         foregroundLocationPermission). -->
+         both of these. The service starts while the app is open, from the
+         responder's own "I am going". Both copies again since v1.12.67:
+         coordinators and responders sign in to Google Play's copy too, which
+         Play approves through its foreground-service declaration. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="${foregroundLocationPermission}"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- "Check for updates" (lib/updates/app_updates.dart) hands a downloaded
          release to Android's installer, which asks once to allow it. Only the

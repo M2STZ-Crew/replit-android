@@ -6,6 +6,7 @@ import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import 'app_updates.dart';
+import 'play_updates.dart';
 import 'update_nudge.dart';
 
 /// "There's a new update!" on a home screen, while a newer release is waiting
@@ -14,7 +15,8 @@ import 'update_nudge.dart';
 /// It stays until it is acted on: UPDATE, or a tap anywhere on it, opens
 /// Check for updates on Android; × keeps it away until a newer release. An
 /// iPhone cannot install from the app, so it is told to use Sideloadly, as
-/// before, and has only ×.
+/// before, and has only ×. In Google Play's copy (v1.12.67) UPDATE opens
+/// Play's own update screen (PlayUpdates).
 class UpdateBanner extends StatelessWidget {
   const UpdateBanner({super.key, this.padding = EdgeInsets.zero});
 
@@ -89,7 +91,9 @@ class _UpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final install = AppUpdates.supported;
-    void open() => unawaited(showUpdateSheet(context));
+    void open() => unawaited(
+      release.fromPlay ? PlayUpdates.update() : showUpdateSheet(context),
+    );
     const ink = AppColors.accentText;
     return Semantics(
       container: true,
@@ -132,7 +136,9 @@ class _UpdateCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          install
+                          release.fromPlay
+                              ? t('A newer version is ready on Google Play.')
+                              : install
                               ? t('RepLiT {version} is ready to install.', {
                                   'version': release.version,
                                 })

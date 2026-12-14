@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../app_version.dart';
+import '../location/closed_alerts.dart';
 import 'change_password_screen.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
@@ -69,6 +71,9 @@ class _ProfileScreenState extends State<ProfileScreen>
   bool _verificationKnown = false;
   bool _alerts = true;
   bool _alertsBusy = false;
+
+  /// Location allowed "All the time" (Android): fire alerts while closed.
+  bool _allTheTime = false;
   bool _testing = false;
   String? _testNote;
   bool _loggingOut = false;
@@ -133,6 +138,24 @@ class _ProfileScreenState extends State<ProfileScreen>
     } catch (_) {
       // Keep the defaults.
     }
+    unawaited(_loadClosedAlerts());
+  }
+
+  /// Whether fire alerts reach this phone with RepLiT closed (ClosedAlerts).
+  Future<void> _loadClosedAlerts() async {
+    final on = await ClosedAlerts.isOn();
+    if (mounted) setState(() => _allTheTime = on);
+  }
+
+  /// Already on: Settings is where it is turned off. Off: RepLiT's notice,
+  /// then Android's question (ClosedAlerts.ask).
+  Future<void> _closedAlerts() async {
+    if (_allTheTime) {
+      await Geolocator.openAppSettings();
+      return;
+    }
+    final on = await ClosedAlerts.ask(context);
+    if (mounted) setState(() => _allTheTime = on);
   }
 
   String get _name {
@@ -352,6 +375,24 @@ class _ProfileScreenState extends State<ProfileScreen>
                   busy: _alertsBusy,
                   onChanged: _setAlerts,
                 ),
+                if (ClosedAlerts.available && _alerts) ...[
+                  const SizedBox(height: 8),
+                  _Link(
+                    key: const ValueKey('closed-alerts-row'),
+                    icon: AppIcons.myLocation,
+                    title: t('Fire alerts with the app closed'),
+                    line: _allTheTime
+                        ? t(
+                            'On. Fires within 100 m reach you even when RepLiT '
+                            'is closed.',
+                          )
+                        : t(
+                            'Allow location "All the time" so fires within '
+                            '100 m reach you when RepLiT is closed.',
+                          ),
+                    onTap: _closedAlerts,
+                  ),
+                ],
                 const SizedBox(height: 8),
                 // System, Light or Dark (Figma 14T, with System).
                 const ThemeRow(),
@@ -735,6 +776,7 @@ class _Toggle extends StatelessWidget {
 /// a chevron, or a spinner while it works.
 class _Link extends StatelessWidget {
   const _Link({
+    super.key,
     required this.icon,
     required this.title,
     required this.line,
