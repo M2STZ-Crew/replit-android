@@ -291,9 +291,10 @@ jobs:
 
       # Google Play's copy (v1.12.44): an app bundle signed with the upload
       # key, with no updater of its own (Play updates it). Kept as this run's
-      # artifact, for uploading in Play Console. Until the upload key is in
-      # the secrets it is skipped, with a notice; a failure here never holds
-      # back the APK above. One-time setup: docs/play-release.md.
+      # artifact; when this run succeeds, play-upload.yml sends it to Google
+      # Play's open testing. Until the upload key is in the secrets it is
+      # skipped, with a notice; a failure here never holds back the APK
+      # above. One-time setup: docs/play-release.md.
       - name: Build Google Play's app bundle
         id: play
         continue-on-error: true

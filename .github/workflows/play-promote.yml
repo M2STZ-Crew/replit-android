@@ -1,0 +1,54 @@
+# Moves the version on Google Play's open testing to production, for
+# everyone, with the same "What's new". By hand only: Actions → "Google Play
+# to production" → Run workflow. Google reviews it before it goes live.
+# Same sign-in as play-upload.yml (docs/play-release.md, "Automatic upload").
+name: Google Play to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Version code to move (empty: the newest on open testing)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-upload
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    # Only main's copy of this workflow may sign in (the provider allows only
+    # main), so a run from another branch would fail there anyway.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Google Play
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: Move to production
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          case "$VERSION_CODE" in *[!0-9]*) echo "::error::Not a version code: $VERSION_CODE"; exit 1;; esac
+          python3 .github/scripts/play_publish.py promote \
+            --source beta --target production \
+            ${VERSION_CODE:+--version-code "$VERSION_CODE"}

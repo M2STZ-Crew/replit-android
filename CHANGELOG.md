@@ -7,6 +7,49 @@ nothing shows it — the version alone names a release everywhere.
 
 ---
 
+## v1.12.69 — 15 December 2026 — Responders' location sharing runs as a foreground service
+
+Goes with backend v1.12.54; no server change. Found filming Google Play's
+foreground-service (location) video on an Android 15 emulator.
+
+- **A responder's location sharing now runs as Android's foreground service,
+  with its ongoing "Sharing your location with command" notification, and
+  keeps going in the background.** After "I am going" the app said "Sharing
+  your location", but Android showed no notification and the service never
+  entered the foreground, so sharing slowed down or stopped once RepLiT left
+  the screen. geolocator hands a second caller the position stream that is
+  already open and ignores that caller's settings. The map's stream
+  (`LivePosition`) was always open first, since "I am going" opens the
+  directions, so `ResponderTracker`'s foreground-service settings were
+  dropped. It has been so since at least v1.12.26.
+- **`LivePosition` is now the only code that opens a position stream.** It
+  gained `startSharing()` / `stopSharing()` and a `positions` stream.
+  While sharing, the stream is precise (best accuracy, a fix every second)
+  and, on Android, a foreground service with the RepLiT status-bar icon; it
+  stays open when the app is paused. Directions opening or closing during a
+  response no longer restart it, so the notification does not flicker.
+  Stopping goes back to what the open screens need, or closes the stream.
+- **If Android refuses the foreground service,** sharing goes on without it
+  while the app is open, as before, and the service is tried again the next
+  time RepLiT comes to the front.
+- `ResponderTracker` listens to `LivePosition.positions` and posts on its
+  five-second beat as before. A `start()` overtaken by `stop()` (sign-out
+  during the location question) no longer starts sharing afterwards.
+- **Google Play uploads by CI** (`play-upload.yml`, `play-promote.yml`,
+  `.github/scripts/play_publish.py`). When "Android release" succeeds on
+  `main`, its Play bundle goes to Play's open testing with the release's
+  "What's new" and is sent for review; "Google Play to production" (Run
+  workflow) moves the newest open-testing release to production. The sign-in
+  is Workload Identity Federation, limited to this repository's `main`: no
+  key file. Inactive, with a notice, until the repository variables
+  `PLAY_WIF_PROVIDER` and `PLAY_SERVICE_ACCOUNT` are set
+  (docs/play-release.md, "Automatic upload"). The doc's App access, Data
+  safety and permission notes now match v1.12.67 and later.
+- Tests: a fake that caches streams the way geolocator does
+  (`responder_test.dart`), background and directions cases,
+  `v1_12_69_test.dart` pinning that only `LivePosition` opens a stream, and
+  `play_upload_workflow_test.dart` for the upload workflows.
+
 ## v1.12.68 — 14 December 2026 — "Allow" opens Android's "Allow all the time"
 
 Goes with backend v1.12.54; no server change. Found filming Google Play's

@@ -67,6 +67,15 @@ class LiveFix {
 /// each one. Android otherwise delivers a fix every five seconds, which is
 /// what made the map jump 50 m at a time on the road. Back to the gentle
 /// settings when the last precise holder lets go.
+///
+/// A responder sharing their location with command ([startSharing], v1.12.69)
+/// runs the same stream, precise, as an Android foreground service with an
+/// ongoing notification, and keeps it running in the background. This is the
+/// only place in the app that opens a position stream, and it has to be:
+/// geolocator hands a second caller the stream that is already open and drops
+/// that caller's settings, so the responder tracker's own stream never became
+/// a foreground service while the map or directions were open — which is
+/// always, after "I am going".
 class LivePosition with WidgetsBindingObserver {
   LivePosition._();
 
@@ -77,6 +86,17 @@ class LivePosition with WidgetsBindingObserver {
   /// How often a precise holder gets a fix.
   static const Duration preciseInterval = Duration(seconds: 1);
 
+  /// The ongoing notification while a responder shares their location.
+  static const ForegroundNotificationConfig sharingNotification =
+      ForegroundNotificationConfig(
+        notificationTitle: 'Sharing your location with command',
+        notificationText: 'RepLiT sends your position while you respond.',
+        notificationChannelName: 'Response location',
+        notificationIcon: AndroidResource(name: 'ic_stat_replit'),
+        enableWakeLock: true,
+        setOngoing: true,
+      );
+
   /// The latest position, or null before the first one.
   final ValueNotifier<LatLng?> here = ValueNotifier(null);
 
@@ -86,20 +106,42 @@ class LivePosition with WidgetsBindingObserver {
   /// Accuracy of [here] in metres, when known.
   double? accuracy;
 
+  final StreamController<Position> _positions =
+      StreamController<Position>.broadcast();
+
+  /// Every fix as the platform reports it, for the responder tracker.
+  Stream<Position> get positions => _positions.stream;
+
   int _holders = 0;
-  int _precise = 0;
+  int _preciseHolders = 0;
+  bool _sharing = false;
+  bool _serviceFailed = false;
+  bool _observing = false;
   bool _background = false;
   bool _starting = false;
-  bool _runningPrecise = false;
+  _Mode? _running;
   StreamSubscription<Position>? _sub;
+
+  /// Whether a responder is sharing their location right now.
+  bool get isSharing => _sharing;
+
+  bool get _wanted => _sharing || _holders > 0;
+
+  _Mode get _wantedMode => _Mode(
+    precise: _sharing || _preciseHolders > 0,
+    service: _sharing && _androidApp && !_serviceFailed,
+  );
+
+  static bool get _androidApp =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// A screen that shows distances opened. Pair every call with [release],
   /// passing the same [precise].
   void acquire({bool precise = false}) {
     _holders++;
-    if (precise) _precise++;
-    if (_holders == 1) WidgetsBinding.instance.addObserver(this);
-    if (precise && !_runningPrecise) _stop();
+    if (precise) _preciseHolders++;
+    _observe();
+    _restartIfChanged();
     unawaited(_start());
   }
 
@@ -107,14 +149,29 @@ class LivePosition with WidgetsBindingObserver {
   void release({bool precise = false}) {
     if (_holders == 0) return;
     _holders--;
-    if (precise && _precise > 0) _precise--;
-    if (_holders == 0) {
-      WidgetsBinding.instance.removeObserver(this);
-      _stop();
-    } else if (_precise == 0 && _runningPrecise) {
-      _stop();
-      unawaited(_start());
-    }
+    if (precise && _preciseHolders > 0) _preciseHolders--;
+    _settle();
+  }
+
+  /// A responder started sharing their location with command: keep the
+  /// stream running, precise, as a foreground service, until [stopSharing].
+  /// Done once the stream is open (or could not open).
+  Future<void> startSharing() async {
+    if (_sharing) return;
+    _sharing = true;
+    _serviceFailed = false;
+    _observe();
+    _restartIfChanged();
+    await _start();
+  }
+
+  /// The responder stopped sharing: back to what the open screens need, or
+  /// nothing at all.
+  void stopSharing() {
+    if (!_sharing) return;
+    _sharing = false;
+    _serviceFailed = false;
+    _settle();
   }
 
   /// A position the screen got some other way — the map's first fix, which
@@ -135,22 +192,70 @@ class LivePosition with WidgetsBindingObserver {
       speed: speed,
       heading: heading,
     );
-    if (_holders > 0) unawaited(_start());
+    if (_wanted) unawaited(_start());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _background = false;
+      // A foreground service the OS refused once is tried again from the
+      // foreground, where Android allows starting one.
+      if (_sharing && _serviceFailed) {
+        _serviceFailed = false;
+        _restartIfChanged();
+      }
       unawaited(_start());
     } else if (state == AppLifecycleState.paused) {
       _background = true;
-      _stop();
+      // Sharing keeps going with the screen off; nothing else does.
+      if (!_sharing) _stop();
     }
   }
 
+  /// After a holder or the sharing let go: stop, or restart with what is
+  /// still wanted.
+  void _settle() {
+    if (!_wanted) {
+      _unobserve();
+      _stop();
+      return;
+    }
+    if (_background && !_sharing) {
+      _stop();
+      return;
+    }
+    _restartIfChanged();
+    unawaited(_start());
+  }
+
+  void _observe() {
+    if (_observing) return;
+    _observing = true;
+    // While nobody was watching, the app may have gone to the background
+    // and come back.
+    _background =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _unobserve() {
+    if (!_observing) return;
+    _observing = false;
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  /// The stream's settings are fixed when it opens: a different need means
+  /// closing it, so [_start] can open one that fits.
+  void _restartIfChanged() {
+    final running = _running;
+    if (_sub == null || running == null) return;
+    if (running == _wantedMode) return;
+    _stop();
+  }
+
   Future<void> _start() async {
-    if (_sub != null || _starting || _background || _holders == 0) return;
+    if (_sub != null || _starting || _background || !_wanted) return;
     _starting = true;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return;
@@ -159,26 +264,13 @@ class LivePosition with WidgetsBindingObserver {
           perm == LocationPermission.deniedForever) {
         return;
       }
-      if (_sub != null || _background || _holders == 0) return;
-      final precise = _precise > 0;
-      _runningPrecise = precise;
-      _sub = Geolocator.getPositionStream(locationSettings: _settings(precise))
+      if (_sub != null || _background || !_wanted) return;
+      final mode = _wantedMode;
+      _running = mode;
+      _sub = Geolocator.getPositionStream(locationSettings: _settings(mode))
           .listen(
-            (p) {
-              accuracy = p.accuracy;
-              final point = LatLng(p.latitude, p.longitude);
-              here.value = point;
-              fix.value = LiveFix(
-                point: point,
-                time: p.timestamp,
-                accuracy: p.accuracy >= 0 ? p.accuracy : null,
-                speed: p.speed >= 0 ? p.speed : null,
-                heading: p.heading >= 0 && p.heading < 360 ? p.heading : null,
-              );
-            },
-            // Location switched off mid-stream, or the platform gave up. The
-            // last position stays; the next resume or offer tries again.
-            onError: (Object _) => _stop(),
+            _onPosition,
+            onError: (Object _) => _onError(mode),
             cancelOnError: true,
           );
     } catch (_) {
@@ -189,28 +281,57 @@ class LivePosition with WidgetsBindingObserver {
     }
   }
 
+  void _onPosition(Position p) {
+    accuracy = p.accuracy;
+    final point = LatLng(p.latitude, p.longitude);
+    here.value = point;
+    fix.value = LiveFix(
+      point: point,
+      time: p.timestamp,
+      accuracy: p.accuracy >= 0 ? p.accuracy : null,
+      speed: p.speed >= 0 ? p.speed : null,
+      heading: p.heading >= 0 && p.heading < 360 ? p.heading : null,
+    );
+    _positions.add(p);
+  }
+
+  void _onError(_Mode mode) {
+    _stop();
+    if (mode.service && _sharing) {
+      // The foreground service could not start (a permission the OS
+      // withheld). Keep sharing while the app is open rather than not at
+      // all; the next resume tries the service again.
+      _serviceFailed = true;
+      unawaited(_start());
+    }
+    // Otherwise location was switched off mid-stream, or the platform gave
+    // up. The last position stays; the next resume or offer tries again.
+  }
+
   void _stop() {
     final sub = _sub;
     _sub = null;
-    _runningPrecise = false;
+    _running = null;
     unawaited(sub?.cancel());
   }
 
   /// Gentle by default: a new point only after 10 m. Precise: the best fix
   /// every second, moving or not — on Android the interval has to be asked
-  /// for, or the platform's default of five seconds applies.
-  static LocationSettings _settings(bool precise) {
-    if (!precise) {
+  /// for, or the platform's default of five seconds applies. Sharing on
+  /// Android adds the foreground service and its notification.
+  static LocationSettings _settings(_Mode mode) {
+    if (!mode.precise) {
       return const LocationSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: distanceFilterMetres,
       );
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (_androidApp) {
       return AndroidSettings(
         accuracy: LocationAccuracy.bestForNavigation,
         distanceFilter: 0,
         intervalDuration: preciseInterval,
+        foregroundNotificationConfig: mode.service ? sharingNotification : null,
       );
     }
     return const LocationSettings(
@@ -218,4 +339,33 @@ class LivePosition with WidgetsBindingObserver {
       distanceFilter: 0,
     );
   }
+
+  /// Back to nothing held and nothing shared, for tests that share the one
+  /// instance.
+  @visibleForTesting
+  void debugReset() {
+    _holders = 0;
+    _preciseHolders = 0;
+    _sharing = false;
+    _serviceFailed = false;
+    _background = false;
+    _unobserve();
+    _stop();
+  }
+}
+
+/// What the open stream was opened for.
+@immutable
+class _Mode {
+  const _Mode({required this.precise, required this.service});
+
+  final bool precise;
+  final bool service;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Mode && other.precise == precise && other.service == service;
+
+  @override
+  int get hashCode => Object.hash(precise, service);
 }
