@@ -41,9 +41,11 @@ builds and publishes the APK; it only skips the Play bundle, with a notice.
 
 ## 2. Getting the bundle
 
-Push to `main` (or **Actions → Android release → Run workflow**). When the run
-finishes, open it and download the artifact **RepLiT-play-<run number>**: it
-holds `app-release.aab`, the file Play Console takes.
+Push to `main` (or **Actions → Android release → Run workflow**). The run
+keeps the artifact **RepLiT-play-<run number>**, which holds
+`app-release.aab`. Since 15 Dec 2026 **Google Play upload**
+(`play-upload.yml`) sends it to Play by itself (section 5); download it only
+to upload by hand.
 
 ## 3. Play Console (once)
 
@@ -55,28 +57,34 @@ holds `app-release.aab`, the file Play Console takes.
   `https://reportwhatslit-app.vercel.app/delete-account`. The account is
   frozen for 30 days (restorable), then deleted; say so in the Data safety
   form's deletion answers.
-- **App access**: give the reviewers a citizen test account made for them (not
-  a staff account), and say that administrators use the web console only.
-  Since v1.12.65 the Play copy opens residents only (coordinators and
-  responders are refused there, as Admins are), so that account gives full
-  access. Leave Google's automated device testing with it off: a test robot
-  could send a real report.
+- **App access**: give the reviewers the practice accounts (backend v1.12.54):
+  a resident, a Coordinator and a Responder of the "RepLiT Practice"
+  organization. Practice accounts see only practice fires, and real accounts
+  never see theirs, so a reviewer's report reaches no real responder. Since
+  v1.12.67 Coordinators and Responders sign in on the Play copy too;
+  administrators use the web console only. Type the passwords into Play
+  Console yourself; they are never in this repository. Leave Google's
+  automated device testing off.
 - **Ads**: none. **Target audience**: 18 and over. **Content rating**: answer
   the questionnaire (emergency reporting, no user-to-user chat).
-- **Data safety**: location (precise, optional; never in the background: no copy
-  asks for "All the time" since v1.12.66), name,
+- **Data safety**: location (precise, optional; in the background too, since
+  v1.12.67, for fire alerts near the resident and a dispatched responder's
+  tracking), name,
   email, phone number, date of birth and gender (optional), photos (reports, and
   National ID photos deleted after review), app interactions (answers to
   alerts), device identifiers (the notification token). Shared with service
   providers only; encrypted in transit; people can ask for deletion.
-- **Sensitive permissions**:
-  - *Background location*: in neither copy since v1.12.66; a fire's alert
-    checks where the resident is when they open it instead. Adding it back
-    would need a declaration and a short video of the feature, its
-    explanation and Android's "Allow all the time".
-  - *Foreground service (location)*: not in the Play copy since v1.12.65
-    (`foregroundLocationPermission`); only a dispatched responder's tracking
-    used it, and Play's copy has no responders.
+- **Sensitive permissions** (both back since v1.12.67):
+  - *Background location*: "Do you see it too?" alerts the people within
+    100 m of a new fire, which needs to know where residents are with the
+    app closed. The declaration needs a short video: RepLiT's own notice on
+    the map, Android's "Allow all the time", and an alert reaching a closed
+    app.
+  - *Foreground service (location)*: a dispatched responder's position goes
+    to command every five seconds until fire out, with the ongoing "Sharing
+    your location with command" notification (v1.12.69). The declaration
+    needs a video of "I am going" starting it, and what happens if it is
+    stopped: command loses the unit on the map.
 - **Government features**: RepLiT is a community reporting app for Barangay 76
   Zone 10. If the listing names BFP or PNP, be ready to show their
   authorization, or describe them as partner responders without their logos.
@@ -91,9 +99,60 @@ account (with a D-U-N-S number) does not need this.
 ## 4. Each release
 
 1. Raise `version:` in `pubspec.yaml`, merge to `main`.
-2. Download the new `RepLiT-play-<n>` artifact and upload it to the track
-   (closed testing, then production). Play reviews it, from hours to days.
-3. Play tells Play users of the update; the server does not.
+2. **Android release** builds the APK and the bundle; when it succeeds,
+   **Google Play upload** puts the bundle on **open testing** with the
+   release's "What's new" and sends it for Google's review. Managed
+   publishing is off, so it goes live there once Google approves (hours to
+   days).
+3. To give it to everyone: **Actions → Google Play to production → Run
+   workflow** (empty version code: the newest on open testing). Google
+   reviews that too.
+4. Play tells Play users of the update, and the Play copy's "Update" opens
+   Play's own update screen; the server sends them no push.
+
+## 5. Automatic upload (once)
+
+The upload signs in with **Workload Identity Federation**: GitHub gives the
+run a short-lived token naming this repository and branch, and Google Cloud
+exchanges it for the release service account's, only for `main` of
+`M2STZ-Crew/replit-android` (repository id 1356186829, which survives a
+rename). There is no key file to leak.
+
+In the RepLiT Google Cloud project:
+
+1. Enable **Google Play Android Developer API**, **IAM Service Account
+   Credentials API** and **Security Token Service API**.
+2. Service account `play-release`, with no roles in the project.
+3. Workload identity pool `github`, provider `replit-android` (OpenID
+   Connect), issuer `https://token.actions.githubusercontent.com`:
+   - attribute mapping: `google.subject` = `assertion.sub`,
+     `attribute.repository_id` = `assertion.repository_id`,
+     `attribute.ref` = `assertion.ref`
+   - attribute condition:
+     `assertion.repository_id == '1356186829' && assertion.ref == 'refs/heads/main'`
+4. On the service account, grant **Workload Identity User** to
+   `principalSet://iam.googleapis.com/projects/<project number>/locations/global/workloadIdentityPools/github/attribute.repository_id/1356186829`.
+
+In Play Console, **Users and permissions → Invite new users**: the service
+account's email, app **RepLiT**, with *Release apps to testing tracks* and
+*Release to production, exclude devices, and use Play App Signing*. In
+**Publishing overview**, turn **Managed publishing** off.
+
+In GitHub, **Settings → Secrets and variables → Actions → Variables** (not
+secrets: neither is secret):
+
+- `PLAY_WIF_PROVIDER`:
+  `projects/<project number>/locations/global/workloadIdentityPools/github/providers/replit-android`
+- `PLAY_SERVICE_ACCOUNT`: the service account's email
+
+Until both are set, **Google Play upload** ends with a notice and the bundle
+stays the release run's artifact. To send a release that was skipped:
+**Actions → Google Play upload → Run workflow**, with that **Android
+release** run's id (the number in its address).
+
+If Play refuses a release (a declaration still missing, a policy question),
+the run fails with Play's own message; the APK and the GitHub release are
+already out by then.
 
 ## Moving people from the APK to Google Play
 

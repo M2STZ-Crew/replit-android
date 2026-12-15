@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../api/api_client.dart';
+import 'live_position.dart';
 
 /// Shares a dispatched responder's position with command every five seconds
 /// (Master Context v10 §6) for as long as the dispatch lasts.
@@ -12,10 +13,15 @@ import '../api/api_client.dart';
 /// for a brand-new fix every five seconds and posted it. Two things were wrong
 /// with that. Leaving the screen — to check the map, answer the phone — stopped
 /// the sharing, and a fix slower than five seconds let requests pile up behind
-/// one another. Now one tracker per app listens to a continuous position
-/// stream and posts the latest point on a steady five-second beat, whichever
-/// screen is showing. On Android it runs as a foreground service with an
-/// ongoing notification, so it keeps going with the screen off.
+/// one another. Now one tracker per app takes the continuous position stream
+/// and posts the latest point on a steady five-second beat, whichever screen
+/// is showing.
+///
+/// The stream itself is [LivePosition]'s (v1.12.69): sharing asks it to run
+/// as an Android foreground service with an ongoing notification, so it keeps
+/// going with the screen off or another app in front. The tracker used to
+/// open a stream of its own, but the map's was always open first and the
+/// platform handed that one back, without the foreground service.
 ///
 /// It stops by itself when the server refuses a point (403/404): the dispatch
 /// ended — fire out, withdrawn — and there is nothing left to share.
@@ -30,6 +36,10 @@ class ResponderTracker {
   @visibleForTesting
   ApiClient api = ApiClient();
 
+  /// Where the positions come from. Replaceable in tests.
+  @visibleForTesting
+  LivePosition live = LivePosition.instance;
+
   /// The latest position, for the incident screen's map.
   final ValueNotifier<Position?> position = ValueNotifier(null);
 
@@ -42,6 +52,10 @@ class ResponderTracker {
   Position? _latest;
   bool _posting = false;
 
+  /// Bumped by every [stop], so a [start] still waiting on the permission
+  /// check knows it was overtaken.
+  int _ticket = 0;
+
   bool get isSharing => sharingFor.value != null;
 
   /// Share for this dispatch. Harmless to call again for the same one.
@@ -51,63 +65,36 @@ class ResponderTracker {
   }) async {
     if (sharingFor.value == incidentId && _dispatchId == dispatchId) return;
     await stop();
+    final ticket = _ticket;
     if (!await _permitted()) return;
+    if (ticket != _ticket) return; // stopped, or started again, meanwhile
     sharingFor.value = incidentId;
     _dispatchId = dispatchId;
-    _listen(foreground: defaultTargetPlatform == TargetPlatform.android);
+    // Listening before the stream opens, so its first fix is not missed.
+    _sub = live.positions.listen(_onPosition);
     _beat = Timer.periodic(interval, (_) => _post());
+    await live.startSharing();
   }
 
   Future<void> stop() async {
+    _ticket++;
     _beat?.cancel();
     _beat = null;
     _dispatchId = null;
     _latest = null;
     sharingFor.value = null;
-    // Not awaited: nothing depends on the platform finishing the teardown, and
-    // a later listen is ordered after it on the same channel anyway.
     unawaited(_sub?.cancel());
     _sub = null;
+    live.stopSharing();
   }
 
-  void _listen({required bool foreground}) {
-    _sub = Geolocator.getPositionStream(locationSettings: _settings(foreground))
-        .listen(
-          (p) {
-            final first = _latest == null;
-            _latest = p;
-            position.value = p;
-            if (first) {
-              _post(); // the first point goes at once, not five seconds later
-            }
-          },
-          onError: (Object _) {
-            // The foreground service could not start (a permission the OS
-            // withheld). Keep sharing while the app is open rather than not at all.
-            if (foreground && isSharing) {
-              final failed = _sub;
-              _listen(foreground: false);
-              unawaited(failed?.cancel());
-            }
-          },
-        );
-  }
-
-  LocationSettings _settings(bool foreground) {
-    if (foreground) {
-      return AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        intervalDuration: interval,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Sharing your location with command',
-          notificationText: 'RepLiT sends your position while you respond.',
-          notificationChannelName: 'Response location',
-          enableWakeLock: true,
-          setOngoing: true,
-        ),
-      );
+  void _onPosition(Position p) {
+    final first = _latest == null;
+    _latest = p;
+    position.value = p;
+    if (first) {
+      unawaited(_post()); // the first point goes at once, not 5 s later
     }
-    return const LocationSettings(accuracy: LocationAccuracy.high);
   }
 
   Future<bool> _permitted() async {
