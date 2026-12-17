@@ -2,13 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:latlong2/latlong.dart';
+
+import '../location/live_position.dart' show formatDistance, metresBetween;
+import '../models/area_view.dart' show clockText;
 import '../models/field_ops.dart';
+import '../models/water_source.dart';
 import '../privacy/contact_mask.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
 import 'sheet_grip.dart';
+import 'staff_shell.dart' show StaffAccount;
 import '../i18n/i18n.dart';
 import 'no_emoji.dart';
 
@@ -304,74 +310,202 @@ class ActionTile extends StatelessWidget {
   }
 }
 
-/// The four on-scene requests as a 2 × 2 grid under "On-scene requests"
-/// (04 · Field actions). Locked until a fire type is set; [fireType] then
-/// names it on the right. Each tile hands its request type to [onRequest].
+/// Where each kind's latest request from this organization stands, for the
+/// tiles of [FieldActions] (Figma RES-18, COO-20e). [requests] come newest
+/// first; only the newest of each kind counts. [myId] tells "Sent 9:54"
+/// (this person's) from "R. Alonzo asked 9:54" (a teammate's).
+Map<FieldRequestType, String> requestMetas(
+  List<SentRequest> requests, {
+  String? myId,
+}) {
+  final metas = <FieldRequestType, String>{};
+  final seen = <FieldRequestType>{};
+  for (final r in requests) {
+    if (!seen.add(r.type)) continue;
+    final sent = r.createdAt == null ? null : clockText(r.createdAt!);
+    final answered = switch (r.answeredAt ?? r.createdAt) {
+      final at? => clockText(at),
+      null => null,
+    };
+    final mine = myId != null && r.requestedBy == myId;
+    final meta = switch (r.status) {
+      'sent' when sent == null => t('Sent · waiting on Admin'),
+      'sent' when mine => t('Sent {time} · waiting on Admin', {'time': sent}),
+      'sent' => t('{name} asked {time} · waiting on Admin', {
+        'name': r.requestedByName ?? t('Your team'),
+        'time': sent,
+      }),
+      'acknowledged' when answered != null => t('Seen by your Admin {time}', {
+        'time': answered,
+      }),
+      'acknowledged' => t('Seen by your Admin'),
+      'done' when answered != null => t('Done {time}', {'time': answered}),
+      'done' => t('Done'),
+      _ => null,
+    };
+    if (meta != null) metas[r.type] = meta;
+  }
+  return metas;
+}
+
+/// Under a request sheet's Send (Figma RES-18, COO-20): "Goes to your
+/// Admin — Pasay Fire Volunteers · incident attached".
+String requestRecipientLine() {
+  final org = (StaffAccount.current?['organization_name'] as String?)?.trim();
+  return org == null || org.isEmpty
+      ? t('Goes to your Admin · incident attached')
+      : t('Goes to your Admin — {org} · incident attached', {'org': org});
+}
+
+/// The on-scene requests as a grid of two across under "On-scene requests"
+/// (04 · Field actions; Figma RES-18). Locked until a fire type is set;
+/// [fireType] then names it on the right. Each tile hands its request type
+/// to [onRequest].
+///
+/// [types] are the requests this sender may make, in the grid's order: all
+/// four by default. [metas] replaces a tile's line under its title, as with
+/// "Sent 9:54 · waiting on Admin" once it is sent.
 class FieldActions extends StatelessWidget {
-  const FieldActions({super.key, required this.onRequest, this.fireType});
+  const FieldActions({
+    super.key,
+    required this.onRequest,
+    this.fireType,
+    this.types = FieldRequestType.values,
+    this.metas = const {},
+    this.lockedNote,
+  });
 
   /// The confirmed classification; null keeps every tile locked.
   final FireClassification? fireType;
   final ValueChanged<FieldRequestType> onRequest;
+  final List<FieldRequestType> types;
+  final Map<FieldRequestType, String> metas;
 
-  static const _tiles = [
-    (FieldRequestType.water, AppIcons.waterDrop, 'Request to your Admin'),
-    (FieldRequestType.equipment, AppIcons.construction, 'Say what you need'),
-    (FieldRequestType.backup, AppIcons.groupAdd, 'Pick an agency'),
-    (FieldRequestType.escalation, AppIcons.trendingUp, 'Your Admin asks BFP'),
-  ];
+  /// Under a locked grid, in place of "Pick the fire type to unlock
+  /// requests…" (for someone who does not pick it).
+  final String? lockedNote;
+
+  static (IconData, String) _tile(FieldRequestType type) => switch (type) {
+    FieldRequestType.water => (AppIcons.waterDrop, 'Request to your Admin'),
+    FieldRequestType.equipment => (AppIcons.construction, 'Say what you need'),
+    FieldRequestType.backup => (AppIcons.groupAdd, 'Pick an agency'),
+    // An escalation is an alarm request: BFP's Coordinators answer it.
+    FieldRequestType.escalation => (AppIcons.trendingUp, 'Ask BFP to raise it'),
+  };
 
   @override
   Widget build(BuildContext context) {
     final locked = fireType == null;
-    Widget tile(int i) {
-      final (type, icon, meta) = _tiles[i];
+    Widget tile(FieldRequestType type) {
+      final (icon, meta) = _tile(type);
       return Expanded(
         child: ActionTile(
+          key: ValueKey('field-action-${type.name}'),
           icon: icon,
           title: t(type.label),
-          meta: t(meta),
+          meta: metas[type] ?? t(meta),
           locked: locked,
           onTap: () => onRequest(type),
         ),
       );
     }
 
+    final pal = context.pal;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SectionHeader(
-          t('On-scene requests'),
-          meta: locked
-              ? t('Locked')
-              : t('Unlocked · {label}', {'label': fireType!.label}),
-        ),
-        const SizedBox(height: 12),
-        IntrinsicHeight(
+        // The scope reads in sentence case beside the eyebrow (RES-18), and
+        // gives way to it on a narrow phone.
+        Semantics(
+          header: true,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [tile(0), const SizedBox(width: 12), tile(1)],
+            children: [
+              Eyebrow(t('On-scene requests'), color: pal.accentInk),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  locked
+                      ? t('Locked')
+                      : t('Unlocked · {label}', {'label': fireType!.label}),
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.type.caption.copyWith(color: pal.label),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [tile(2), const SizedBox(width: 12), tile(3)],
+        for (var i = 0; i < types.length; i += 2) ...[
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tile(types[i]),
+                const SizedBox(width: 12),
+                if (i + 1 < types.length)
+                  tile(types[i + 1])
+                else
+                  const Expanded(child: SizedBox.shrink()),
+              ],
+            ),
           ),
-        ),
+        ],
         if (locked) ...[
           const SizedBox(height: 12),
           Text(
-            t(
-              'Pick the fire type to unlock requests. Arrived is recorded '
-              'already.',
-            ),
-            style: context.type.detail.copyWith(color: context.pal.label),
+            lockedNote ??
+                t(
+                  'Pick the fire type to unlock requests. Arrived is recorded '
+                  'already.',
+                ),
+            style: context.type.detail.copyWith(color: pal.label),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// The banner at the top of a screen once a request has gone (Figma RES-18:
+/// "Request sent to your Admin"): a check and one line, on a green edge.
+class SentBanner extends StatelessWidget {
+  const SentBanner(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: pal.surfaceSolid,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: pal.ok),
+        ),
+        child: Row(
+          children: [
+            Icon(AppIcons.check, size: 18, color: pal.onBackground),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: context.type.label.copyWith(
+                  color: pal.onBackground,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1643,6 +1777,7 @@ class RequestSheet extends StatefulWidget {
     required this.recipient,
     required this.onSend,
     this.currentLevel = '1st Alarm',
+    this.describeError,
   });
 
   final FieldRequestType type;
@@ -1656,6 +1791,10 @@ class RequestSheet extends StatefulWidget {
   /// The level an escalation starts above.
   final String currentLevel;
   final Future<void> Function(FieldRequest request) onSend;
+
+  /// What to say when [onSend] throws, as the server put it; null says to
+  /// check the connection.
+  final String? Function(Object error)? describeError;
 
   @override
   State<RequestSheet> createState() => _RequestSheetState();
@@ -1726,10 +1865,12 @@ class _RequestSheetState extends State<RequestSheet> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = t(
-          'Your request was not sent. Check your connection and send '
-          'it again.',
-        );
+        _error =
+            widget.describeError?.call(e) ??
+            t(
+              'Your request was not sent. Check your connection and send '
+              'it again.',
+            );
       });
     }
   }
@@ -1938,6 +2079,7 @@ Future<FieldRequest?> showRequestSheet(
   required String recipient,
   required Future<void> Function(FieldRequest request) onSend,
   String currentLevel = '1st Alarm',
+  String? Function(Object error)? describeError,
 }) => showFrameSheet<FieldRequest>(
   context,
   builder: (_) => RequestSheet(
@@ -1946,6 +2088,211 @@ Future<FieldRequest?> showRequestSheet(
     recipient: recipient,
     onSend: onSend,
     currentLevel: currentLevel,
+    describeError: describeError,
+  ),
+);
+
+/// "Used a hydrant?" (Figma RES-18; backend v1.12.56): which water source the
+/// unit drew from, then how much is left in 5 % steps, for the CIAR's water
+/// record. One sheet, two steps: the sources near the fire, nearest first,
+/// then the level, laid out as "How is this hydrant?" (COO-19c).
+///
+/// [onSave] owns the reading: the sheet shows Saving while it runs, closes
+/// with the source when it completes, and keeps the level and says what went
+/// wrong when it throws.
+class WaterReadingSheet extends StatefulWidget {
+  const WaterReadingSheet({
+    super.key,
+    required this.sources,
+    required this.fire,
+    required this.onSave,
+    this.describeError,
+  });
+
+  /// The sources to offer, nearest first.
+  final List<WaterSource> sources;
+
+  /// Where the fire is, for "120 m from the fire"; null leaves it out.
+  final LatLng? fire;
+  final Future<void> Function(WaterSource source, int pct, String? note) onSave;
+  final String? Function(Object error)? describeError;
+
+  @override
+  State<WaterReadingSheet> createState() => _WaterReadingSheetState();
+}
+
+class _WaterReadingSheetState extends State<WaterReadingSheet> {
+  final _note = TextEditingController();
+  WaterSource? _source;
+  int _pct = 50;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // One source near the fire: straight to its level.
+    if (widget.sources.length == 1) _source = widget.sources.single;
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  String _name(WaterSource s) => s.name ?? s.code ?? s.kind.noun;
+
+  String _meta(WaterSource s) {
+    final fire = widget.fire;
+    if (fire == null) return s.kind.noun;
+    return t('{kind} · {distance} from the fire', {
+      'kind': s.kind.noun,
+      'distance': formatDistance(metresBetween(fire, s.point)),
+    });
+  }
+
+  Future<void> _save() async {
+    final source = _source;
+    if (source == null || _saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final note = _note.text.trim();
+    try {
+      await widget.onSave(source, _pct, note.isEmpty ? null : note);
+      if (mounted) Navigator.of(context).pop(source);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error =
+            widget.describeError?.call(e) ??
+            t('The level was not saved. Check your connection and try again.');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final source = _source;
+    if (source == null) {
+      return _PassSixSheet(
+        children: [
+          _SheetHead(
+            eyebrow: t('Water for the CIAR'),
+            title: t('Used a hydrant?'),
+            body: t('Pick the water source you drew from.'),
+          ),
+          const SizedBox(height: 16),
+          if (widget.sources.isEmpty)
+            InlineAlert(
+              icon: AppIcons.info,
+              title: t('No water source mapped near this fire'),
+              body: t(
+                'Only sources on the map within 1 km of the fire are listed.',
+              ),
+            )
+          else
+            for (final (i, s) in widget.sources.indexed) ...[
+              if (i > 0) const SizedBox(height: 8),
+              ChoiceRow(
+                key: ValueKey('water-source-${s.id}'),
+                title: _name(s),
+                meta: _meta(s),
+                leading: IconPlate(s.kind.marker.glyph, tint: pal.water),
+                selected: false,
+                onTap: () => setState(() => _source = s),
+              ),
+            ],
+          const SizedBox(height: 16),
+          AppButton.secondary(
+            t('Cancel'),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      );
+    }
+    final editable = !_saving;
+    return _PassSixSheet(
+      children: [
+        _SheetHead(
+          eyebrow: {?source.code, _name(source)}.join(' · '),
+          title: t('How much water is left?'),
+          body: t(
+            'Set what was left after you drew from it. It goes into the CIAR.',
+          ),
+        ),
+        const SizedBox(height: 16),
+        WaterLevelSlider(
+          pct: _pct,
+          onChanged: editable ? (v) => setState(() => _pct = v) : null,
+        ),
+        const SizedBox(height: 16),
+        LabeledField(
+          label: t('What you saw (optional)'),
+          builder: (focus) => TextField(
+            inputFormatters: const [NoEmojiFormatter()],
+            controller: _note,
+            focusNode: focus,
+            enabled: editable,
+            maxLength: 300,
+            minLines: 1,
+            maxLines: 3,
+            style: context.type.input,
+            decoration: InputDecoration(
+              hintText: t('e.g. Pressure dropped after 20 minutes'),
+              counterText: '',
+            ),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 16),
+          InlineAlert(body: _error!, tone: AlertTone.danger),
+        ],
+        const SizedBox(height: 16),
+        AppButton(
+          t('Save'),
+          key: const ValueKey('water-level-save'),
+          run: true,
+          busy: _saving,
+          onPressed: _save,
+        ),
+        const SizedBox(height: 10),
+        AppButton.secondary(
+          widget.sources.length > 1 ? t('Back') : t('Cancel'),
+          onPressed: !editable
+              ? null
+              : widget.sources.length > 1
+              ? () => setState(() {
+                  _source = null;
+                  _error = null;
+                })
+              : () => Navigator.of(context).maybePop(),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opens [WaterReadingSheet] over the scrim; completes with the source once
+/// [onSave] has, or null when the sheet is put away.
+Future<WaterSource?> showWaterReadingSheet(
+  BuildContext context, {
+  required List<WaterSource> sources,
+  required LatLng? fire,
+  required Future<void> Function(WaterSource source, int pct, String? note)
+  onSave,
+  String? Function(Object error)? describeError,
+}) => showFrameSheet<WaterSource>(
+  context,
+  builder: (_) => WaterReadingSheet(
+    sources: sources,
+    fire: fire,
+    onSave: onSave,
+    describeError: describeError,
   ),
 );
 
@@ -1966,19 +2313,20 @@ class FireTypeSheet extends StatefulWidget {
   State<FireTypeSheet> createState() => _FireTypeSheetState();
 }
 
+/// Each fire type's glyph (Figma R08b / C18, and the fire type row).
+const Map<FireType, IconData> kFireTypeGlyphs = {
+  FireType.structural: AppIcons.apartment,
+  FireType.electrical: AppIcons.localFireDepartment,
+  FireType.vehicular: AppIcons.fireTruck,
+  FireType.rubbish: AppIcons.delete,
+  FireType.grass: AppIcons.waves,
+  FireType.chemical: AppIcons.warning,
+};
+
 class _FireTypeSheetState extends State<FireTypeSheet> {
   FireType? _type;
   String? _subtype;
   bool _subtypeStep = false;
-
-  static const _glyphs = {
-    FireType.structural: AppIcons.apartment,
-    FireType.electrical: AppIcons.localFireDepartment,
-    FireType.vehicular: AppIcons.fireTruck,
-    FireType.rubbish: AppIcons.delete,
-    FireType.grass: AppIcons.waves,
-    FireType.chemical: AppIcons.warning,
-  };
 
   void _continue() {
     final type = _type;
@@ -2061,7 +2409,7 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
           ChoiceRow(
             title: type.label,
             meta: type.hasSubtypes ? type.subtypes.join(' · ') : null,
-            icon: _glyphs[type],
+            icon: kFireTypeGlyphs[type],
             tint: pal.accent,
             selected: _type == type,
             onTap: () => setState(() {
@@ -2092,4 +2440,97 @@ Future<FireClassification?> showFireTypeSheet(
 }) => showFrameSheet<FireClassification>(
   context,
   builder: (_) => FireTypeSheet(areaLabel: areaLabel, arrivedAt: arrivedAt),
+);
+
+/// What a fire team found on reaching the fire (Figma RES-08).
+enum ArrivalChoice { fire, noFire }
+
+/// RES-08 — "Is there a fire?", the Arrival sheet. Arrived starts on-scene
+/// work and asks what is burning; declined closes the incident as no
+/// emergency, with a short decline report. Pops with the [ArrivalChoice].
+class ArrivalSheet extends StatelessWidget {
+  const ArrivalSheet({super.key, required this.eyebrow});
+
+  /// "Near F. Victor Street — about 30 m away".
+  final String eyebrow;
+
+  @override
+  Widget build(BuildContext context) => _PassSixSheet(
+    children: [
+      SheetTitles(
+        eyebrow: eyebrow,
+        title: t('Is there a fire?'),
+        body: t(
+          'Arrived starts on-scene work and asks what is burning. Declined '
+          'closes the incident as no emergency, with a short decline report '
+          'and no post-incident report.',
+        ),
+      ),
+      const SizedBox(height: 16),
+      AppButton(
+        t('Arrived — there is a fire'),
+        run: true,
+        onPressed: () => Navigator.of(context).pop(ArrivalChoice.fire),
+      ),
+      const SizedBox(height: 10),
+      AppButton.secondary(
+        t('Declined — no fire found'),
+        onPressed: () => Navigator.of(context).pop(ArrivalChoice.noFire),
+      ),
+    ],
+  );
+}
+
+/// Opens [ArrivalSheet]; null when it is put away unanswered.
+Future<ArrivalChoice?> showArrivalSheet(
+  BuildContext context, {
+  required String eyebrow,
+}) => showFrameSheet<ArrivalChoice>(
+  context,
+  builder: (_) => ArrivalSheet(eyebrow: eyebrow),
+);
+
+/// RES-16 — Close as declined? The decline cannot be undone, so the yes is
+/// the red button (Confirm sheet, destructive) and Go back is always there.
+class DeclineConfirmSheet extends StatelessWidget {
+  const DeclineConfirmSheet({super.key, required this.where});
+
+  /// "Near F. Victor Street".
+  final String where;
+
+  @override
+  Widget build(BuildContext context) => _PassSixSheet(
+    children: [
+      SheetTitles(
+        eyebrow: t('{where} — can’t be undone', {'where': where}),
+        eyebrowColour: context.pal.live,
+        title: t('Close {where} as declined?', {'where': where}),
+        body: t(
+          'Every organisation sees it end as Declined. Units stand down and '
+          'stop sharing their location. Residents who reported are told no '
+          'emergency was found.',
+        ),
+      ),
+      const SizedBox(height: 16),
+      AppButton.danger(
+        t('Yes, close as declined'),
+        run: true,
+        onPressed: () => Navigator.of(context).pop(true),
+      ),
+      const SizedBox(height: 10),
+      AppButton.secondary(
+        t('Go back'),
+        onPressed: () => Navigator.of(context).pop(false),
+      ),
+    ],
+  );
+}
+
+/// Opens [DeclineConfirmSheet]; true only for the yes.
+Future<bool?> showDeclineConfirm(
+  BuildContext context, {
+  required String where,
+}) => showFrameSheet<bool>(
+  context,
+  builder: (_) => DeclineConfirmSheet(where: where),
 );

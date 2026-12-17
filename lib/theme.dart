@@ -203,7 +203,7 @@ class AppColors {
     'verified' => info,
     'en_route' || 'arrived' => live,
     'fire_out' => ok,
-    'closed' || 'rejected' || 'merged' => textSoft,
+    'closed' || 'rejected' || 'merged' || 'declined' => textSoft,
     _ => muted,
   };
 
@@ -366,8 +366,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// What sits on [accentPlate]: white on light (color/icon/on-tile), the
   /// coral's palest tint on dark (primary/orange-50).
-  Color get onAccentPlate =>
-      isLight ? Colors.white : const Color(0xFFFFF4F0);
+  Color get onAccentPlate => isLight ? Colors.white : const Color(0xFFFFF4F0);
 
   /// A hairline drawn over a photo or a map, where the ground is unknown.
   Color get outline =>
@@ -424,7 +423,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'verified' => info,
     'en_route' || 'arrived' => live,
     'fire_out' => ok,
-    'closed' || 'rejected' || 'merged' => textSoft,
+    'closed' || 'rejected' || 'merged' || 'declined' => textSoft,
     _ => muted,
   };
 

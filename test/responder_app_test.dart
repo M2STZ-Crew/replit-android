@@ -214,12 +214,12 @@ void main() {
 
   group('the bar', () {
     // v1.12.58: Report took Alerts' slot ("put the report a fire in the nav
-    // bar below"); Alerts is the bell on Duty.
-    testWidgets('Duty, Map, the RUN disc, Report and Profile — no Runs', (
-      tester,
-    ) async {
+    // bar below"); Alerts is the bell on Duty. v1.12.71 (Figma RES-12): the
+    // server lists a responder's runs, so Runs takes the fourth slot; Report
+    // a fire stays on the field map (Figma RES-20).
+    testWidgets('Duty, Map, the RUN disc, Runs and Profile', (tester) async {
       await shell(tester);
-      for (final (i, label) in ['Duty', 'Map', 'Report', 'Profile'].indexed) {
+      for (final (i, label) in ['Duty', 'Map', 'Runs', 'Profile'].indexed) {
         final position = i < 2 ? i + 1 : i + 2;
         expect(
           find.bySemanticsLabel('$label, tab $position of 5'),
@@ -231,11 +231,7 @@ void main() {
         find.bySemanticsLabel('Run — the fire you are going to'),
         findsOneWidget,
       );
-      expect(
-        find.text('Runs'),
-        findsNothing,
-        reason: 'no endpoint lists a responder past runs (R12 is standby)',
-      );
+      expect(find.bySemanticsLabel(RegExp('^Report, tab ')), findsNothing);
       await done(tester);
     });
   });
@@ -304,7 +300,8 @@ void main() {
       await tester.tap(find.text('REVIEW').first);
       await settle(tester);
       expect(find.text('AREA 1.2'), findsOneWidget);
-      expect(find.text('F. VICTOR STREET'), findsOneWidget);
+      // Figma RES-03: the brief is the "Fire report".
+      expect(find.text('FIRE REPORT'), findsOneWidget);
       expect(find.text('3 residents'), findsOneWidget);
       expect(find.text('Fire, Medical', skipOffstage: false), findsOneWidget);
       expect(find.text('I AM GOING'), findsOneWidget);
@@ -413,14 +410,15 @@ void main() {
       await done(tester);
     });
 
-    testWidgets('on the way: navigate, mark arrived, and the codes', (
+    testWidgets('on the way: navigate, at the scene, and the codes', (
       tester,
     ) async {
       await run(tester, 'en_route');
       expect(find.text('AREA 3.1 — ON ROUTE'), findsOneWidget);
       expect(find.text('ON THE WAY'), findsOneWidget);
       expect(find.text('NAVIGATE'), findsOneWidget);
-      await tester.tap(find.text('MARK ARRIVED'));
+      // A server before v1.12.56 takes no decline: the old confirm (R08).
+      await tester.tap(find.text('I’M AT THE SCENE'));
       await settle(tester);
       expect(find.text('Mark arrived?'), findsOneWidget);
       await tester.tap(find.text('MARK ARRIVED').last);
@@ -443,6 +441,8 @@ void main() {
         '(R09)', (tester) async {
       await run(tester, 'arrived');
       expect(find.text('ON SCENE'), findsOneWidget);
+      // Below the on-scene requests (Figma RES-18).
+      await tester.scrollUntilVisible(find.text('WHAT HAPPENS NEXT'), 200);
       expect(find.text('WHAT HAPPENS NEXT'), findsOneWidget);
       expect(find.textContaining('Arrived '), findsOneWidget);
       expect(find.text('Your location is still shared'), findsOneWidget);

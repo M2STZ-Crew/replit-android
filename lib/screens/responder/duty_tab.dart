@@ -187,8 +187,8 @@ class DutyTab extends StatelessWidget {
       builder: (context, place) => AreaCard(
         status: a.status,
         alarm: a.alarm,
-        title: a.name,
-        place: placeLine(a, place),
+        title: t('Fire report'),
+        place: cardPlace(a, place),
         facts: [
           (t('Reports'), '${a.reports}'),
           (t('Confidence'), a.confidence),

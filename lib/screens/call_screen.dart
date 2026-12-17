@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../location/home_city.dart';
 import '../models/hotline.dart';
 import '../theme.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/design.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
+import '../widgets/sheet_grip.dart' show FrozenHandleSheet;
 
 /// "CIT-11 — Hotlines" from REPLIT (MAIN) — "Call for help".
 ///
@@ -15,7 +19,9 @@ import '../widgets/responsive_frame.dart';
 /// reason it exists.
 ///
 /// The numbers themselves are the team's verified [kHotlines] list; see there
-/// for why the frame's extra numbers are not added.
+/// for why the frame's extra numbers are not added. "My city" (v1.12.71) is
+/// 911 and the person's own city's lines ([kCityHotlines]): the city they
+/// chose, else the one their phone was last in ([HomeCity]).
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, this.guest = false});
 
@@ -31,11 +37,77 @@ class CallScreen extends StatefulWidget {
 class _CallScreenState extends State<CallScreen> {
   HotlineCategory _filter = HotlineCategory.all;
 
-  List<Hotline> get _visible => _filter == HotlineCategory.all
-      ? kHotlines
-      : kHotlines
-            .where((h) => h.category == _filter || h.featured)
-            .toList(growable: false);
+  /// "My city"'s city, once known.
+  MetroCity? _city;
+
+  /// The person picked [_city]: a city found later does not replace it.
+  bool _chosen = false;
+
+  bool get _cityView => _filter == HotlineCategory.city;
+
+  List<Hotline> get _visible => switch (_filter) {
+    HotlineCategory.all => kHotlines,
+    HotlineCategory.city => [
+      ...kHotlines.where((h) => h.featured),
+      ...cityHotlines(_city),
+    ],
+    _ =>
+      kHotlines
+          .where((h) => h.category == _filter || h.featured)
+          .toList(growable: false),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCity());
+  }
+
+  /// The city kept on the phone at once; then, unless the person chose one,
+  /// the city the phone was last in, which may have changed.
+  Future<void> _loadCity() async {
+    final (kept, chosen) = await HomeCity.kept();
+    if (!mounted) return;
+    if (kept != null) setState(() => _city = kept);
+    if (chosen) {
+      _chosen = true;
+      return;
+    }
+    final found = await HomeCity.find();
+    if (!mounted || found == null || _chosen) return;
+    setState(() => _city = found);
+  }
+
+  Future<void> _pickCity() async {
+    final picked = await showAppSheet<MetroCity>(
+      context: context,
+      builder: (_) => _CitySheet(current: _city),
+    );
+    if (picked == null || !mounted) return;
+    _chosen = true;
+    setState(() => _city = picked);
+    unawaited(HomeCity.choose(picked));
+  }
+
+  /// Under "My city"'s lines: where they come from, or why there are none.
+  String? get _cityNote {
+    if (!_cityView) return null;
+    final city = _city;
+    if (city == null) {
+      return t(
+        'Choose your city to see its own rescue, fire and police lines. '
+        '911 works anywhere.',
+      );
+    }
+    if (cityHotlines(city).isEmpty) {
+      return t(
+        'No verified lines for {city} yet, so none are listed. 911 works '
+        'anywhere in Metro Manila.',
+        {'city': city.label},
+      );
+    }
+    return t('From the city government website, checked December 2026.');
+  }
 
   Future<void> _dial(Hotline hotline) async {
     // The dialler opens pre-filled and the user presses call — a mis-tap that
@@ -113,25 +185,37 @@ class _CallScreenState extends State<CallScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+              // "Change city" is a 44 px target: the row keeps the list
+              // where the other filters put it.
+              padding: _cityView
+                  ? const EdgeInsets.fromLTRB(24, 0, 20, 14)
+                  : const EdgeInsets.fromLTRB(24, 14, 24, 28),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Flexible(
-                    child: Eyebrow(
-                      _filter == HotlineCategory.all
-                          ? t('All hotlines')
-                          : t('{category} lines', {
-                              'category': t(_filter.label),
-                            }),
-                      color: context.pal.accent,
-                    ),
+                    child: Eyebrow(switch (_filter) {
+                      HotlineCategory.all => t('All hotlines'),
+                      HotlineCategory.city when _city != null => t(
+                        '{category} lines',
+                        {'category': _city!.label},
+                      ),
+                      _ => t('{category} lines', {
+                        'category': t(_filter.label),
+                      }),
+                    }, color: context.pal.accent),
                   ),
                   const SizedBox(width: 12),
-                  Eyebrow(
-                    t('{n} numbers', {'n': _visible.length}),
-                    color: context.pal.muted,
-                  ),
+                  if (_cityView)
+                    TextLink(
+                      _city == null ? t('Choose city') : t('Change city'),
+                      onTap: _pickCity,
+                    )
+                  else
+                    Eyebrow(
+                      t('{n} numbers', {'n': _visible.length}),
+                      color: context.pal.muted,
+                    ),
                 ],
               ),
             ),
@@ -141,12 +225,22 @@ class _CallScreenState extends State<CallScreen> {
               child: ScrollFade(
                 child: ListView.separated(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
-                  itemCount: _visible.length,
+                  itemCount: _visible.length + (_cityNote == null ? 0 : 1),
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) => _HotlineRow(
-                    hotline: _visible[i],
-                    onTap: () => _dial(_visible[i]),
-                  ),
+                  itemBuilder: (_, i) => i < _visible.length
+                      ? _HotlineRow(
+                          hotline: _visible[i],
+                          onTap: () => _dial(_visible[i]),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            _cityNote!,
+                            style: context.type.bodySm.copyWith(
+                              color: context.pal.textSoft,
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -246,6 +340,43 @@ class _HotlineRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The cities of Metro Manila, for "My city": each with how many of its own
+/// lines RepLiT has, so a city without any says so before it is picked.
+class _CitySheet extends StatelessWidget {
+  const _CitySheet({required this.current});
+
+  final MetroCity? current;
+
+  @override
+  Widget build(BuildContext context) {
+    return FrozenHandleSheet(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      children: [
+        Text(t('YOUR CITY'), style: context.type.title),
+        const SizedBox(height: 8),
+        Text(
+          t('My city shows its own rescue, fire and police lines.'),
+          style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+        ),
+        const SizedBox(height: 16),
+        for (final city in MetroCity.values) ...[
+          SettingOption(
+            title: city.label,
+            meta: switch (cityHotlines(city).length) {
+              0 => t('No verified lines yet'),
+              1 => t('1 line'),
+              final n => t('{n} lines', {'n': n}),
+            },
+            selected: city == current,
+            onTap: () => Navigator.of(context).pop(city),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
     );
   }
 }

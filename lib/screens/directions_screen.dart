@@ -32,6 +32,8 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../models/field_ops.dart' show ArrivalAnswers;
+import '../widgets/field_ops.dart' show ArrivalChoice, showArrivalSheet;
 
 Color _safeGreen = AppColors.ok;
 
@@ -48,7 +50,9 @@ class FireRun {
     required this.areaId,
     required this.areaName,
     this.place,
+    this.street,
     this.markArrived,
+    this.declineNoFire,
     this.readArea,
   });
 
@@ -60,9 +64,18 @@ class FireRun {
   /// "F. Victor Street, Barangay 76", when the place is known.
   final String? place;
 
+  /// "F. Victor Street", when known: the arrival sheet's "Near F. Victor
+  /// Street".
+  final String? street;
+
   /// Marks this person on scene (POST /incidents/{id}/arrived). Null when
   /// they are not responding: only someone on the way may arrive.
   final Future<void> Function()? markArrived;
+
+  /// Opens the decline report (Figma RES-15) for a fire team on the way;
+  /// true once the incident is declined. Null for everyone else, who are
+  /// only marked on scene.
+  final Future<bool> Function()? declineNoFire;
 
   /// Reads the Area (GET /areas/{id}) for its centre and status; tests give
   /// their own.
@@ -1551,6 +1564,37 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     }
   }
 
+  /// I'm at the scene (Figma RES-06, RES-08): a fire team says first whether
+  /// there is a fire. Arrived marks this unit on scene, and its incident then
+  /// asks what is burning; declined opens the decline report, and once it is
+  /// sent the run is over. Anyone else is marked on scene, as before.
+  Future<void> _atTheScene() async {
+    final run = widget.run;
+    final decline = run?.declineNoFire;
+    if (run == null || decline == null) return _markArrived();
+    final metres = _nav.progress?.remainingMetres;
+    final street = run.street;
+    final where = street == null
+        ? run.areaName
+        : t('Near {street}', {'street': street});
+    final choice = await showArrivalSheet(
+      context,
+      eyebrow: metres == null || metres <= 0
+          ? where
+          : t('{where} — about {distance} away', {
+              'where': where,
+              'distance': formatDistance(metres),
+            }),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == ArrivalChoice.fire) {
+      ArrivalAnswers.thereIsAFire(run.areaId);
+      return _markArrived();
+    }
+    final navigator = Navigator.of(context);
+    if (await decline() && mounted) navigator.pop(true);
+  }
+
   /// Faster than this (9 km/h) the vehicle is driving, not inching along.
   static const double _drivingSpeed = 2.5;
 
@@ -1650,10 +1694,10 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         const SizedBox(height: 12),
         if (run?.markArrived != null && !onScene) ...[
           AppButton(
-            t('Mark arrived'),
+            t('I’m at the scene'),
             run: true,
             busy: _arriving,
-            onPressed: _arriving ? null : _markArrived,
+            onPressed: _arriving ? null : _atTheScene,
           ),
           if (_nav.navigating && !arrived)
             Center(child: TextLink(t('End navigation'), onTap: _startOrStop)),

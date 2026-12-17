@@ -365,6 +365,9 @@ abstract final class AppIcons {
   /// Material Symbols "restart_alt".
   static const IconData restartAlt = IconData(0xf053, fontFamily: _family);
 
+  /// Material Symbols "route".
+  static const IconData route = IconData(0xeacd, fontFamily: _family);
+
   /// Material Symbols "schedule".
   static const IconData schedule = IconData(0xe192, fontFamily: _family);
 

@@ -10,8 +10,16 @@ import '../../location/place_names.dart';
 import '../../location/responder_tracker.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
-import '../../models/field_ops.dart' show HelpRequest, RollCallView, helpWhere;
+import '../../models/field_ops.dart'
+    show
+        ArrivalAnswers,
+        FieldRequestType,
+        HelpRequest,
+        RollCallView,
+        SentRequest,
+        helpWhere;
 import '../../models/fleet_unit.dart';
+import '../../models/water_source.dart';
 import '../../navigation/routing_service.dart';
 import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
@@ -19,13 +27,25 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
-import '../../widgets/field_ops.dart' show HelpAlertCard, SafetyRollCallStrip;
+import '../../widgets/field_ops.dart'
+    show
+        ArrivalChoice,
+        FieldActions,
+        HelpAlertCard,
+        SafetyRollCallStrip,
+        SentBanner,
+        requestMetas,
+        requestRecipientLine,
+        showArrivalSheet,
+        showRequestSheet,
+        showWaterReadingSheet;
 import '../../widgets/map_marker.dart' show MapMarkerKind;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
 import '../coordinator/area_decision_screen.dart' show openRouteToArea;
 import '../coordinator/report_detail_screen.dart';
 import '../directions_screen.dart' show openRouteToPlace;
+import 'decline_report_screen.dart';
 import 'responder_status.dart';
 import '../../widgets/loading.dart';
 import '../../i18n/i18n.dart';
@@ -114,6 +134,14 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   /// The street each resident who asked for help is on, once looked up.
   final Map<String, String> _helpStreets = {};
 
+  /// This organisation's on-scene requests on the fire, newest first
+  /// (backend v1.12.56): each tile says where its latest one stands.
+  List<SentRequest> _requests = const [];
+
+  /// "Request sent to your Admin", for a few seconds after one goes.
+  String? _banner;
+  Timer? _bannerTimer;
+
   String? _etaText;
   DateTime? _lastEta;
   bool _loading = true;
@@ -141,6 +169,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _bannerTimer?.cancel();
     unawaited(_live.dispose());
     // The tracker keeps sharing after this screen closes — that is the point.
     _tracker.position.removeListener(_onTracker);
@@ -223,6 +252,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       _computeEta();
       _maybeAskFireType();
       _lookUpHelpStreets();
+      if (_requestsOpen) unawaited(_loadRequests());
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -311,9 +341,96 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     _askedFireType = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && ModalRoute.of(context)?.isCurrent != false) {
-        _pickFireType();
+        _onSceneQuestion();
       }
     });
+  }
+
+  /// A fire team may decline this Area on scene: the server takes it
+  /// (v1.12.56), this unit is going, and nobody has said what is burning.
+  bool _mayDecline(AreaView area) =>
+      area.offersDecline &&
+      _hasActiveDispatch &&
+      area.fireType == null &&
+      area.mayAnswerFireType(StaffAccount.current);
+
+  /// On scene with nothing yet said about the fire: "Is there a fire?"
+  /// (RES-08) first, unless this unit already said there is; then what is
+  /// burning (RES-08b), or the decline report (RES-15).
+  Future<void> _onSceneQuestion() async {
+    final area = _area;
+    if (area == null) return;
+    _askedFireType = true;
+    if (_mayDecline(area) && !ArrivalAnswers.saidFire(area.id)) {
+      final where = await _nearStreet(area);
+      if (!mounted) return;
+      final arrived = area.at('arrived_at');
+      final choice = await showArrivalSheet(
+        context,
+        eyebrow: arrived == null
+            ? where
+            : t('{where} — arrived {time}', {
+                'where': where,
+                'time': clockText(arrived),
+              }),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == ArrivalChoice.noFire) return _declineHere(area);
+      ArrivalAnswers.thereIsAFire(area.id);
+    }
+    await _pickFireType();
+  }
+
+  /// "Near F. Victor Street", or the Area's name when the street is unknown.
+  Future<String> _nearStreet(AreaView area) async {
+    final street = (await _placeOf(area)).street;
+    return street == null ? area.name : t('Near {street}', {'street': street});
+  }
+
+  Future<PlaceName> _placeOf(AreaView area) async {
+    final c = area.centre;
+    if (c == null) return PlaceName.none;
+    try {
+      return await PlaceNames.of(c.latitude, c.longitude);
+    } catch (_) {
+      return PlaceName.none;
+    }
+  }
+
+  /// The decline report (Figma J4); true once the incident is declined.
+  Future<bool> _openDecline(AreaView area) async {
+    final place = await _placeOf(area);
+    if (!mounted) return false;
+    return openDeclineReport(
+      context,
+      area: area,
+      api: _api,
+      street: place.street,
+      place: place.line,
+    );
+  }
+
+  /// Declined from this screen: the run is over, so back to Duty.
+  Future<void> _declineHere(AreaView area) async {
+    if (!await _openDecline(area) || !mounted) return;
+    await _load(silent: true);
+    if (mounted) _backToDuty();
+  }
+
+  /// I'm at the scene (Figma RES-08): a fire team says first whether there
+  /// is a fire; anyone else confirms, as before (R08).
+  Future<void> _atTheScene(AreaView area) async {
+    if (!_mayDecline(area)) return _markArrived(area);
+    final where = await _nearStreet(area);
+    if (!mounted) return;
+    final choice = await showArrivalSheet(context, eyebrow: where);
+    if (!mounted || choice == null) return;
+    if (choice == ArrivalChoice.noFire) return _declineHere(area);
+    ArrivalAnswers.thereIsAFire(area.id);
+    await _action(
+      () => _api.markArrived(widget.incidentId),
+      t('Marked on scene.'),
+    );
   }
 
   /// R08b: what is burning, asked and saved.
@@ -426,6 +543,15 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
                 'This incident is still Reported. Going now verifies it for every agency — Coordinators can still reject it later.',
               ),
             ),
+          ] else if (acknowledgedBy(area.raw) case (final who, final at)) ...[
+            // Figma RES-04: who acknowledged it, and what going changes.
+            const SizedBox(height: 16),
+            InlineAlert(
+              body: t(
+                '{who} acknowledged this incident at {when}. Going moves it to On route for every agency.',
+                {'who': who, 'when': clockText(at)},
+              ),
+            ),
           ],
           const SizedBox(height: 20),
           AppButton(
@@ -472,14 +598,22 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   Future<void> _navigate() async {
     final area = _area;
     if (area == null) return;
+    final going = _hasActiveDispatch && _status == 'en_route';
+    var declined = false;
     await openRouteToArea(
       context,
       area,
-      markArrived: _hasActiveDispatch && _status == 'en_route'
-          ? () => _api.markArrived(widget.incidentId)
+      markArrived: going ? () => _api.markArrived(widget.incidentId) : null,
+      declineNoFire: going && _mayDecline(area)
+          ? () async {
+              declined = await _openDecline(area);
+              return declined;
+            }
           : null,
     );
-    if (mounted) await _load(silent: true);
+    if (!mounted) return;
+    await _load(silent: true);
+    if (declined && mounted) _backToDuty();
   }
 
   /// R08 — Mark arrived?
@@ -643,6 +777,136 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     }
   }
 
+  // ------------------------------------------------ on-scene requests ---
+  /// On scene with the unit: water, equipment and backup go to this
+  /// organisation's Admin (Figma RES-18, backend v1.12.56).
+  bool get _requestsOpen => _hasActiveDispatch && _status == 'arrived';
+
+  /// What this responder may ask for: water to fire crews, the BFP
+  /// escalation to Fire Volunteers, equipment and backup to everyone.
+  List<FieldRequestType> get _requestTypes => [
+    if (_fireCrew) FieldRequestType.water,
+    FieldRequestType.equipment,
+    FieldRequestType.backup,
+    if (mayRequestAlarm(widget.agency)) FieldRequestType.escalation,
+  ];
+
+  Future<void> _loadRequests() async {
+    try {
+      final rows = await _api.getIncidentRequests(widget.incidentId);
+      if (!mounted) return;
+      setState(
+        () => _requests = [for (final r in rows) ?SentRequest.fromJson(r)],
+      );
+    } catch (_) {
+      // Keep what the tiles say; the next refresh tries again.
+    }
+  }
+
+  /// Where each kind's latest request from this organization stands.
+  Map<FieldRequestType, String> get _requestMetas =>
+      requestMetas(_requests, myId: widget.myId);
+
+  void _showBanner(String text) {
+    _bannerTimer?.cancel();
+    setState(() => _banner = text);
+    _bannerTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _banner = null);
+    });
+  }
+
+  /// A tile on the on-scene grid: the request sheet, or the BFP ask.
+  Future<void> _sendRequest(AreaView area, FieldRequestType type) async {
+    if (type == FieldRequestType.escalation) return _escalateBfp(area);
+    final sent = await showRequestSheet(
+      context,
+      type: type,
+      eyebrow: [
+        '${area.name} — ${t('On scene')}',
+        if (area.fireType case final fire?) fire.type.label,
+      ].join(' · '),
+      recipient: requestRecipientLine(),
+      describeError: (e) => e is ApiException ? e.message : null,
+      onSend: (request) async {
+        await _api.sendFieldRequest(
+          widget.incidentId,
+          kind: type.name,
+          urgency: request.urgency!.name,
+          amount: request.amount,
+          equipment: request.equipment,
+          backupAgency: request.agency?.agency,
+        );
+      },
+    );
+    if (sent == null || !mounted) return;
+    _showBanner(t('Request sent to your Admin'));
+    unawaited(_loadRequests());
+  }
+
+  /// "Used a hydrant?": the water sources within 1 km of the fire, nearest
+  /// first, then how much is left in the one the unit drew from.
+  Future<void> _recordWater(AreaView area) async {
+    var failed = 0;
+    Future<List<WaterSource>> layer(WaterKind kind) async {
+      try {
+        final rows = await switch (kind) {
+          WaterKind.hydrant => _api.getHydrants(),
+          WaterKind.cistern => _api.getUndergroundCisterns(),
+          WaterKind.water => _api.getBodiesOfWater(),
+        };
+        return [
+          for (final r in rows.whereType<Map<String, dynamic>>())
+            ?WaterSource.from(kind, r),
+        ];
+      } catch (_) {
+        failed++;
+        return const [];
+      }
+    }
+
+    final all = [
+      for (final list in await Future.wait([
+        for (final kind in WaterKind.values) layer(kind),
+      ]))
+        ...list,
+    ];
+    if (!mounted) return;
+    if (failed == WaterKind.values.length) {
+      _toast(t('Could not load the water sources. Check your signal.'));
+      return;
+    }
+    final fire = area.centre;
+    final from = fire ?? _here;
+    final List<WaterSource> sources;
+    if (from == null) {
+      sources = all.take(8).toList();
+    } else {
+      final metres = {for (final s in all) s.id: metresBetween(from, s.point)};
+      sources =
+          (all.where((s) => metres[s.id]! <= 1000).toList()
+                ..sort((a, b) => metres[a.id]!.compareTo(metres[b.id]!)))
+              .take(8)
+              .toList();
+    }
+    final saved = await showWaterReadingSheet(
+      context,
+      sources: sources,
+      fire: fire,
+      describeError: (e) => e is ApiException ? e.message : null,
+      onSave: (source, pct, note) async {
+        await _api.recordWaterLevel(
+          widget.incidentId,
+          sourceType: source.kind.readingType,
+          sourceId: source.id,
+          levelPct: pct,
+          note: note,
+        );
+      },
+    );
+    if (saved == null || !mounted) return;
+    _showBanner(t('Water level saved for the CIAR'));
+  }
+
   /// Every report in the Area, each opening as staff see it.
   Future<void> _openReports(AreaView area) async {
     List<Map<String, dynamic>> reports;
@@ -737,11 +1001,30 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             _onRun ? _run(area, place) : _brief(area, place),
       );
     }
-    if (widget.embedded) return SafeArea(bottom: false, child: body);
+    // "Request sent to your Admin" over the top (Figma RES-18).
+    final banner = _banner;
+    final shown = Stack(
+      fit: StackFit.expand,
+      children: [
+        body,
+        Positioned(
+          top: 8,
+          left: 24,
+          right: 24,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: banner == null
+                ? const SizedBox.shrink()
+                : SentBanner(banner, key: ValueKey(banner)),
+          ),
+        ),
+      ],
+    );
+    if (widget.embedded) return SafeArea(bottom: false, child: shown);
     return Scaffold(
       backgroundColor: context.pal.background,
       bottomNavigationBar: area == null || _onRun ? null : _briefActions(area),
-      body: SafeArea(bottom: _onRun || area == null, child: body),
+      body: SafeArea(bottom: _onRun || area == null, child: shown),
     );
   }
 
@@ -787,18 +1070,21 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       agency: widget.agency,
       orgId: widget.orgId,
     );
-    final verifier = verifierLine(area.raw);
+    final acknowledged = acknowledgedLine(area.raw);
     const gap = SizedBox(height: 8);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(
           eyebrow: area.name,
-          title: place.street ?? area.name,
+          title: t('Fire report'),
           subtitle: subtitle.isEmpty ? null : subtitle,
         ),
         _list([
-          AlarmStatusBanner(area.alarm, staff: true, compact: true),
+          // Figma RES-03 has no alarm line: one shows once BFP sets a level.
+          if (area.alarm.known) ...[
+            AlarmStatusBanner(area.alarm, staff: true, compact: true),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -812,7 +1098,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             AreaMapPreview(centres: [centre], label: area.name),
             const SizedBox(height: 16),
           ],
-          ConfidenceMeter(area: area),
+          ConfidenceMeter(area: area, breakdown: false),
           const SizedBox(height: 16),
           ListRow(
             title: t('Reports'),
@@ -826,13 +1112,21 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             onTap: () => _openReports(area),
           ),
           gap,
-          ListRow(
-            title: t('First reported'),
-            trailing: RowValue(
-              reported == null ? '—' : clockText(reported),
-              color: pal.onBackground,
+          // Who acknowledged it and when (Figma RES-03); until someone has,
+          // when it was first reported.
+          if (acknowledged != null)
+            ListRow(
+              title: t('Acknowledged'),
+              trailing: RowValue(acknowledged, color: pal.onBackground),
+            )
+          else
+            ListRow(
+              title: t('First reported'),
+              trailing: RowValue(
+                reported == null ? '—' : clockText(reported),
+                color: pal.onBackground,
+              ),
             ),
-          ),
           gap,
           ListRow(
             title: t('Agencies asked'),
@@ -841,10 +1135,6 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
               color: pal.onBackground,
             ),
           ),
-          if (verifier != null) ...[
-            gap,
-            ListRow(title: t('Acknowledged by'), subtitle: verifier),
-          ],
           gap,
           _codesRow(area),
           if (centre != null && area.active) ...[
@@ -866,10 +1156,17 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
               title: switch (area.status) {
                 'rejected' => t('{name} was rejected', {'name': area.name}),
                 'merged' => t('{name} was merged', {'name': area.name}),
+                'declined' => t('{name} was declined on scene', {
+                  'name': area.name,
+                }),
                 _ => t('{name} is over', {'name': area.name}),
               },
               body: switch (area.status) {
                 'rejected' => t('A coordinator rejected it. Nobody goes.'),
+                'declined' => t(
+                  'A fire team found no fire. The decline report is in the '
+                  'audit log.',
+                ),
                 'merged' => t(
                   'Its reports joined a neighbouring incident. Go from that one.',
                 ),
@@ -915,10 +1212,17 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       'en_route' => t('On the way'),
       'arrived' => t('On scene'),
       'rejected' => t('Rejected'),
+      'declined' => t('No fire found'),
       _ => t('Stood down'),
     };
+    final outBy = (area.raw['resolved_by_name'] as String?)?.trim();
     final subtitle = over && out != null
-        ? t('Fire out at {clockText}.', {'clockText': clockText(out)})
+        ? outBy != null && outBy.isNotEmpty
+              ? t('{name} marked fire out at {time}.', {
+                  'name': outBy,
+                  'time': clockText(out),
+                })
+              : t('Fire out at {clockText}.', {'clockText': clockText(out)})
         : [
             ?place.line,
             if (_status == 'en_route' && _etaText != null)
@@ -928,12 +1232,18 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(
-          eyebrow: '${area.name} — ${LifecycleChip.word(_status)}',
+          eyebrow: [
+            '${area.name} — ${LifecycleChip.word(_status)}',
+            if (area.fireType case final fire? when !over) fire.type.label,
+          ].join(' · '),
           title: title,
           subtitle: subtitle.isEmpty ? null : subtitle,
         ),
         _list([
-          AlarmStatusBanner(area.alarm, staff: true, compact: true),
+          // Figma RES-09: BFP's alarm while the fire burns; RES-10 drops it.
+          if (!over && area.alarm.known) ...[
+            AlarmStatusBanner(area.alarm, staff: true, compact: true),
+          ],
           for (final h in _help) ...[
             _helpCard(area, h),
             const SizedBox(height: 16),
@@ -962,8 +1272,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
               },
             ),
           ],
-          // On scene: what is burning, asked until answered.
-          if (area.onScene &&
+          // On scene: what is burning, asked until answered. Stood down
+          // (Figma RES-10) it is the Captain's report's, not this screen's.
+          if (!over &&
+              area.onScene &&
               area.asksFireType &&
               (_hasActiveDispatch || area.fireType != null)) ...[
             const SizedBox(height: 16),
@@ -972,9 +1284,35 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
               onPick:
                   _hasActiveDispatch &&
                       area.mayAnswerFireType(StaffAccount.current)
-                  ? _pickFireType
+                  ? _onSceneQuestion
                   : null,
             ),
+          ],
+          // On scene with the unit: ask your Admin (Figma RES-18).
+          if (_requestsOpen) ...[
+            const SizedBox(height: 20),
+            FieldActions(
+              fireType: area.fireType,
+              types: _requestTypes,
+              metas: _requestMetas,
+              lockedNote: area.mayAnswerFireType(StaffAccount.current)
+                  ? null
+                  : t('Requests unlock once a fire crew says what is burning.'),
+              onRequest: (type) => _sendRequest(area, type),
+            ),
+            if (_fireCrew) ...[
+              const SizedBox(height: 12),
+              ListRow(
+                key: const ValueKey('used-a-hydrant'),
+                leading: const IconPlate(AppIcons.fireHydrant),
+                title: t('Used a hydrant?'),
+                subtitle: t(
+                  'Update how much water is left — it goes into the CIAR',
+                ),
+                chevron: true,
+                onTap: () => _recordWater(area),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
           _sharingAlert(over),
@@ -988,8 +1326,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             ),
             const SizedBox(height: 10),
             AppButton.secondary(
-              t('Mark arrived'),
-              onPressed: _busy ? null : () => _markArrived(area),
+              t('I’m at the scene'),
+              onPressed: _busy ? null : () => _atTheScene(area),
             ),
           ],
           const SizedBox(height: 20),
@@ -1002,16 +1340,17 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             const SizedBox(height: 12),
             crew,
           ],
-          if (_hasActiveDispatch && _onGround) ...[
+          if (_codes(area) case final codes
+              when _hasActiveDispatch && _onGround && codes.isNotEmpty) ...[
             const SizedBox(height: 20),
             SectionHeader(
               _fireCrew ? t('Codes to command') : t('Call for help'),
             ),
             const SizedBox(height: 12),
-            ..._codes(area),
-          ] else
+            ...codes,
+          ] else if (!over)
             const SizedBox(height: 20),
-          _codesRow(area),
+          if (!over) _codesRow(area),
           if (over || _status == 'rejected') ...[
             const SizedBox(height: 20),
             AppButton.secondary(t('Back to duty'), onPressed: _backToDuty),
@@ -1055,7 +1394,12 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   /// What happens next on a run (R09), and what has (R10): real times from
   /// the Area, never an invented one.
   List<Widget> _steps(AreaView area) {
-    final arrived = area.at('arrived_at');
+    final mine = _dispatches
+        .where((d) => d['responder_id'] == widget.myId)
+        .map((d) => parseTime(d['arrived_at']))
+        .nonNulls
+        .firstOrNull;
+    final arrived = mine ?? area.at('arrived_at');
     final out = area.at('resolved_at');
     final closed = _status == 'closed';
     final filed = area.at('closed_at');
@@ -1067,6 +1411,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             : t('Arrived {clockText}', {'clockText': clockText(arrived)}),
         detail: arrived == null
             ? t('Marked on its own when you reach the fire, or by you')
+            : mine != null
+            ? t('Recorded from your phone')
             : t('The incident was marked arrived'),
       ),
       ProgressStep(
@@ -1074,7 +1420,9 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         title: out == null
             ? t('Fire out')
             : t('Fire out {clockText}', {'clockText': clockText(out)}),
-        detail: t('The Captain calls it on scene'),
+        detail: out == null
+            ? t('The Captain calls it on scene')
+            : t('Called by the Captain on scene'),
       ),
       ProgressStep(
         state: out == null ? ProgressState.pending : ProgressState.done,
@@ -1147,8 +1495,11 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         onTap: _pressing ? null : onTap,
       ),
     );
+    // On scene the request tiles ask for water, backup and the alarm
+    // (Figma RES-18); the codes drawer still has FC-6 and FC-7.
+    final asks = _requestsOpen;
     return [
-      if (_fireCrew)
+      if (_fireCrew && !asks)
         code(
           AppIcons.waterDrop,
           pal.water,
@@ -1156,14 +1507,15 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           t('More water supply to this fire'),
           () => _pressCode('FC-6', t('Need water')),
         ),
-      code(
-        AppIcons.groupAdd,
-        pal.warn,
-        t('Need assistance'),
-        t('Backup responders to this fire'),
-        () => _pressCode('FC-7', t('Need assistance')),
-      ),
-      if (mayRequestAlarm(widget.agency))
+      if (!asks)
+        code(
+          AppIcons.groupAdd,
+          pal.warn,
+          t('Need assistance'),
+          t('Backup responders to this fire'),
+          () => _pressCode('FC-7', t('Need assistance')),
+        ),
+      if (mayRequestAlarm(widget.agency) && !asks)
         code(
           AppIcons.campaign,
           pal.live,

@@ -76,9 +76,7 @@ void main() {
     expect(marker(true).muted, isFalse);
   });
 
-  testWidgets('a gray marker wears the gray, not its category', (
-    tester,
-  ) async {
+  testWidgets('a gray marker wears the gray, not its category', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
@@ -100,7 +98,8 @@ void main() {
     expect(squares, isNot(contains(MapMarkerKind.hydrant.surface)));
   });
 
-  test('Report sits beside Profile on both staff bars', () {
+  test('Report sits beside Profile on the Coordinator bar; the Responder '
+      'has Runs there (v1.12.71, Figma RES-12)', () {
     expect(CoordinatorTab.values.map((t) => t.label), [
       'Queue',
       'Map',
@@ -112,7 +111,7 @@ void main() {
       'Duty',
       'Map',
       'RUN',
-      'Report',
+      'Runs',
       'Profile',
     ]);
   });

@@ -170,9 +170,10 @@ class SectionHeader extends StatelessWidget {
 /// settled.
 enum SegmentTone { attention, live, settled }
 
-/// One tab of the counted segmented control (the Coordinator queue). The
-/// count is the headline, coloured by its meaning; the selected segment gets
-/// the chip treatment — coral tint and a 1.5px coral edge.
+/// One tab of the counted segmented control (the Coordinator queue, the
+/// Responder's Runs). The count is the headline, coloured by its meaning; the
+/// selected segment gets the chip treatment — coral tint and a 1.5px coral
+/// edge. A count still loading shows a dash.
 class CountSegment extends StatelessWidget {
   const CountSegment({
     super.key,
@@ -183,7 +184,7 @@ class CountSegment extends StatelessWidget {
     required this.onTap,
   });
 
-  final int count;
+  final int? count;
   final String label;
   final SegmentTone tone;
   final bool selected;
@@ -202,7 +203,7 @@ class CountSegment extends StatelessWidget {
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: '$count $label',
+      label: count == null ? label : '$count $label',
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -233,7 +234,7 @@ class CountSegment extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$count',
+                  count == null ? '–' : '$count',
                   style: context.type.numeral.copyWith(
                     height: 28 / 26,
                     letterSpacing: -1,
@@ -344,36 +345,48 @@ class InlineAlert extends StatelessWidget {
 }
 
 /// The agency's icon on its plate (40px, radius sm). Fire covers Fire
-/// Volunteer and BFP; the words beside it say which.
+/// Volunteer and BFP; the words beside it say which. Figma's Agency plate:
+/// the agency's deep 900 well on dark and its solid tile on light
+/// (color/tile/*), the glyph white on both (color/icon/on-tile).
 class AgencyPlate extends StatelessWidget {
   const AgencyPlate({
     super.key,
     this.agency = 'fire_volunteer',
     this.size = 40,
+    this.icon,
+    this.edge = false,
   });
 
   final String agency;
   final double size;
 
+  /// A glyph other than the agency's own: the person on Profile's identity
+  /// row (Figma RES-13).
+  final IconData? icon;
+
+  /// Figma's 1 px brand edge (color/brand/primary) around the identity tile.
+  final bool edge;
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final (tint, icon) = switch (agency) {
-      'police' => (pal.police, AppIcons.localPolice),
-      'medical' => (pal.medical, AppIcons.medicalServices),
-      'barangay' => (pal.barangay, AppIcons.accountBalance),
-      _ => (pal.accent, AppIcons.localFireDepartment),
+    final (tile, glyph) = switch (agency) {
+      'police' => (pal.plateFor('police'), AppIcons.localPolice),
+      'medical' => (pal.plateFor('medical'), AppIcons.medicalServices),
+      'barangay' => (pal.plateFor('barangay'), AppIcons.accountBalance),
+      _ => (pal.plateFor('fire_volunteer'), AppIcons.localFireDepartment),
     };
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: pal.wellFor(tint),
+          color: tile,
           borderRadius: BorderRadius.circular(8),
+          border: edge ? Border.all(color: AppColors.gradientStart) : null,
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: size / 2, color: pal.glyphOn(tint)),
+        child: Icon(icon ?? glyph, size: size / 2, color: Colors.white),
       ),
     );
   }
@@ -648,10 +661,14 @@ const double kAreaRadiusMetres = 50;
 /// only signal — and the three terms with their real values, so a
 /// coordinator can see why a score is low.
 class ConfidenceMeter extends StatelessWidget {
-  const ConfidenceMeter({super.key, required this.area});
+  const ConfidenceMeter({super.key, required this.area, this.breakdown = true});
 
   /// An IncidentDetail: confidence_band/score and n/s/v_score.
   final AreaView area;
+
+  /// The three terms under the bar. A responder's brief (Figma RES-03)
+  /// shows the band and the score alone; a coordinator deciding sees why.
+  final bool breakdown;
 
   @override
   Widget build(BuildContext context) {
@@ -728,18 +745,20 @@ class ConfidenceMeter extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 2),
-        row(
-          t('Corroboration (×0.4)'),
-          reports >= 10
-              ? t('{reports} reports, full weight', {'reports': reports})
-              : t('{reports} of 10 reports', {'reports': reports}),
-        ),
-        row(t('Spatial agreement (×0.3)'), spread),
-        row(
-          t('Source credibility (×0.3)'),
-          t('Reporters average {value}%', {'value': (v * 100).round()}),
-        ),
+        if (breakdown) ...[
+          const SizedBox(height: 2),
+          row(
+            t('Corroboration (×0.4)'),
+            reports >= 10
+                ? t('{reports} reports, full weight', {'reports': reports})
+                : t('{reports} of 10 reports', {'reports': reports}),
+          ),
+          row(t('Spatial agreement (×0.3)'), spread),
+          row(
+            t('Source credibility (×0.3)'),
+            t('Reporters average {value}%', {'value': (v * 100).round()}),
+          ),
+        ],
       ],
     );
   }
@@ -763,8 +782,20 @@ class LifecycleRail extends StatelessWidget {
     'Closed',
   ];
 
+  /// Pass 6: declined on scene ends the rail there — no fire out, no
+  /// post-incident report (Figma RES-17).
+  static const declinedSteps = [
+    'Reported',
+    'Acknowledged',
+    'On route',
+    'Declined',
+  ];
+
+  List<String> get _steps => status == 'declined' ? declinedSteps : steps;
+
   static int indexOf(String status) => switch (status) {
     'reported' => 0,
+    'declined' => 3,
     'verified' || 'acknowledged' => 1,
     'en_route' => 2,
     'arrived' => 3,
@@ -777,8 +808,7 @@ class LifecycleRail extends StatelessWidget {
   /// cut; the other five steps share the rest.
   static const double _acknowledgedMin = 85;
 
-  static List<double> _widths(double total, double gap) {
-    final n = steps.length;
+  static List<double> _widths(double total, double gap, int n) {
     final room = total - gap * (n - 1);
     final share = room / n;
     if (share >= _acknowledgedMin) return List.filled(n, share);
@@ -789,7 +819,9 @@ class LifecycleRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final steps = _steps;
     final at = indexOf(status);
+    final declined = status == 'declined';
     return Semantics(
       label: t('Progress: {value}, step {value2} of {count}', {
         'value': t(steps[at]),
@@ -809,8 +841,8 @@ class LifecycleRail extends StatelessWidget {
           const SizedBox(height: 8),
           LayoutBuilder(
             builder: (context, box) {
-              final rail = _widths(box.maxWidth, 4);
-              final names = _widths(box.maxWidth, 0);
+              final rail = _widths(box.maxWidth, 4, steps.length);
+              final names = _widths(box.maxWidth, 0, steps.length);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -822,8 +854,12 @@ class LifecycleRail extends StatelessWidget {
                           width: rail[i],
                           height: 4,
                           decoration: BoxDecoration(
-                            // color/brand/primary: coral in both themes.
-                            color: i <= at
+                            // color/brand/primary: coral in both themes;
+                            // the decline is the muted grey of an end
+                            // without a fire.
+                            color: declined && i == at
+                                ? pal.muted
+                                : i <= at
                                 ? AppColors.gradientStart
                                 : pal.lineStrong,
                             borderRadius: BorderRadius.circular(2),
@@ -1300,6 +1336,21 @@ String placeLine(AreaView area, PlaceName place) {
       (c == null ? t('Location unknown') : degrees(c.latitude, c.longitude));
 }
 
+/// An incident card's second line (Figma RES-01, COO-01): the fire's name,
+/// then its barangay and city — "Near F. Victor Street — Barangay 76 Zone
+/// 10, Pasay". The city stays: RepLiT serves all of Metro Manila, where
+/// barangay numbers repeat from city to city.
+String cardPlace(AreaView area, PlaceName place) {
+  final name = area.name;
+  final full = area.placeLine;
+  if (full != null && full.startsWith('$name, ')) {
+    return '$name — ${full.substring(name.length + 2)}';
+  }
+  final where = place.place;
+  if (where != null) return '$name — $where';
+  return full ?? '$name — ${placeLine(area, place)}';
+}
+
 /// One box of a multi-select list (Checkbox): a 22px box and its label, the
 /// whole 44px row the target. Checked fills coral with a dark check.
 class CheckRow extends StatelessWidget {
@@ -1544,16 +1595,12 @@ class CapabilitiesScreen extends StatelessWidget {
     final pal = context.pal;
     Widget row((String, String) item, {required bool allowed}) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Opacity(
-        opacity: allowed ? 1 : 0.6,
-        child: ListRow(
-          leading: IconPlate(
-            allowed ? AppIcons.check : AppIcons.close,
-            tint: allowed ? pal.ok : pal.live,
-          ),
-          title: item.$1,
-          subtitle: item.$2,
-        ),
+      child: ListRow(
+        leading: allowed
+            ? IconPlate(AppIcons.check, tint: pal.ok)
+            : const IconPlate(AppIcons.close),
+        title: item.$1,
+        subtitle: item.$2,
       ),
     );
     return Scaffold(
@@ -1562,14 +1609,7 @@ class CapabilitiesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DetailHeader(
-              eyebrow: eyebrow,
-              title: t('What you can do'),
-              subtitle: t(
-                'The server enforces these rules. This screen only mirrors '
-                'them.',
-              ),
-            ),
+            DetailHeader(eyebrow: eyebrow, title: t('What you can do')),
             Expanded(
               child: ScrollFade(
                 child: ListView(
@@ -1581,12 +1621,18 @@ class CapabilitiesScreen extends StatelessWidget {
                   ),
                   children: [
                     SectionHeader(t('You can')),
-                    const SizedBox(height: 12),
-                    for (final c in can) row(c, allowed: true),
                     const SizedBox(height: 8),
+                    for (final c in can) row(c, allowed: true),
                     SectionHeader(t("You can't")),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     for (final c in cannot) row(c, allowed: false),
+                    Text(
+                      t(
+                        'The server enforces these rules; this screen only '
+                        'mirrors them.',
+                      ),
+                      style: AppText.detail.copyWith(color: pal.label),
+                    ),
                   ],
                 ),
               ),

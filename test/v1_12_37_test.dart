@@ -71,9 +71,10 @@ void main() {
       tester,
     ) async {
       await pump(tester, FireTypeRow(area: answered));
-      expect(find.text('Fire type'), findsOneWidget);
+      // Figma RES-09: the fire type, then who set it.
+      expect(find.text('Structural — Residential'), findsOneWidget);
       expect(
-        find.text('Structural — Residential · Hercules Fire Brigade'),
+        find.text('Fire type set by Hercules Fire Brigade'),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.chevron_right), findsNothing);

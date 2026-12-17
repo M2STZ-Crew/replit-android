@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
+import '../location/place_names.dart';
 import '../models/area_view.dart';
 import '../models/field_ops.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'field_ops.dart';
+import 'staff_shell.dart' show StaffAccount;
 
 /// "What's burning?" on a live incident (PRD v14 §4.5.3; Figma C11 / R09,
 /// C18 / R08b): once a fire team is on scene it is asked, and it stays asked
@@ -41,15 +43,36 @@ class FireTypeRow extends StatelessWidget {
     }
     return ListRow(
       key: const ValueKey('fire-type-set'),
-      leading: const IconPlate(AppIcons.localFireDepartment),
-      title: t('Fire type'),
-      subtitle: area.fireTypeOrgName == null
-          ? fire.label
-          : '${fire.label} · ${area.fireTypeOrgName}',
+      leading: IconPlate(
+        kFireTypeGlyphs[fire.type] ?? AppIcons.localFireDepartment,
+      ),
+      title: fire.label,
+      subtitle: fireTypeSetLine(area),
       chevron: onPick != null,
       onTap: onPick,
     );
   }
+}
+
+/// Who said what is burning, and when (Figma RES-09): "Fire type set by you
+/// · 9:49 PM"; another team's person by name, then their team.
+String fireTypeSetLine(AreaView area) {
+  final name = (area.raw['fire_type_set_by_name'] as String?)?.trim();
+  final team = area.fireTypeOrgName?.trim();
+  final me = (StaffAccount.current?['full_name'] as String?)?.trim();
+  final who = name != null && name.isNotEmpty && name == me
+      ? t('you')
+      : [
+          if (name != null && name.isNotEmpty) name,
+          if (team != null && team.isNotEmpty) team,
+        ].join(', ');
+  final at = area.at('fire_type_set_at');
+  return [
+    who.isEmpty
+        ? t('Fire type set')
+        : t('Fire type set by {who}', {'who': who}),
+    if (at != null) clockText(at),
+  ].join(' · ');
 }
 
 /// What is burning, for a resident (v1.12.49, 18 Nov 2026: "if the fire type
@@ -87,9 +110,21 @@ Future<bool> askFireType(
   required AreaView area,
 }) async {
   final arrived = area.at('arrived_at');
+  // Figma RES-08b: "Near F. Victor Street — arrived 9:49 PM · required".
+  var label = area.name;
+  final c = area.centre;
+  if (c != null) {
+    try {
+      final street = (await PlaceNames.of(c.latitude, c.longitude)).street;
+      if (street != null) label = t('Near {street}', {'street': street});
+    } catch (_) {
+      // No street: the Area's name will do.
+    }
+  }
+  if (!context.mounted) return false;
   final picked = await showFireTypeSheet(
     context,
-    areaLabel: area.name,
+    areaLabel: label,
     arrivedAt: arrived == null ? null : clockText(arrived),
   );
   if (picked == null || !context.mounted) return false;

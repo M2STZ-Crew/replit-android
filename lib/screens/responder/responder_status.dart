@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../widgets/design.dart';
 import '../../i18n/i18n.dart';
+import '../../models/area_view.dart';
 
 /// Shared label/colour helpers for incident status + agency, used across the
 /// responder console.
@@ -96,6 +97,22 @@ String? routingLabel(
 /// team they verified it for (the team as it was when they pressed Verify).
 /// The agency stands in for a verifier with no team; an Admin has neither.
 /// Null while the incident is unverified.
+/// Who acknowledged the incident and when, once someone has: ("Capt. R.
+/// Alonzo", 9:40 PM).
+(String, DateTime)? acknowledgedBy(Map<String, dynamic>? incident) {
+  final name = (incident?['verified_by_name'] as String?)?.trim();
+  final at = parseTime(incident?['verified_at']);
+  if (name == null || name.isEmpty || at == null) return null;
+  return (name, at);
+}
+
+/// The brief's Acknowledged row (Figma RES-03): "9:40 PM · Capt. R. Alonzo".
+String? acknowledgedLine(Map<String, dynamic>? incident) {
+  final by = acknowledgedBy(incident);
+  if (by == null) return null;
+  return '${clockText(by.$2)} · ${by.$1}';
+}
+
 String? verifierLine(Map<String, dynamic>? incident) {
   final name = (incident?['verified_by_name'] as String?)?.trim();
   if (name == null || name.isEmpty) return null;

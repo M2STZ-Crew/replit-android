@@ -519,8 +519,8 @@ void main() {
         },
       );
 
-      testWidgets('says where, how far and the Area, and Mark arrived marks '
-          'it', (tester) async {
+      testWidgets('says where, how far and the Area, and I’m at the scene '
+          'marks it', (tester) async {
         await pump(tester, run: run());
         await settle(tester);
         expect(find.bySemanticsLabel('Status: On route'), findsOneWidget);
@@ -533,15 +533,19 @@ void main() {
         expect(find.bySemanticsLabel('Map layers'), findsOneWidget);
         expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
         expect(find.semantics.byLabel(RegExp('^Voice guidance')), findsOne);
-        await tester.tap(find.text('MARK ARRIVED'));
+        // Figma RES-06: "I'm at the scene" (a team that cannot decline is
+        // marked on scene at once).
+        await tester.tap(find.text('I’M AT THE SCENE'));
         await settle(tester);
         expect(arrivals, 1);
       });
 
-      testWidgets('someone not responding has no Mark arrived', (tester) async {
+      testWidgets('someone not responding has no I’m at the scene', (
+        tester,
+      ) async {
         await pump(tester, run: run(responding: false));
         await settle(tester);
-        expect(find.text('MARK ARRIVED'), findsNothing);
+        expect(find.text('I’M AT THE SCENE'), findsNothing);
         expect(find.text('END NAVIGATION'), findsOneWidget);
       });
 

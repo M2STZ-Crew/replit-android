@@ -38,6 +38,10 @@ void main() {
           for (final s in a.sections) ...[s.heading, ...s.points],
         ],
         for (final h in kHotlines) ...[h.name, h.summary, h.description],
+        // A city's own lines: their names are the offices' own, and the
+        // descriptions only say where each number came from.
+        for (final lines in kCityHotlines.values)
+          for (final h in lines) h.summary,
         for (final c in HotlineCategory.values) c.label,
         for (final u in kResponderUnits) ...[u.title, u.subtitle],
         for (final tab in AppTab.values) tab.label,

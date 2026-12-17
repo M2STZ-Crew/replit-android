@@ -18,6 +18,7 @@ import '../../widgets/map_layers.dart';
 import '../../widgets/map_marker.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/ops_layers.dart';
+import '../../widgets/report_fire_button.dart' show openStaffReport;
 import '../../widgets/sheet_grip.dart';
 import '../../widgets/shelter_sheet.dart';
 import '../../widgets/water_source_sheet.dart';
@@ -53,8 +54,17 @@ class FieldMapTab extends StatefulWidget {
 }
 
 /// The "Around you" sheet's sizes, shared by the sheet and its frozen grip.
-const double _sheetMin = 0.16;
-const double _sheetMax = 0.7;
+// With Figma RES-11's "Report a fire" tab on top: the sheet opens with
+// "Around you" where Figma draws it (two rows above the nav bar), and at its
+// smallest still shows the grip and header above the bar.
+const double _sheetMin = 0.21;
+const double _sheetStart = 0.45;
+const double _sheetMax = 0.75;
+
+/// Figma RES-11's "Report a fire" (Secondary, 54 px) rides on the sheet's
+/// top edge: its lower 12 px sit under the sheet.
+const double _reportTab = 54;
+const double _reportTabTuck = 12;
 
 class _FieldMapTabState extends State<FieldMapTab> {
   late final MapFollow _follow = MapFollow()..makeRoom = _makeRoom;
@@ -63,9 +73,9 @@ class _FieldMapTabState extends State<FieldMapTab> {
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
   void _makeRoom() {
-    if (_sheetSize.isAttached && _sheetSize.size > 0.6) {
+    if (_sheetSize.isAttached && _sheetSize.size > 0.65) {
       _sheetSize.animateTo(
-        0.34,
+        _sheetStart,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutCubic,
       );
@@ -295,7 +305,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
             ),
             DraggableScrollableSheet(
               controller: _sheetSize,
-              initialChildSize: 0.34,
+              initialChildSize: _sheetStart,
               minChildSize: _sheetMin,
               maxChildSize: _sheetMax,
               builder: (context, scroll) =>
@@ -479,11 +489,12 @@ class _FieldMapTabState extends State<FieldMapTab> {
       // The grip is frozen above the list: the rows scroll under it.
       child: Column(
         children: [
+          // Figma RES-11 starts "Around you" 16-20 px below the edge.
           SheetGrip(
             sheet: _sheetSize,
             minSize: _sheetMin,
             maxSize: _sheetMax,
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           ),
           Expanded(
             child: ListView(
@@ -501,7 +512,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
                     'aroundMetres': FieldMapTab.aroundMetres.round(),
                   }),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 if (here == null)
                   Text(
                     t(
@@ -518,7 +529,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
         ],
       ),
     );
-    return ClipRRect(
+    final sheet = ClipRRect(
       borderRadius: const BorderRadius.vertical(
         top: Radius.circular(AppRadius.sheet),
       ),
@@ -526,6 +537,38 @@ class _FieldMapTabState extends State<FieldMapTab> {
           ? BackdropFilter(filter: MapGlass.blur, child: body)
           : body,
     );
+    // The tab is part of the sheet, so it moves with every drag. Beside it
+    // nothing is hit, so the map there still takes the touch.
+    return Stack(
+      children: [
+        PositionedDirectional(
+          start: 24,
+          top: 0,
+          height: _reportTab,
+          child: AppButton.secondary(
+            t('Report a fire'),
+            icon: AppIcons.localFireDepartment,
+            onPressed: () => openStaffReport(context),
+          ),
+        ),
+        Positioned.fill(top: _reportTab - _reportTabTuck, child: sheet),
+      ],
+    );
+  }
+
+  /// Figma RES-11: "120 m from the fire near F. Victor Street".
+  String _fromRun(double metres, AreaView run) {
+    final name = run.name;
+    final street = name.startsWith('Near ') ? name.substring(5) : null;
+    return street == null
+        ? t('{formatDistance} from {name}', {
+            'formatDistance': formatDistance(metres),
+            'name': name,
+          })
+        : t('{formatDistance} from the fire near {street}', {
+            'formatDistance': formatDistance(metres),
+            'street': street,
+          });
   }
 
   List<Widget> _aroundRows(LatLng here, AreaView? run) {
@@ -543,17 +586,13 @@ class _FieldMapTabState extends State<FieldMapTab> {
     }
     final pal = context.pal;
     final centre = run?.centre;
-    String? line(OpsPoint p) {
-      final parts = [
-        ?p.name,
-        if (centre != null)
-          t('{formatDistance} from {name}', {
-            'formatDistance': formatDistance(metresBetween(p.point, centre)),
-            'name': run!.name,
-          }),
-      ];
-      return parts.isEmpty ? null : parts.join(' · ');
-    }
+    // Figma RES-11: a named place by its name ("Barangay 76 covered
+    // court"), anything else by how far it is from the fire.
+    String? line(OpsPoint p) =>
+        p.name ??
+        (centre == null
+            ? null
+            : _fromRun(metresBetween(p.point, centre), run!));
 
     return [
       for (final f in near) ...[
@@ -567,7 +606,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
           trailing: RowValue(formatDistance(f.metres), color: pal.onBackground),
           onTap: _tapFor(f.layer, f.point),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
       ],
     ];
   }

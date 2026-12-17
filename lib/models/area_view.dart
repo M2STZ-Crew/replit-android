@@ -117,6 +117,10 @@ class AreaView {
   /// Waiting on a decision: nobody has accepted it yet.
   bool get toDecide => status == 'reported';
 
+  /// The server takes an on-scene decline (v1.12.56 sends `declined_at`).
+  bool get offersDecline =>
+      raw.containsKey('declined_at') || raw.containsKey('decline');
+
   /// Under way: accepted, or crews on the way or on scene.
   bool get active => const {'verified', 'en_route', 'arrived'}.contains(status);
 
