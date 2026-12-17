@@ -65,54 +65,91 @@ class GuideDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: context.pal.background,
       body: SafeArea(
-        child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 30),
-          content: [
-            Row(
-              children: [
-                const BackWell(),
-                const SizedBox(width: 16),
-                Expanded(child: Eyebrow(_kicker, color: context.pal.accent)),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(t(article.title).toUpperCase(), style: context.type.heading1),
-            const SizedBox(height: 10),
-            Text(t(article.intro), style: context.type.body),
-            const SizedBox(height: 20),
-            for (final (i, section) in article.sections.indexed) ...[
-              if (i > 0) const SizedBox(height: 18),
-              Eyebrow(t(section.heading), color: context.pal.muted),
-              const SizedBox(height: 10),
-              for (final (j, point) in section.points.indexed) ...[
-                if (j > 0) const SizedBox(height: 10),
-                _Step(number: ++n, text: t(point)),
-              ],
-            ],
-            const SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(AppIcons.info, size: 14, color: context.pal.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    t(
-                      'General guidance, not medical advice. If someone is in '
-                      'danger, send an SOS or call 911 first.',
+        child: Column(
+          children: [
+            Expanded(
+              // The steps scroll under a fade (04 · Scroll fade); the call
+              // stays put below them.
+              child: ScrollFade(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+                  children: [
+                    Row(
+                      children: [
+                        const BackWell(),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Eyebrow(_kicker, color: context.pal.accent),
+                        ),
+                      ],
                     ),
-                    style: context.type.caption,
+                    const SizedBox(height: 24),
+                    // Figma CIT-13: the intro sits right under the title, in
+                    // text/secondary.
+                    Text(
+                      t(article.title).toUpperCase(),
+                      style: context.type.heading1,
+                    ),
+                    Text(
+                      t(article.intro),
+                      style: context.type.body.copyWith(
+                        color: context.pal.textSoft,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    for (final (i, section) in article.sections.indexed) ...[
+                      if (i > 0) const SizedBox(height: 18),
+                      Eyebrow(t(section.heading), color: context.pal.muted),
+                      const SizedBox(height: 10),
+                      for (final (j, point) in section.points.indexed) ...[
+                        if (j > 0) const SizedBox(height: 10),
+                        _Step(number: ++n, text: t(point)),
+                      ],
+                    ],
+                    const SizedBox(height: 20),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(AppIcons.info, size: 14, color: context.pal.muted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            t(
+                              'General guidance, not medical advice. If '
+                              'someone is in danger, send an SOS or call 911 '
+                              'first.',
+                            ),
+                            style: context.type.caption,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Figma CIT-13, Footer · pinned: a Large secondary button on the
+            // ground, always in reach while following the steps.
+            ColoredBox(
+              color: context.pal.background,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppButton.secondary(
+                    hotline.featured
+                        ? t('Call {number}', {'number': hotline.displayNumber})
+                        : t('Call BFP · {number}', {
+                            'number': hotline.displayNumber,
+                          }),
+                    icon: AppIcons.call,
+                    run: true,
+                    onPressed: () => _call(context),
                   ),
                 ),
-              ],
+              ),
             ),
           ],
-          footer: _CallButton(
-            label: hotline.featured
-                ? t('Call {number}', {'number': hotline.displayNumber})
-                : t('Call BFP · {number}', {'number': hotline.displayNumber}),
-            onTap: () => _call(context),
-          ),
         ),
       ),
     );
@@ -130,7 +167,9 @@ class _Step extends StatelessWidget {
   Widget build(BuildContext context) {
     return Panel(
       radius: AppRadius.card,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      color: context.pal.surface,
+      // 18 / 16 inside the card's 1 px edge (Figma Step).
+      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 17),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -138,16 +177,15 @@ class _Step extends StatelessWidget {
             width: 26,
             height: 26,
             decoration: BoxDecoration(
-              // DAWI "13 GUIDE DETAILS": the step number on the coral's deep
-              // well.
-              color: context.pal.wellFor(context.pal.accent),
+              // Figma CIT-13: the step number on the coral's solid plate.
+              color: context.pal.accentPlate,
               borderRadius: BorderRadius.circular(AppRadius.chip),
             ),
             alignment: Alignment.center,
             child: Text(
               '$number',
               style: context.type.action.copyWith(
-                color: context.pal.glyphOn(context.pal.accent),
+                color: context.pal.onAccentPlate,
                 letterSpacing: 0,
               ),
             ),
@@ -160,53 +198,6 @@ class _Step extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Call BFP · …" — the coral-tinted hotline button at the foot of a guide.
-class _CallButton extends StatelessWidget {
-  const _CallButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(AppRadius.card);
-    return Material(
-      color: context.pal.accent.withValues(alpha: 0.16),
-      borderRadius: shape,
-      child: InkWell(
-        borderRadius: shape,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: shape,
-            border: Border.all(
-              color: context.pal.accent.withValues(alpha: 0.45),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(AppIcons.call, size: 16, color: context.pal.accent),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  label.toUpperCase(),
-                  textAlign: TextAlign.center,
-                  style: context.type.action.copyWith(
-                    color: context.pal.accent,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

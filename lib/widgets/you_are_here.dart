@@ -269,7 +269,7 @@ class YouAreHereLayer extends StatelessWidget {
             ? _turn
             : const Duration(milliseconds: 120),
         style: LocationMarkerStyle(
-          marker: const _YouDot(),
+          marker: const YouDot(),
           markerSize: const Size.square(24),
           markerDirection: MarkerDirection.heading,
           accuracyCircleColor: accent.withValues(alpha: 0.12),
@@ -523,15 +523,17 @@ class MapControlButton extends StatelessWidget {
 
 /// You on the map (04 · Map marker, Kind=You): an 18 px dot in
 /// color/map/you with a 1.5 px white edge, on a 24 px ground plate that keeps
-/// it visible over light tiles. No glyph.
-class _YouDot extends StatelessWidget {
-  const _YouDot();
+/// it visible over light tiles. No glyph. Give it 24 px.
+class YouDot extends StatelessWidget {
+  const YouDot({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
+      // color/background/ground: dark on the dark map, the pale ground on
+      // the light one, as the incident marker's plate.
+      decoration: BoxDecoration(
+        color: context.pal.background,
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,

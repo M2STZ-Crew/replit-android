@@ -274,8 +274,9 @@ void main() {
                         w.decoration is BoxDecoration &&
                         (w.decoration as BoxDecoration).gradient ==
                             AppColors.accentGradient &&
-                        (w.decoration as BoxDecoration).shape ==
-                            BoxShape.circle,
+                        // Figma Nav bar, Centre control: a 72 x 44 pill.
+                        (w.decoration as BoxDecoration).borderRadius ==
+                            BorderRadius.circular(22),
                   ),
                 )
                 .decoration
@@ -343,8 +344,12 @@ void main() {
       for (final h in kHotlines) {
         expect(h.icon.fontFamily, 'AppSymbols', reason: h.name);
       }
-      // No two agencies share the generic phone glyph any more.
-      expect(kHotlines.where((h) => h.icon == AppIcons.call), isEmpty);
+      // No two agencies share the generic phone glyph: only 911, the
+      // national line, draws the handset (Figma CIT-11).
+      expect(
+        kHotlines.where((h) => h.icon == AppIcons.call).map((h) => h.dialNumber),
+        anyOf(isEmpty, equals(['911'])),
+      );
       await done(tester);
     });
   });

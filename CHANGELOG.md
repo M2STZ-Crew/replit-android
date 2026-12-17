@@ -7,6 +7,57 @@ nothing shows it — the version alone names a release everywhere.
 
 ---
 
+## v1.12.70 — 17 December 2026 — The Citizen app follows the new design; roll call and "Fire looks out?"
+
+Goes with backend v1.12.55 (roll call, help requests, fire-out votes), which
+must be live first. Against an older server the app keeps the one-choice
+"I am safe" answer and shows no fire-out vote: it offers only what the
+server sends.
+
+- **Every Citizen screen is redrawn from the REPLIT – MAIN Figma file, in
+  dark and light**: splash, sign in, create account, check your email,
+  opened on another phone, the map and its sheet, incident detail, report a
+  fire, getting you help, live tracking (and its closed state), the nearby
+  alert and its answers, hotlines, guides, profile with its language and
+  theme sheets, reporting paused, delete my account, and the nav bar.
+- **Map sheet states**: loading is three skeleton rows with Figma's shimmer;
+  no reports is Figma's empty card ("No incidents right now"); a failed load
+  is a danger alert with a Try again button that reloads the list. The sheet
+  keeps a three-row height on phones 700 px tall or more, so its top does not
+  jump between states.
+- **Roll call.** The nearby alert offers the answers the server sends: I am
+  safe, I need help, I am not in the area. "I need help" sends the phone's
+  location. The Coordinator and the units on scene get a help alert with the
+  number masked (tap to show), Call and Show on map. Coordinator LIVE and the
+  responder's run show the safety roll call counts.
+- **"Fire looks out?"** Residents within 100 m of a fire that has units on
+  scene can say whether it looks out. The Coordinator and responders see the
+  votes as a fire-out signal; votes never close a fire.
+- **RepLiT now says Metro Manila, not Pasay City** (17 Dec 2026: "replit is
+  now in metro manila, change every 'barangay 76' or 'pasay' wordings"):
+  About RepLiT, the Help center line, the staff dashboards ("Real-time
+  incidents across Metro Manila"), the Coordinator map ("Monitoring Metro
+  Manila"), the responder's "Metro Manila now", the incident fallback place,
+  and the organization-suspended messages (no longer naming Barangay 76).
+  Before its first GPS fix the map now shows all of Metro Manila (zoom 11)
+  instead of Pasay. Real names stay: the Pasay fire and police stations on
+  the map and the Pasay City CDRRMO hotline. Tagalog follows.
+- **The icon font carries Figma's last two icons**: the alarm level badge and
+  banner draw "sensors" (was a megaphone), and both Language rows draw
+  "menu_book". Rebuilt from Material Symbols Rounded with
+  `tool/symbols/build_font.py`; every other icon keeps its code point.
+- New shared pieces: `AppCheckbox` (Figma 381:159), `EmptyState(card: true)`
+  (Figma 385:453), `TextLink(icon:, padding:)`, `ProximityMap`, and
+  `MapMarkerKind.help`.
+- Kept on purpose where Figma differs: first and last name stay side by side
+  at sign-up; no mobile number at sign-up while SMS codes wait (Edit Profile
+  keeps it); "the responding team" instead of "Captain"; "Fire reported near
+  you"; the map sheet keeps "Active areas near you · Within 1.5 km".
+- Not in this release: the Task Force alarm levels (Figma marks them "not in
+  the app yet"); guide loading, empty and error states (the guides are built
+  into the app, so those states cannot happen); the tutorial, whose Figma
+  frames are a copy of the current app.
+
 ## v1.12.69 — 15 December 2026 — Responders' location sharing runs as a foreground service
 
 Goes with backend v1.12.54; no server change. Found filming Google Play's

@@ -182,7 +182,7 @@ double _pageScroll(WidgetTester tester) => tester
     .position
     .maxScrollExtent;
 
-Finder _ring() => find.byType(CircularProgressIndicator);
+Finder _ring() => find.byKey(ReportStatusScreen.ringKey);
 
 Finder _grip() => find.byKey(SheetGrip.handleKey);
 
@@ -287,10 +287,11 @@ void main() {
       expect(find.text('TRACK IT LIVE').hitTestable(), findsOneWidget);
     });
 
-    testWidgets('the alarm is the title, above the circle', (tester) async {
+    testWidgets('the alarm banner heads the page, above the circle', (
+      tester,
+    ) async {
       await _open(tester, _helping(() => _general));
-      expect(find.byType(AlarmStatusTitle), findsOneWidget);
-      expect(find.byType(AlarmStatusBanner), findsNothing);
+      expect(find.byType(AlarmStatusBanner), findsOneWidget);
       expect(find.text('GENERAL ALARM'), findsOneWidget);
       expect(find.text('REPORT SENT · GETTING YOU HELP'), findsOneWidget);
       expect(find.text('GETTING YOU HELP'), findsNothing);
@@ -299,7 +300,7 @@ void main() {
       final eyebrow = tester.getBottomLeft(
         find.text('REPORT SENT · GETTING YOU HELP'),
       );
-      final title = tester.getRect(find.byType(AlarmStatusTitle));
+      final title = tester.getRect(find.byType(AlarmStatusBanner));
       expect(title.top, greaterThan(eyebrow.dy));
       expect(tester.getRect(_ring()).top, greaterThan(title.bottom));
       expect(find.text('90%'), findsOneWidget);
@@ -310,7 +311,7 @@ void main() {
       tester,
     ) async {
       await _open(tester, _helping(() => _reported));
-      expect(find.byType(AlarmStatusTitle), findsNothing);
+      expect(find.byType(AlarmStatusBanner), findsNothing);
       expect(find.text('GETTING YOU HELP'), findsOneWidget);
       expect(find.text('REPORT SENT'), findsOneWidget);
       expect(find.textContaining('You do not need to'), findsOneWidget);
@@ -318,13 +319,13 @@ void main() {
 
     testWidgets('under control is a title too', (tester) async {
       await _open(tester, _helping(() => _held));
-      expect(find.byType(AlarmStatusTitle), findsOneWidget);
+      expect(find.byType(AlarmStatusBanner), findsOneWidget);
       expect(find.text('UNDER CONTROL'), findsOneWidget);
     });
 
     testWidgets('fire out says so once, with no second banner', (tester) async {
       await _open(tester, _helping(() => _out));
-      expect(find.byType(AlarmStatusTitle), findsNothing);
+      expect(find.byType(AlarmStatusBanner), findsNothing);
       expect(find.byType(AlarmStatusBanner), findsNothing);
       expect(find.text('REPORT DONE'), findsOneWidget);
     });
@@ -332,7 +333,7 @@ void main() {
     testWidgets('the alarm becomes the title when it is set', (tester) async {
       var fire = _reported;
       await _open(tester, _helping(() => fire));
-      expect(find.byType(AlarmStatusTitle), findsNothing);
+      expect(find.byType(AlarmStatusBanner), findsNothing);
       final before = tester.getSize(_ring()).width;
 
       fire = _confirmed;
@@ -476,7 +477,7 @@ void main() {
         double y(Finder finder) => tester.getTopLeft(finder).dy;
         final order = [
           y(find.text('STATUS')),
-          y(find.text('ON SCENE')),
+          y(find.text('ON SCENE').first),
           y(find.byKey(const ValueKey('resident-fire-type'))),
           y(find.text('Reported')),
           y(find.byType(AlarmStatusBanner)),

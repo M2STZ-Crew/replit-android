@@ -83,7 +83,7 @@ void main() {
 
   /// The ring's width, or null when it stepped aside.
   double? ring(WidgetTester tester) {
-    final ring = find.byType(CircularProgressIndicator);
+    final ring = find.byKey(ReportStatusScreen.ringKey);
     return ring.evaluate().isEmpty ? null : tester.getSize(ring).width;
   }
 
@@ -117,7 +117,7 @@ void main() {
     testWidgets('"What are we sending?" fits a ${phone.width.round()} × '
         '${phone.height.round()} phone', (tester) async {
       expect(await open(tester, phone, SosReportScreen(photoBytes: kPixel)), 0);
-      expect(find.text('WHAT ARE WE SENDING?'), findsOneWidget);
+      expect(find.text('REPORT A FIRE'), findsOneWidget);
       expect(find.text('SEND REPORT').hitTestable(), findsOneWidget);
     });
   }
@@ -142,23 +142,23 @@ void main() {
       expect(size, greaterThanOrEqualTo(72));
     }
     expect(find.text('Waiting to be accepted'), findsOneWidget);
-    // The tallest: the frame's 144.
-    expect(sizes.last, 144);
+    // The tallest: Figma CIT-08's 120.
+    expect(sizes.last, 120);
     // The figure is always there; the stage under it once there is room.
     expect(find.text('60%'), findsOneWidget);
     expect(find.text('CONFIRMING'), findsOneWidget);
   });
 
-  testWidgets('the photo takes the room there is: 214 in the frame', (
+  testWidgets('the photo takes the room there is: 180 in the frame', (
     tester,
   ) async {
     double photo() => tester
         .getSize(find.bySemanticsLabel(RegExp('^Photo of the scene')).first)
         .height;
     await open(tester, phones.last, SosReportScreen(photoBytes: kPixel));
-    expect(photo(), 214);
+    expect(photo(), 180); // Figma CIT-07
     await open(tester, phones.first, SosReportScreen(photoBytes: kPixel));
-    expect(photo(), inInclusiveRange(88, 213));
+    expect(photo(), inInclusiveRange(72, 179));
   });
 
   testWidgets('a very short phone scrolls rather than cut anything off', (

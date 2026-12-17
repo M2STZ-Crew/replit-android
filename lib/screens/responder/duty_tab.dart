@@ -142,7 +142,7 @@ class DutyTab extends StatelessWidget {
             ],
             if (feed.stats case final stats?) ...[
               if (waiting.isEmpty && run == null) const SizedBox(height: 20),
-              SectionHeader(t('Pasay now')),
+              SectionHeader(t('Metro Manila now')),
               const SizedBox(height: 12),
               _Counters(stats: stats),
             ],

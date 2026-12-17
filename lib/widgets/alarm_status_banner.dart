@@ -13,8 +13,14 @@ import 'motion.dart';
   AppPalette pal,
   AlarmStatus status,
 ) {
-  Color wash(Color tone) =>
-      Color.alphaBlend(tone.withValues(alpha: 0.16), pal.background);
+  // Figma color/status/*-tint, see-through so the page or sheet shows under
+  // it as in the frames: 14 % in dark; in light 12 % of the status colour
+  // (warning's is #B57D17 — the darker text tone is for words).
+  Color wash(Color tone) => pal.isLight
+      ? (tone == pal.warn ? AppColors.markerBarangay : tone).withValues(
+          alpha: 0.12,
+        )
+      : tone.withValues(alpha: 0.14);
   if (status.raised) {
     const red = AppColors.markerRisk;
     return (
@@ -22,15 +28,15 @@ import 'motion.dart';
       edge: red,
       ink: Colors.white,
       glyph: Colors.white,
-      icon: AppIcons.campaign,
+      icon: AppIcons.sensors,
     );
   }
   final (tone, icon) = switch (status.situation) {
     FireSituation.fireOut => (pal.ok, AppIcons.checkCircle),
-    FireSituation.underControl => (pal.info, AppIcons.shield),
+    FireSituation.underControl => (pal.info, AppIcons.localPolice),
     FireSituation.burning when status.level != null => (
       pal.warn,
-      AppIcons.campaign,
+      AppIcons.sensors,
     ),
     FireSituation.burning => (pal.label, AppIcons.hourglassTop),
   };
@@ -150,12 +156,17 @@ class AlarmStatusBanner extends StatelessWidget {
     this.spacing = 16,
     this.action,
     this.onAction,
+    this.showDetail = true,
   });
 
   final AlarmStatus status;
 
   /// Staff read who set it; residents what it means.
   final bool staff;
+
+  /// Who set it and when; off where the page has no room for it (Figma
+  /// CIT-08B).
+  final bool showDetail;
 
   /// The word and one line, where there is little room.
   final bool compact;
@@ -172,7 +183,7 @@ class AlarmStatusBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final look = _look(context.pal, status);
-    final detail = alarmStatusDetail(status, staff: staff);
+    final detail = showDetail ? alarmStatusDetail(status, staff: staff) : null;
     final meaning = staff && status.known ? null : alarmStatusMeaning(status);
     // Compact: one line at most, and none before there is a level.
     final lines = !compact
@@ -210,7 +221,7 @@ class AlarmStatusBanner extends StatelessWidget {
                   ),
                   child: Icon(
                     look.icon,
-                    size: compact ? 18 : 22,
+                    size: compact ? 18 : 20,
                     color: look.glyph,
                   ),
                 ),
@@ -230,14 +241,13 @@ class AlarmStatusBanner extends StatelessWidget {
                     ],
                     Text(
                       alarmStatusWord(status).toUpperCase(),
-                      style: context.type.rowTitleLg.copyWith(
-                        color: look.ink,
-                        fontSize: compact ? 15 : 18,
-                        fontWeight: FontWeight.w900,
-                      ),
+                      // Figma Alarm status banner: Type/Title.
+                      style: compact
+                          ? context.type.subtitle.copyWith(color: look.ink)
+                          : context.type.headline.copyWith(color: look.ink),
                     ),
                     for (final line in lines) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         line,
                         style: context.type.bodySm.copyWith(color: soft),
@@ -267,65 +277,6 @@ class AlarmStatusBanner extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The status as a screen's title, over what it means: "Getting you help"
-/// while there is an alarm (v1.12.61; "put the fire alarm level on getting
-/// you help", answered "A. Becomes title"). At the top of that screen the
-/// banner took the room of the percentage circle.
-class AlarmStatusTitle extends StatelessWidget {
-  const AlarmStatusTitle(this.status, {super.key});
-
-  final AlarmStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = _look(context.pal, status);
-    final soft = status.raised ? Colors.white : context.pal.textSoft;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      header: true,
-      label: t('Alarm status'),
-      child: AnimatedContainer(
-        duration: Motion.of(context).state,
-        curve: Motion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: look.fill,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: look.edge, width: 2),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(look.icon, size: 22, color: look.ink),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    alarmStatusWord(status).toUpperCase(),
-                    style: context.type.heading1.copyWith(color: look.ink),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              alarmStatusMeaning(status),
-              textAlign: TextAlign.center,
-              style: context.type.bodySm.copyWith(color: soft),
-            ),
-          ],
         ),
       ),
     );

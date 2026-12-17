@@ -37,7 +37,7 @@ void main() {
     final e = await refusal('organization_suspended');
     expect(frozenOrganization(e), isTrue);
     expect(e.message, contains('suspended'));
-    expect(e.message, contains('Barangay 76'));
+    expect(e.message, contains('central hub'));
   });
 
   test('a revoked one too', () async {

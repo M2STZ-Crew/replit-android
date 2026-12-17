@@ -179,10 +179,10 @@ void main() {
       });
       await pump(tester, silent());
       expect(find.text('VIOLET MARCELLA'), findsOneWidget);
-      expect(find.text('60% verified'), findsOneWidget);
+      expect(find.text('60% VERIFIED'), findsOneWidget);
       // What the screenshot showed while it fetched.
       expect(find.text('SANCHEZJUSTINE593'), findsNothing);
-      expect(find.text('0% verified'), findsNothing);
+      expect(find.text('0% VERIFIED'), findsNothing);
       expect(find.text('Add your National ID for +50%'), findsNothing);
     });
 
@@ -194,8 +194,8 @@ void main() {
         'badge': 'yellow',
       });
       await pump(tester, silent());
-      expect(find.text('10% verified'), findsOneWidget);
-      expect(find.text('0% verified'), findsNothing);
+      expect(find.text('10% VERIFIED'), findsOneWidget);
+      expect(find.text('0% VERIFIED'), findsNothing);
       expect(find.text('Add your National ID for +50%'), findsNothing);
       expect(find.text('Your National ID is being checked'), findsNothing);
     });
@@ -229,13 +229,13 @@ void main() {
       );
       await pump(tester, api);
       expect(asked, 1);
-      expect(find.text('10% verified'), findsOneWidget);
+      expect(find.text('10% VERIFIED'), findsOneWidget);
 
       verified = true;
       ApiCache.instance.accountChangedNow(); // PushService, on the push
       await frames(tester);
       expect(asked, 2);
-      expect(find.text('60% verified'), findsOneWidget);
+      expect(find.text('60% VERIFIED'), findsOneWidget);
     });
   });
 

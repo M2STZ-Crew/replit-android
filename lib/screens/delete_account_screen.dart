@@ -12,7 +12,6 @@ import '../i18n/i18n.dart';
 import '../store_build.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
-import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import 'login_screen.dart';
 import '../widgets/no_emoji.dart';
@@ -130,115 +129,120 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    Widget step(String title, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 6, right: 12),
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: pal.accent,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.type.rowTitle),
-                const SizedBox(height: 2),
-                Text(
-                  text,
-                  style: context.type.body.copyWith(color: pal.textSoft),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    Widget step(String title, String text) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: context.type.rowTitleLg),
+        const SizedBox(height: 3),
+        Text(text, style: context.type.bodySm.copyWith(color: pal.textSoft)),
+      ],
     );
+    // Figma CIT-26: Back, the heading, what happens in one card, then the
+    // password, the promise and the red-tinted button.
     return Scaffold(
-      appBar: AppBar(title: Text(t('Delete my account'))),
+      backgroundColor: pal.background,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
           children: [
+            const Align(alignment: Alignment.centerLeft, child: BackWell()),
+            const SizedBox(height: 20),
+            Semantics(
+              header: true,
+              child: Text(
+                t('Delete my account').toUpperCase(),
+                style: context.type.heading1,
+              ),
+            ),
+            const SizedBox(height: 10),
             Text(
               t(
                 'Your account is frozen for 30 days first, then deleted for '
                 'good. You can restore it any time in those 30 days.',
               ),
-              style: context.type.cardTitle,
+              style: context.type.body.copyWith(color: pal.textSoft),
             ),
-            const SizedBox(height: 18),
-            SectionHeader(t('What happens')),
-            const SizedBox(height: 12),
-            step(
-              t('Right away'),
-              t(
-                'You are signed out on every phone, and RepLiT stops sending '
-                'you alerts.',
-              ),
-            ),
-            step(
-              t('For 30 days'),
-              t(
-                'Your account is kept, frozen. To keep it, sign in and choose '
-                'Restore my account.',
-              ),
-            ),
-            step(
-              t('After 30 days'),
-              t(
-                'Your sign-in and profile (name, email, mobile number, '
-                'birthday, gender, language and last location), your alerts '
-                'and any National ID photos are deleted for good.',
-              ),
-            ),
-            step(
-              t('What stays'),
-              t(
-                'The reports you sent stay in the barangay\'s incident records, '
-                'without your name.',
-              ),
-            ),
+            const SizedBox(height: 24),
+            Eyebrow(t('What happens'), color: pal.muted),
             const SizedBox(height: 8),
-            TextField(
-              inputFormatters: const [NoEmojiFormatter()],
-              controller: _password,
-              obscureText: !_show,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _busy ? null : unawaited(_delete()),
-              decoration: InputDecoration(
-                labelText: t('Your password'),
-                suffixIcon: IconButton(
-                  tooltip: _show ? t('Hide password') : t('Show password'),
-                  icon: Icon(
-                    _show ? AppIcons.visibilityOff : AppIcons.visibility,
+            Panel(
+              radius: AppRadius.card,
+              color: pal.surface,
+              // Figma's 16, inside the 1 px edge.
+              padding: const EdgeInsets.all(17),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  step(
+                    t('Right away'),
+                    t(
+                      'You are signed out on every phone, and RepLiT stops '
+                      'sending you alerts.',
+                    ),
                   ),
-                  onPressed: () => setState(() => _show = !_show),
+                  const SizedBox(height: 14),
+                  step(
+                    t('For 30 days'),
+                    t(
+                      'Your account is kept, frozen. To keep it, sign in and '
+                      'choose Restore my account.',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  step(
+                    t('After 30 days'),
+                    t(
+                      'Your sign-in and profile (name, email, mobile number, '
+                      'birthday, gender, language and last location), your '
+                      'alerts and any National ID photos are deleted for good.',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  step(
+                    t('What stays'),
+                    t(
+                      'The reports you sent stay in the barangay\'s incident '
+                      'records, without your name.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            LabeledField(
+              label: t('Your password'),
+              builder: (focus) => TextField(
+                inputFormatters: const [NoEmojiFormatter()],
+                controller: _password,
+                focusNode: focus,
+                obscureText: !_show,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _busy ? null : unawaited(_delete()),
+                style: context.type.input,
+                decoration: InputDecoration(
+                  suffixIcon: IconButton(
+                    iconSize: 20,
+                    color: pal.muted,
+                    tooltip: _show ? t('Hide password') : t('Show password'),
+                    icon: Icon(
+                      _show ? AppIcons.visibilityOff : AppIcons.visibility,
+                    ),
+                    onPressed: () => setState(() => _show = !_show),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            CheckboxListTile(
+            const SizedBox(height: 16),
+            AppCheckbox(
+              key: const ValueKey('delete-account-confirm'),
               value: _sure,
-              onChanged: (v) => setState(() => _sure = v ?? false),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                t(
-                  'I understand that my account is frozen now and deleted for '
-                  'good after 30 days unless I restore it.',
-                ),
-                style: context.type.body,
+              onChanged: (v) => setState(() => _sure = v),
+              alignTop: true,
+              label: t(
+                'I understand that my account is frozen now and deleted for '
+                'good after 30 days unless I restore it.',
               ),
             ),
             if (_error != null) ...[
@@ -249,18 +253,19 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 style: context.type.body.copyWith(color: pal.live),
               ),
             ],
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
             AppButton.danger(
               t('Delete my account'),
               key: const ValueKey('delete-account-button'),
-              icon: AppIcons.delete,
+              run: true,
               busy: _busy,
               onPressed: _busy ? null : () => unawaited(_delete()),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Center(
               child: TextLink(
                 t('Read the privacy policy'),
+                padding: 12,
                 onTap: () => unawaited(PolicyLinks.openPrivacy()),
               ),
             ),

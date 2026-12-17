@@ -165,154 +165,179 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     return Scaffold(
-      backgroundColor: context.pal.background,
+      backgroundColor: pal.background,
       body: SafeArea(
-        child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 30),
-          content: [
-            const Align(alignment: Alignment.centerLeft, child: BackWell()),
-            const SizedBox(height: 28),
-            Text(t('CREATE YOUR ACCOUNT'), style: context.type.display),
-            const SizedBox(height: 8),
-            Text(
-              PhoneNumbers.open
-                  ? t(
-                      'We will text a code to your mobile number to check it '
-                      'is yours. You sign in with it from then on.',
-                    )
-                  : t(
-                      'You sign in with your email. We will email you a link '
-                      'to confirm it.',
-                    ),
-              style: context.type.body,
-            ),
-            const SizedBox(height: 46),
-            LabeledField(
-              label: t('First name'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _first,
-                focusNode: focus,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.givenName],
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('As on your ID')),
-              ),
-            ),
-            const SizedBox(height: 14),
-            LabeledField(
-              label: t('Last name'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _last,
-                focusNode: focus,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.familyName],
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('As on your ID')),
-              ),
-            ),
-            const SizedBox(height: 14),
-            LabeledField(
-              label: t('Email address'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _email,
-                focusNode: focus,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.email],
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('you@email.com')),
-              ),
-            ),
-            const SizedBox(height: 14),
-            LabeledField(
-              // Optional until SMS is settled ([PhoneNumbers]).
-              label: PhoneNumbers.open
-                  ? t('Mobile number')
-                  : t('Mobile number (optional)'),
-              builder: (focus) => TextField(
-                controller: _mobile,
-                focusNode: focus,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                inputFormatters: const [
-                  NoEmojiFormatter(),
-                  PhMobileFormatter(),
-                ],
-                style: context.type.input,
-                decoration: const InputDecoration(hintText: kPhMobileHint),
-              ),
-            ),
-            if (!PhoneNumbers.open) ...[
-              const SizedBox(height: 6),
-              Text(
-                t('Checking it by SMS is coming soon.'),
-                style: context.type.caption,
-              ),
-            ],
-            const SizedBox(height: 14),
-            LabeledField(
-              label: t('Password'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _password,
-                focusNode: focus,
-                obscureText: _obscure,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.newPassword],
-                style: context.type.input,
-                decoration: InputDecoration(
-                  hintText: t('At least 8 characters'),
-                  suffixIcon: IconButton(
-                    iconSize: 18,
-                    color: context.pal.muted,
-                    tooltip: _obscure ? t('Show password') : t('Hide password'),
-                    icon: Icon(
-                      _obscure ? AppIcons.visibility : AppIcons.visibilityOff,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
+        // Figma CIT-03: the form scrolls under a pinned "Create account".
+        child: Column(
+          children: [
+            Expanded(
+              child: ScrollFade(
+                child: SingleChildScrollView(
+                  // Little at the foot: the pinned footer brings its own 16.
+                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _form(context),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 13),
-            _terms(),
-            const SizedBox(height: 40),
-            Eyebrow(t('Your trust level, up to 100%')),
-            const SizedBox(height: 10),
-            // The trust weights the server scores (§2.3), shown so the
-            // later steps have a reason. Informational, not buttons —
-            // there is nothing to verify until the account exists.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _Weight('+40%', 'Mobile', soon: !PhoneNumbers.open),
+            ColoredBox(
+              color: pal.background,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppButton(
+                    t('Create account'),
+                    run: true,
+                    busy: _loading,
+                    onPressed: _loading ? null : _submit,
+                  ),
                 ),
-                SizedBox(width: 8),
-                Expanded(child: _Weight('+50%', t('National ID'))),
-                SizedBox(width: 8),
-                Expanded(child: _Weight('+10%', 'Email')),
-              ],
+              ),
             ),
           ],
-          footer: AppButton(
-            t('Create account'),
-            height: 54,
-            busy: _loading,
-            onPressed: _loading ? null : _submit,
-          ),
         ),
       ),
     );
   }
+
+  List<Widget> _form(BuildContext context) => [
+    const Align(alignment: Alignment.centerLeft, child: BackWell()),
+    const SizedBox(height: 28),
+    Text(t('CREATE YOUR ACCOUNT'), style: context.type.display),
+    const SizedBox(height: 8),
+    Text(
+      PhoneNumbers.open
+          ? t(
+              'We will text a code to your mobile number to check it '
+              'is yours. You sign in with it from then on.',
+            )
+          : t(
+              'Just the basics for now. Your number and ID can wait — reports '
+              'work either way.',
+            ),
+      style: context.type.body,
+    ),
+    const SizedBox(height: 48),
+    // First and last name (7 November), side by side so the form keeps
+    // Figma's three rows: name, email, password.
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: LabeledField(
+            label: t('First name'),
+            builder: (focus) => TextField(
+              inputFormatters: const [NoEmojiFormatter()],
+              controller: _first,
+              focusNode: focus,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.givenName],
+              style: context.type.input,
+              decoration: InputDecoration(hintText: t('As on your ID')),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: LabeledField(
+            label: t('Last name'),
+            builder: (focus) => TextField(
+              inputFormatters: const [NoEmojiFormatter()],
+              controller: _last,
+              focusNode: focus,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.familyName],
+              style: context.type.input,
+              decoration: InputDecoration(hintText: t('As on your ID')),
+            ),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 12),
+    LabeledField(
+      label: t('Email address'),
+      builder: (focus) => TextField(
+        inputFormatters: const [NoEmojiFormatter()],
+        controller: _email,
+        focusNode: focus,
+        keyboardType: TextInputType.emailAddress,
+        textInputAction: TextInputAction.next,
+        autocorrect: false,
+        autofillHints: const [AutofillHints.email],
+        style: context.type.input,
+        decoration: InputDecoration(hintText: t('you@email.com')),
+      ),
+    ),
+    // Asked for here once SMS is settled ([PhoneNumbers]), as the way to
+    // sign in. Until then Figma CIT-03 leaves the number for later: Edit
+    // Profile keeps it as a contact number.
+    if (PhoneNumbers.open) ...[
+      const SizedBox(height: 12),
+      LabeledField(
+        label: t('Mobile number'),
+        builder: (focus) => TextField(
+          controller: _mobile,
+          focusNode: focus,
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.telephoneNumber],
+          inputFormatters: const [NoEmojiFormatter(), PhMobileFormatter()],
+          style: context.type.input,
+          decoration: const InputDecoration(hintText: kPhMobileHint),
+        ),
+      ),
+    ],
+    const SizedBox(height: 12),
+    LabeledField(
+      label: t('Password'),
+      builder: (focus) => TextField(
+        inputFormatters: const [NoEmojiFormatter()],
+        controller: _password,
+        focusNode: focus,
+        obscureText: _obscure,
+        textInputAction: TextInputAction.done,
+        autofillHints: const [AutofillHints.newPassword],
+        style: context.type.input,
+        decoration: InputDecoration(
+          hintText: t('At least 8 characters'),
+          suffixIcon: IconButton(
+            iconSize: 18,
+            color: context.pal.muted,
+            tooltip: _obscure ? t('Show password') : t('Hide password'),
+            icon: Icon(_obscure ? AppIcons.visibility : AppIcons.visibilityOff),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+      ),
+    ),
+    const SizedBox(height: 4),
+    _terms(),
+    // The link's 44 px target already leaves room under its text.
+    const SizedBox(height: 6),
+    Eyebrow(t('Build your credibility score'), color: context.pal.muted),
+    const SizedBox(height: 12),
+    // The trust weights the server scores (§2.3), shown so the later steps
+    // have a reason. Informational, not buttons — there is nothing to verify
+    // until the account exists.
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _Weight('+40%', t('Number'), soon: !PhoneNumbers.open)),
+        const SizedBox(width: 8),
+        Expanded(child: _Weight('+50%', t('National ID'))),
+        const SizedBox(width: 8),
+        Expanded(child: _Weight('+10%', t('Email'))),
+      ],
+    ),
+  ];
 
   /// The agreement, and the privacy policy it rests on (v1.12.44).
   Widget _terms() {
@@ -321,7 +346,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         _agreement(),
         Padding(
-          padding: const EdgeInsets.only(left: 32, top: 6),
+          // Under the sentence: the 22 px box and its 12 px gap, less the
+          // link's own 4.
+          padding: const EdgeInsets.only(left: 30),
           child: TextLink(
             t('Read the privacy policy'),
             onTap: () => unawaited(PolicyLinks.openPrivacy()),
@@ -331,52 +358,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _agreement() {
-    return Semantics(
-      checked: _agree,
-      child: GestureDetector(
-        onTap: () => setState(() => _agree = !_agree),
-        behavior: HitTestBehavior.opaque,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: _agree ? context.pal.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                border: _agree
-                    ? null
-                    : Border.all(color: context.pal.lineStrong, width: 1.5),
-              ),
-              child: _agree
-                  ? const Icon(
-                      AppIcons.check,
-                      size: 13,
-                      color: AppColors.accentText,
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                t(
-                  'I agree that my location and reports may be shared with '
-                  'responders and their agencies during an emergency.',
-                ),
-                style: context.type.caption.copyWith(color: context.pal.label),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _agreement() => AppCheckbox(
+    value: _agree,
+    onChanged: (v) => setState(() => _agree = v),
+    label: t(
+      'I agree that my location and reports may be shared with responders '
+      'and their agencies during an emergency.',
+    ),
+  );
 }
 
-/// One verification weight: "+40%" over "MOBILE".
+/// One verification weight: "+40%" over "Number" (Figma CIT-03's chips).
 class _Weight extends StatelessWidget {
   const _Weight(this.value, this.label, {this.soon = false});
 
@@ -394,7 +386,8 @@ class _Weight extends StatelessWidget {
   Widget _panel(BuildContext context) {
     return Panel(
       radius: AppRadius.chip,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      // Figma's 12 × 10, inside the 1 px edge.
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -405,9 +398,10 @@ class _Weight extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            label.toUpperCase(),
-            style: context.type.eyebrow.copyWith(
-              letterSpacing: 0.5,
+            label,
+            style: context.type.labelSm.copyWith(
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
               color: context.pal.muted,
             ),
           ),

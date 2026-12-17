@@ -174,11 +174,11 @@ void main() {
     expect(find.text('For 30 days'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'secret-1');
     await tester.scrollUntilVisible(
-      find.byType(Checkbox),
+      find.byKey(const ValueKey('delete-account-confirm')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.byKey(const ValueKey('delete-account-confirm')));
     await tester.pump();
     final button = find.byKey(const ValueKey('delete-account-button'));
     await tester.scrollUntilVisible(
@@ -186,6 +186,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(button);
+    await tester.pump();
     await tester.tap(button);
     await tester.pumpAndSettle();
 

@@ -367,7 +367,7 @@ class _BfpDashboardScreenState extends State<BfpDashboardScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        t('Real-time incidents across Pasay City'),
+                        t('Real-time incidents across Metro Manila'),
                         style: context.type.meta,
                       ),
                     ],

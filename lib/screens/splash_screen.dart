@@ -10,6 +10,7 @@ import '../api/web_only.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../updates/update_nudge.dart';
+import '../widgets/design.dart';
 import '../widgets/launch_mark.dart';
 import 'call_screen.dart';
 import 'login_screen.dart';
@@ -224,14 +225,11 @@ class _SplashScreenState extends State<SplashScreen>
       children: [
         _loaderBar(),
         const SizedBox(height: 18),
-        // Sentence case, so the name keeps its own capitals.
-        Text(
+        // Figma CIT-01: an eyebrow in text/muted ("CONNECTING TO REPLIT").
+        Eyebrow(
           t('Connecting to RepLiT'),
+          color: context.pal.muted,
           textAlign: TextAlign.center,
-          style: context.type.detail.copyWith(
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.2,
-          ),
         ),
         if (_slow) ...[
           const SizedBox(height: 10),
@@ -313,7 +311,8 @@ class _SplashScreenState extends State<SplashScreen>
       child: Container(
         width: track,
         height: 3,
-        color: context.pal.lineStrong,
+        // color/progress/track under the brand coral, in both themes.
+        color: context.pal.progressTrack,
         child: AnimatedBuilder(
           animation: _loader,
           builder: (context, _) => Stack(
@@ -324,9 +323,9 @@ class _SplashScreenState extends State<SplashScreen>
                 bottom: 0,
                 width: fill,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.pal.accent,
-                    borderRadius: const BorderRadius.all(Radius.circular(2)),
+                  decoration: const BoxDecoration(
+                    color: AppColors.gradientStart,
+                    borderRadius: BorderRadius.all(Radius.circular(2)),
                   ),
                 ),
               ),

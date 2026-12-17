@@ -384,28 +384,24 @@ class _LoginScreenState extends State<LoginScreen> {
         // font, so the page fits without scrolling (8 November); it scrolls
         // only when the keyboard or a very large font leaves no room.
         child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
           gap: 16,
-          // With room to spare the title sits 120 down, as in the frame.
-          topRoom: 104,
+          // With room to spare the title sits 138 down, as in Figma CIT-02
+          // (192 on its 874 phone, under a 54 status bar).
+          topRoom: 122,
           content: [
             const SizedBox(height: 16),
             Text(t('WELCOME BACK'), style: context.type.display),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: 306,
-                child: Text(
-                  t(
-                    'Sign in so responders know who is reporting and '
-                    'where to find you.',
-                  ),
-                  style: context.type.body,
-                ),
+            const SizedBox(height: 12),
+            // Staff sign in here too since v1.12.67, so the line names both.
+            Text(
+              t(
+                'Sign in to report an emergency, or to take runs for your '
+                'agency.',
               ),
+              style: context.type.body,
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 44),
             LabeledField(
               key: ValueKey(_byEmail),
               label: _byEmail ? t('Email address') : t('Mobile number'),
@@ -437,7 +433,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
             LabeledField(
               label: t('Password'),
               builder: (focus) => TextField(
@@ -464,25 +460,33 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 11),
+            const SizedBox(height: 4),
+            // Figma CIT-02: "Forgot password?" on its own, at the right. The
+            // way to sign in by number joins it on the left once SMS is
+            // settled ([PhoneNumbers]); until then there is nothing to show.
             Wrap(
-              alignment: WrapAlignment.spaceBetween,
+              alignment: PhoneNumbers.open
+                  ? WrapAlignment.spaceBetween
+                  : WrapAlignment.end,
               runSpacing: 4,
               children: [
                 if (PhoneNumbers.open)
                   TextLink(
                     _byEmail ? t('Use mobile number') : t('Use email instead'),
+                    padding: 12,
                     onTap: () => setState(() => _byEmail = !_byEmail),
-                  )
-                else
-                  const _MobileComingSoon(),
-                TextLink(t('Forgot password?'), onTap: _recoverDialog),
+                  ),
+                TextLink(
+                  t('Forgot password?'),
+                  padding: 12,
+                  onTap: _recoverDialog,
+                ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             AppButton(
               t('Sign in'),
-              height: 54,
+              run: true,
               busy: _loading,
               onPressed: _loading ? null : _submit,
             ),
@@ -501,42 +505,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 10),
-            AppButton.secondary(
-              t('Emergency hotlines'),
-              icon: AppIcons.call,
-              onPressed: _hotlines,
-            ),
             const SizedBox(height: 12),
-            Panel(
-              radius: AppRadius.card,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.verifiedUser,
-                    size: 18,
-                    color: context.pal.accent,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      t(
-                        'Locked out or offline? Hotlines need no account and '
-                        'no internet.',
-                      ),
-                      style: context.type.caption.copyWith(
-                        color: context.pal.label,
-                      ),
-                    ),
-                  ),
-                ],
+            // Hotlines need no account: Figma's Text button, so the screen
+            // keeps one dominant action (CIT-24 keeps the same way out).
+            Center(
+              child: TextLink(
+                t('Emergency hotlines'),
+                icon: AppIcons.call,
+                padding: 12,
+                onTap: _hotlines,
               ),
             ),
           ],
           // Wrap, not Row: the two halves of this line together are wider
           // than the screen at a large system font scale, and a sign-up link
           // that has run off the edge is a dead end for a new user.
+          // Figma CIT-02: sentence-case Text buttons, 10 apart.
           footer: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -547,65 +531,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Text(t('New to the app?'), style: context.type.detail),
                   TextLink(
-                    t('Create account').toUpperCase(),
+                    t('Create account'),
+                    padding: 12,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const RegisterScreen()),
                     ),
                   ),
                 ],
               ),
-              // An organisation applies to join in the Admin console.
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                children: [
-                  Text(
-                    t('Want to be an affiliate?'),
-                    style: context.type.detail,
-                  ),
-                  TextLink(
-                    t('Register here').toUpperCase(),
-                    onTap: _registerAffiliate,
-                  ),
-                ],
+              const SizedBox(height: 10),
+              // An organisation applies to join in the Admin console, in the
+              // browser.
+              TextLink(
+                t('Want to be an affiliate? Register here'),
+                icon: AppIcons.openInNew,
+                padding: 12,
+                onTap: _registerAffiliate,
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Use mobile number", greyed out, with "Coming soon": where the way to
-/// sign in by number goes once SMS is settled ([PhoneNumbers]).
-class _MobileComingSoon extends StatelessWidget {
-  const _MobileComingSoon();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: t('Use mobile number'),
-      hint: t('Coming soon'),
-      enabled: false,
-      excludeSemantics: true,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          // Wrap: at a large font scale the tag goes under the words
-          // rather than off the edge.
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Text(
-                t('Use mobile number'),
-                style: context.type.label.copyWith(color: context.pal.muted),
-              ),
-              const ComingSoon(),
             ],
           ),
         ),

@@ -263,6 +263,9 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      // Wholly on screen: the page runs taller than the phone (Figma CIT-26).
+      await tester.ensureVisible(button);
+      await tester.pump();
       await tester.tap(button);
     }
 
@@ -301,11 +304,11 @@ void main() {
       );
       await tester.enterText(find.byType(TextField), 'guess');
       await tester.scrollUntilVisible(
-        find.byType(Checkbox),
+        find.byKey(const ValueKey('delete-account-confirm')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byKey(const ValueKey('delete-account-confirm')));
       await tester.pump();
       await tapDelete(tester);
       await tester.pumpAndSettle();

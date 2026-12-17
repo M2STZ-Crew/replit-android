@@ -71,14 +71,16 @@ class Art {
 
 /// The 10px uppercase section label used above every group in the design.
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.color});
+  const Eyebrow(this.text, {super.key, this.color, this.textAlign});
 
   final String text;
   final Color? color;
+  final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
+    textAlign: textAlign,
     style: context.type.eyebrow.copyWith(color: color ?? context.pal.faint),
   );
 }
@@ -125,10 +127,10 @@ class _LabeledFieldState extends State<LabeledField> {
   );
 }
 
-/// The coral plate a map card leads with: where a resident is, a team, a unit.
-/// One treatment for every role: the app's ink on the coral gradient, about
-/// 6:1 ([AppColors.accentText], "text on the coral gradient"). White on the same
-/// gradient is about 2:1, too faint for a glyph someone has to find quickly.
+/// The plate a map card leads with: where a resident is, a team, a unit
+/// (Map place card, pass 5). One treatment for every role, on
+/// color/brand/primary-solid: on dark the solid #B56648 with a white glyph
+/// (4.23:1), on light the coral with the dark ink (color/icon/primary).
 class CoralPlate extends StatelessWidget {
   const CoralPlate(this.icon, {super.key, this.size = 40, this.radius = 8});
 
@@ -137,15 +139,235 @@ class CoralPlate extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      gradient: AppColors.accentGradient,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-    child: Icon(icon, size: 20, color: AppColors.accentText),
-  );
+  Widget build(BuildContext context) {
+    final light = context.pal.isLight;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: light ? AppColors.gradientStart : AppColors.markerIncident,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(
+        icon,
+        size: 20,
+        color: light ? context.pal.onBackground : Colors.white,
+      ),
+    );
+  }
+}
+
+/// A non-interactive status pill (04 · Status badge): the word carries the
+/// meaning; the tint and the dot reinforce it (WCAG 1.4.1). Label small in
+/// the tone, on the tone's tint — 12 % for live, 14 % for the others.
+class StatusBadge extends StatelessWidget {
+  const StatusBadge(
+    this.label, {
+    super.key,
+    required this.tone,
+    this.dot = true,
+  });
+
+  final String label;
+  final Color tone;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final live = tone == pal.live;
+    // Tone=Accent (Figma CIT-10's "Nearby alert"): color/action/selected and
+    // a brand dot on both grounds, under the text/accent word.
+    final accent = tone == pal.accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent
+            ? pal.selectedFill
+            : tone.withValues(alpha: live ? 0.12 : 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dot) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: accent ? AppColors.gradientStart : tone,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.type.labelSm.copyWith(color: tone),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The on/off switch (Figma Switch 381:191): a 46 x 28 track with a 22 px
+/// knob, in a 52 x 44 target. On, the track is brand coral in both themes
+/// and the knob takes the ground colour; off, the track is the card with the
+/// 3 : 1 control edge and a text/tertiary knob.
+class AppSwitch extends StatelessWidget {
+  const AppSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+  });
+
+  final bool value;
+
+  /// Null while it cannot be changed (saving); drawn at the disabled opacity.
+  final ValueChanged<bool>? onChanged;
+
+  /// What it switches, for a screen reader when the row does not say it.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final onChanged = this.onChanged;
+    final motion = Motion.of(context).state;
+    return Semantics(
+      toggled: value,
+      enabled: onChanged != null,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onChanged == null ? null : () => onChanged(!value),
+        child: Opacity(
+          opacity: onChanged == null ? AppColors.disabledOpacity : 1,
+          child: SizedBox(
+            width: 52,
+            height: 44,
+            child: Center(
+              child: AnimatedContainer(
+                duration: motion,
+                curve: Motion.standard,
+                width: 46,
+                height: 28,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: value ? AppColors.gradientStart : pal.glass,
+                  borderRadius: BorderRadius.circular(14),
+                  border: value ? null : Border.all(color: pal.lineStrong),
+                ),
+                child: AnimatedAlign(
+                  duration: motion,
+                  curve: Motion.standard,
+                  alignment: value
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: value ? pal.background : pal.label,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One choice in a settings picker (Figma Setting option 1166:3716): Language
+/// English / Tagalog, Theme System / Light / Dark. color/surface/subtle,
+/// at least 56 px tall, the whole row the target, a 24 px tick on the chosen
+/// one; an optional meta line under the title.
+class SettingOption extends StatelessWidget {
+  const SettingOption({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.meta,
+  });
+
+  final String title;
+  final String? meta;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final shape = BorderRadius.circular(AppRadius.card);
+    final meta = this.meta;
+    return Semantics(
+      button: true,
+      checked: selected,
+      inMutuallyExclusiveGroup: true,
+      label: meta == null ? title : '$title. $meta',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: shape,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: shape,
+          highlightColor: pal.pressed,
+          splashColor: pal.pressed,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: pal.surfaceSubtle,
+              borderRadius: shape,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(title, style: context.type.listTitle),
+                          if (meta != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              meta,
+                              style: context.type.caption.copyWith(
+                                color: pal.textSoft,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (selected) ...[
+                      const SizedBox(width: 12),
+                      Icon(AppIcons.check, size: 24, color: pal.onBackground),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A text button (04 · Text button): Type/Label in the accent, sentence case
@@ -175,13 +397,28 @@ class ComingSoon extends StatelessWidget {
 }
 
 class TextLink extends StatelessWidget {
-  const TextLink(this.label, {super.key, required this.onTap, this.color});
+  const TextLink(
+    this.label, {
+    super.key,
+    required this.onTap,
+    this.color,
+    this.icon,
+    this.padding = 4,
+  });
 
   final String label;
   final VoidCallback onTap;
 
   /// Defaults to the accent.
   final Color? color;
+
+  /// Figma Text button's optional trailing icon (16 px, 6 px after the
+  /// label): "Register here" opening the browser.
+  final IconData? icon;
+
+  /// Space either side of the label, inside the 44 px target. Figma's Text
+  /// button has 12; rows that are tight on width keep 4.
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
@@ -198,14 +435,26 @@ class TextLink extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: EdgeInsets.symmetric(horizontal: padding),
             child: Align(
               widthFactor: 1,
-              child: Text(
-                label,
-                style: context.type.label.copyWith(
-                  color: color ?? context.pal.accentInk,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: context.type.label.copyWith(
+                        color: color ?? context.pal.accentInk,
+                      ),
+                    ),
+                  ),
+                  if (icon != null) ...[
+                    const SizedBox(width: 6),
+                    Icon(icon, size: 16, color: color ?? context.pal.accentInk),
+                  ],
+                ],
               ),
             ),
           ),
@@ -483,7 +732,8 @@ class AppButton extends StatelessWidget {
       // Secondary is a surface with the 3 : 1 control edge; destructive a
       // red tint with a red edge, never solid (04 · Button, pass 4).
       case _Tone.secondary:
-        fg = context.pal.textSoft;
+        // Figma Button, Secondary: the label in text/primary.
+        fg = context.pal.onBackground;
         bg = context.pal.glass;
         gradient = null;
         border = context.pal.lineStrong;
@@ -537,8 +787,10 @@ class AppButton extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (icon != null) ...[
-                          Icon(icon, size: 16, color: fg),
-                          const SizedBox(width: 10),
+                          // The Large button's icon is 20 px, 8 px from its
+                          // label (Figma CIT-13's "Call BFP").
+                          Icon(icon, size: run ? 20 : 16, color: fg),
+                          SizedBox(width: run ? 8 : 10),
                         ],
                         Flexible(
                           child: Text(
@@ -609,12 +861,17 @@ class ScreenHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.eyebrow,
+    this.eyebrowColor,
     this.showBack = true,
     this.trailing,
   });
 
   final String title;
   final String? eyebrow;
+
+  /// The eyebrow's colour: text/accent unless the screen's frame says
+  /// otherwise (Profile's "Account" is text/tertiary).
+  final Color? eyebrowColor;
   final bool showBack;
   final Widget? trailing;
 
@@ -630,7 +887,7 @@ class ScreenHeader extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (eyebrow != null) ...[
-                Eyebrow(eyebrow!, color: context.pal.accentInk),
+                Eyebrow(eyebrow!, color: eyebrowColor ?? context.pal.accentInk),
                 const SizedBox(height: 6),
               ],
               Text(
@@ -775,6 +1032,7 @@ class EmptyState extends StatelessWidget {
     this.icon = AppIcons.inbox,
     this.tone,
     this.action,
+    this.card = false,
   });
 
   final String title;
@@ -783,8 +1041,56 @@ class EmptyState extends StatelessWidget {
   final Color? tone;
   final Widget? action;
 
+  /// Figma's Empty state component (385:453) inside a list: a surface card
+  /// (radius panel, 24 / 32 inside the edge) with a 40 px plate, a 17 px
+  /// title and the body, at its own height rather than centred on a page.
+  final bool card;
+
+  Widget _card(BuildContext context) {
+    final pal = context.pal;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: pal.surface,
+        borderRadius: BorderRadius.circular(AppRadius.panel),
+        border: Border.all(color: pal.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: pal.surfaceSubtle,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, size: 20, color: tone ?? pal.onBackground),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title.toUpperCase(),
+            textAlign: TextAlign.center,
+            style: context.type.headline,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: context.type.body.copyWith(color: pal.textSoft),
+          ),
+          if (action != null) ...[const SizedBox(height: 12), action!],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (card) return _card(context);
     final color = tone ?? context.pal.faint;
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
@@ -942,11 +1248,13 @@ class FilterChips extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
                         color: on
-                            ? context.pal.accent.withValues(alpha: 0.16)
-                            : context.pal.glass,
+                            ? context.pal.selectedFill
+                            : context.pal.surface,
                         borderRadius: shape,
                         border: Border.all(
-                          color: on ? context.pal.accent : context.pal.line,
+                          color: on
+                              ? context.pal.selectedEdge
+                              : context.pal.line,
                           width: on ? 1.5 : 1,
                         ),
                       ),
@@ -957,7 +1265,7 @@ class FilterChips extends StatelessWidget {
                             Icon(
                               AppIcons.check,
                               size: 16,
-                              color: context.pal.accentInk,
+                              color: context.pal.accent,
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -965,7 +1273,7 @@ class FilterChips extends StatelessWidget {
                             option,
                             style: context.type.label.copyWith(
                               color: on
-                                  ? context.pal.accentInk
+                                  ? context.pal.accent
                                   : context.pal.onBackground,
                             ),
                           ),
@@ -1687,3 +1995,71 @@ class _RenderFirstThatFits extends RenderBox
 
 /// Standard page padding: 24px sides, matching the 402px design frame.
 const EdgeInsets kPagePadding = EdgeInsets.symmetric(horizontal: 24);
+
+/// Figma's Checkbox (381:159): a 22 px box, coral once ticked (the deeper
+/// #B56648 on dark) with a check in the text colour, on a row of at least
+/// 44 px that is the whole target.
+class AppCheckbox extends StatelessWidget {
+  const AppCheckbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.label,
+    this.alignTop = false,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String label;
+
+  /// The box beside the first line of a long sentence (Figma CIT-26),
+  /// rather than in the middle (CIT-03).
+  final bool alignTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final fill = pal.isLight
+        ? AppColors.gradientStart
+        : AppColors.markerIncident;
+    return Semantics(
+      checked: value,
+      child: GestureDetector(
+        onTap: () => onChanged(!value),
+        behavior: HitTestBehavior.opaque,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            crossAxisAlignment: alignTop
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: value ? fill : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                  border: value
+                      ? null
+                      : Border.all(color: pal.lineStrong, width: 1.5),
+                ),
+                child: value
+                    ? Icon(AppIcons.check, size: 16, color: pal.onBackground)
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.type.bodySm.copyWith(color: pal.textSoft),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

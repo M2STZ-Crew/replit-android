@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/barangay_layer.dart';
 import '../widgets/fire_ripple.dart';
+import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/drag_down_sheet.dart';
 import '../widgets/map_glass.dart';
@@ -40,8 +41,13 @@ import '../widgets/sheet_grip.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
 
-/// Pasay City centre — the map's home view when the user's GPS is unavailable.
-const LatLng _pasayCenter = LatLng(14.5378, 121.0014);
+/// Metro Manila's centre — the map's home view before the first GPS fix,
+/// at [_metroZoom], which fits the region on a phone (17 Dec 2026: "replit
+/// is now in metro manila").
+const LatLng _metroManilaCenter = LatLng(14.5800, 121.0300);
+
+/// The zoom that shows all of Metro Manila on a phone.
+const double _metroZoom = 11;
 
 /// The zoom the map brings the resident to: their street and its neighbours.
 const double _streetZoom = 15.2;
@@ -229,6 +235,9 @@ class _MapScreenState extends State<MapScreen> {
   /// means "not known yet", not "nothing active".
   bool _areasLoaded = false;
 
+  /// Try again under "Couldn't load this list" is asking.
+  bool _reloadingAreas = false;
+
   final Set<String> _on = {'incidents', 'evac', kFireRiskLayer};
 
   /// The barangay layer's rows, and its polygons made from them once.
@@ -385,6 +394,13 @@ class _MapScreenState extends State<MapScreen> {
     }
     unawaited(_refreshStaleLayers());
     await _locateQuietly(recenter: true);
+  }
+
+  /// Figma CIT-04 Error's TRY AGAIN: ask now, not at the next 15 s tick.
+  Future<void> _retryAreas() async {
+    setState(() => _reloadingAreas = true);
+    await _loadAreas();
+    if (mounted) setState(() => _reloadingAreas = false);
   }
 
   Future<void> _loadAreas() async {
@@ -733,9 +749,10 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ),
     ];
+    // Map sheet: Expanded shows three rows (Figma 436:4318).
     return (measured.where((e) => e.metres <= _nearMetres).toList()
           ..sort((x, y) => x.metres.compareTo(y.metres)))
-        .take(2)
+        .take(3)
         .toList();
   }
 
@@ -839,8 +856,8 @@ class _MapScreenState extends State<MapScreen> {
     return FlutterMap(
       mapController: _map,
       options: MapOptions(
-        initialCenter: _start ?? _pasayCenter,
-        initialZoom: _start == null ? 13 : _streetZoom,
+        initialCenter: _start ?? _metroManilaCenter,
+        initialZoom: _start == null ? _metroZoom : _streetZoom,
         minZoom: 4,
         maxZoom: 18,
         backgroundColor: context.pal.background,
@@ -1096,7 +1113,7 @@ class _MapScreenState extends State<MapScreen> {
     final finding = _myLoc == null && _locating;
     final caption = _myLoc == null
         ? (_start == null
-              ? t('Showing Pasay City until a fix arrives')
+              ? t('Showing Metro Manila until a fix arrives')
               : t('Showing where you last were'))
         : _accuracy == null
         ? t('Location on')
@@ -1251,6 +1268,9 @@ class _MapScreenState extends State<MapScreen> {
   // -------------------------------------------------------------- sheet ---
   /// "AREAS SHEET": drags down out of the way to just its title, so the map
   /// is clear, and back up — or tap the title to do either.
+  /// Three 66 px list rows and their gaps, under the 12 above them.
+  static const double _rowsFloor = 12 + 3 * 66 + 2 * 8;
+
   Widget _sheet(double clearance) {
     final offline = _isOffline;
     final rows = offline ? _offlineRows() : _nearbyRows();
@@ -1327,16 +1347,24 @@ class _MapScreenState extends State<MapScreen> {
           ],
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 12),
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            rows[i],
+      // Figma CIT-04: the sheet keeps three rows' height while loading, empty
+      // or failed, so nothing jumps when the list arrives. Short phones keep
+      // the map instead.
+      body: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.sizeOf(context).height >= 700 ? _rowsFloor : 0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              rows[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1347,22 +1375,38 @@ class _MapScreenState extends State<MapScreen> {
   List<Widget> _nearbyRows() {
     if (_loading || (_myLoc == null && _locating)) {
       return [
-        _sheetNote(t('Checking what is happening around you…')),
-        // Two rows' shape, shimmering (v1.12.43: "create a skeleton loading
-        // on that map screen").
-        const SkeletonShimmer(
-          child: Column(
-            children: [_CheckingRow(), SizedBox(height: 8), _CheckingRow()],
-          ),
+        // Figma CIT-04 Loading: three List-row skeletons, shimmering, and no
+        // words on screen (v1.12.43: "create a skeleton loading on that map
+        // screen"). A screen reader still hears that the map is checking.
+        // The rows' surfaces sit under the light; only the shapes shimmer
+        // (Figma's Skeleton: "clipped to blocks").
+        Stack(
+          children: [
+            _checkingRows(plate: true),
+            SkeletonShimmer(
+              label: t('Checking what is happening around you…'),
+              child: _checkingRows(),
+            ),
+          ],
         ),
       ];
     }
     if (!_areasLoaded) {
+      // Figma CIT-04 Error: what failed, what to do, and Try again now. The
+      // map also asks again on its own every 15 seconds.
       return [
-        _sheetNote(
-          t(
-            'Active areas could not be loaded. The map tries again every 15 seconds.',
-          ),
+        InlineAlert(
+          tone: AlertTone.danger,
+          icon: AppIcons.warning,
+          title: t("Couldn't load this list"),
+          body: t('Check your connection, then try again.'),
+        ),
+        AppButton.secondary(
+          t('Try again'),
+          key: const ValueKey('map-areas-retry'),
+          run: true,
+          busy: _reloadingAreas,
+          onPressed: _reloadingAreas ? null : () => unawaited(_retryAreas()),
         ),
       ];
     }
@@ -1379,14 +1423,30 @@ class _MapScreenState extends State<MapScreen> {
     final near = _nearbyAreas();
     final shelter = _nearestOpenShelter();
     return [
+      // Figma CIT-04 Empty.
       if (near.isEmpty)
-        _sheetNote(
-          t('Nothing active within 1.5 km. That is the good outcome.'),
+        EmptyState(
+          card: true,
+          title: t('No incidents right now'),
+          body: t(
+            'Reports within 1.5 km of you appear here as soon as they come in.',
+          ),
         ),
       for (final e in near) _areaRow(e.area, e.metres),
-      if (shelter != null) _shelterRow(shelter),
+      // The nearest open shelter takes a free row of the three.
+      if (shelter != null && near.length < 3) _shelterRow(shelter),
     ];
   }
+
+  static Widget _checkingRows({bool plate = false}) => Column(
+    children: [
+      _CheckingRow(plate: plate),
+      const SizedBox(height: 8),
+      _CheckingRow(plate: plate),
+      const SizedBox(height: 8),
+      _CheckingRow(plate: plate),
+    ],
+  );
 
   Widget _sheetNote(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
@@ -1402,7 +1462,7 @@ class _MapScreenState extends State<MapScreen> {
     // and coral confidence bars — on the plain card edge.
     return _SheetRow(
       tint: context.pal.accent,
-      asset: Art.incident,
+      icon: MapMarkerKind.incident.glyph,
       title: fireNameOr(a['designation'] as String?, t('Incident')),
       subtitle:
           street ?? t('{distance} away', {'distance': _formatDistance(metres)}),
@@ -1422,7 +1482,7 @@ class _MapScreenState extends State<MapScreen> {
     final name = (s['name'] as String?) ?? t('Evacuation site');
     return _SheetRow(
       tint: context.pal.ok,
-      asset: Art.evac,
+      icon: MapMarkerKind.shelter.glyph,
       title: t('Evacuation site open'),
       subtitle: s['outside_pasay'] == true ? '$name · ${s['city']}' : name,
       signal: capacity == null
@@ -1442,7 +1502,7 @@ class _MapScreenState extends State<MapScreen> {
       for (final r in queued.take(2))
         _SheetRow(
           tint: context.pal.live,
-          asset: Art.incident,
+          icon: MapMarkerKind.incident.glyph,
           title: t('{kind} report', {'kind': _agencyWord(r.agencies)}),
           subtitle: t('Queued at {time}', {
             'time': TimeOfDay.fromDateTime(r.queuedAt).format(context),
@@ -1819,8 +1879,7 @@ class _SheetRow extends StatelessWidget {
     required this.tint,
     required this.title,
     required this.subtitle,
-    this.asset,
-    this.icon,
+    required this.icon,
     this.signal,
     this.badge,
     this.edge,
@@ -1830,8 +1889,7 @@ class _SheetRow extends StatelessWidget {
   final Color tint;
   final String title;
   final String subtitle;
-  final String? asset;
-  final IconData? icon;
+  final IconData icon;
   final Widget? signal;
 
   /// Under the subtitle: a fire's alarm status (v1.12.60).
@@ -1850,7 +1908,7 @@ class _SheetRow extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: context.pal.glass,
             borderRadius: shape,
@@ -1866,9 +1924,7 @@ class _SheetRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
-                child: asset != null
-                    ? Image.asset(asset!, width: 15, height: 15)
-                    : Icon(icon, size: 15, color: context.pal.glyphOn(tint)),
+                child: Icon(icon, size: 16, color: context.pal.glyphOn(tint)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1912,44 +1968,43 @@ class _SheetRow extends StatelessWidget {
 /// spinner alone"). Since v1.12.43 a [SkeletonShimmer] passes light over it,
 /// still under reduced motion.
 class _CheckingRow extends StatelessWidget {
-  const _CheckingRow();
+  const _CheckingRow({this.plate = false});
+
+  /// Only the row's surface, drawn under the shimmering shapes.
+  final bool plate;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    Widget bar(double width) => Container(
+    Widget block(double width, double height, double radius) => Container(
       width: width,
-      height: 10,
+      height: height,
       decoration: BoxDecoration(
-        color: pal.pressed,
-        borderRadius: BorderRadius.circular(5),
+        color: plate ? Colors.transparent : pal.pressed,
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
     return ExcludeSemantics(
       child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 66),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
-          color: pal.glass,
+          color: plate ? pal.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: pal.line),
         ),
         child: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: pal.pressed,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
+            block(40, 40, 8),
             const SizedBox(width: 12),
-            Expanded(
+            Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [bar(96), const SizedBox(height: 8), bar(150)],
+                children: [
+                  block(180, 12, 6),
+                  const SizedBox(height: 8),
+                  block(120, 10, 5),
+                ],
               ),
             ),
           ],

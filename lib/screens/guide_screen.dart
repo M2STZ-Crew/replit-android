@@ -51,27 +51,27 @@ class GuideScreen extends StatelessWidget {
         // fade), instead of a gradient that never moves.
         child: ScrollFade(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
+            padding: const EdgeInsets.fromLTRB(24, 26, 24, 48),
             children: [
+              // Figma CIT-12: the header on its own, like Hotlines — no
+              // avatar (Profile is its own tab), the eyebrow in text/muted.
               ScreenHeader(
                 eyebrow: t('Knowledge base'),
+                eyebrowColor: context.pal.muted,
                 title: t('Safety guides'),
                 showBack: false,
-                trailing: AvatarWell(
-                  onTap: () => AppNavBar.switchTo(context, AppTab.profile),
-                ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 26),
               Text(
                 t('Short steps to follow while help is on the way.'),
-                style: context.type.body,
+                style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 31),
               _FeaturedGuide(
                 article: featured,
                 onTap: () => _open(context, featured),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 49),
               Row(
                 children: [
                   Expanded(
@@ -96,7 +96,8 @@ class GuideScreen extends StatelessWidget {
   }
 }
 
-/// "Start here · 2 min read": the guide open before it is opened.
+/// "Start here · 2 min read": the guide open before it is opened (Figma
+/// CIT-12, Featured guide) — the incident wash under a coral edge.
 class _FeaturedGuide extends StatelessWidget {
   const _FeaturedGuide({required this.article, required this.onTap});
 
@@ -105,7 +106,7 @@ class _FeaturedGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fire = article.category == kCatFire;
+    final pal = context.pal;
     final steps = article.firstSteps;
     return Semantics(
       button: true,
@@ -113,17 +114,9 @@ class _FeaturedGuide extends StatelessWidget {
         'title': t(article.title),
       }),
       child: Panel(
-        padding: const EdgeInsets.all(20),
-        border: context.pal.accent.withValues(alpha: 0.45),
-        gradient: LinearGradient(
-          begin: const Alignment(-0.27, -1),
-          end: const Alignment(0.27, 1),
-          stops: const [0.12, 0.87],
-          colors: [
-            context.pal.accent.withValues(alpha: 0.13),
-            context.pal.live.withValues(alpha: 0.06),
-          ],
-        ),
+        padding: const EdgeInsets.fromLTRB(17, 17, 17, 19),
+        color: pal.incidentTint,
+        border: pal.selectedEdge,
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,18 +127,15 @@ class _FeaturedGuide extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    // DAWI "12 GUIDES": the coral's deep well, a white glyph.
-                    color: context.pal.wellFor(context.pal.accent),
+                    color: pal.accentPlate,
                     borderRadius: BorderRadius.circular(AppRadius.control),
                   ),
                   alignment: Alignment.center,
-                  child: fire
-                      ? Image.asset(Art.incident, width: 20, height: 20)
-                      : Icon(
-                          article.icon,
-                          size: 20,
-                          color: context.pal.glyphOn(context.pal.accent),
-                        ),
+                  child: Icon(
+                    AppIcons.description,
+                    size: 18,
+                    color: pal.isLight ? Colors.white : pal.onBackground,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -153,13 +143,11 @@ class _FeaturedGuide extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      Eyebrow(
                         t('START HERE · {n} MIN READ', {'n': article.readMins}),
-                        style: context.type.tag.copyWith(
-                          color: context.pal.accent,
-                        ),
+                        color: pal.accent,
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Text(
                         t(article.title).toUpperCase(),
                         style: context.type.headline,
@@ -171,7 +159,7 @@ class _FeaturedGuide extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             for (final (i, step) in steps.indexed) ...[
-              if (i > 0) const SizedBox(height: 9),
+              if (i > 0) const SizedBox(height: 8),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -179,18 +167,14 @@ class _FeaturedGuide extends StatelessWidget {
                     width: 13,
                     child: Text(
                       '${i + 1}',
-                      style: context.type.labelSm.copyWith(
-                        color: context.pal.accent,
-                      ),
+                      style: context.type.labelSm.copyWith(color: pal.accent),
                     ),
                   ),
-                  const SizedBox(width: 11),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       t(step),
-                      style: context.type.detail.copyWith(
-                        color: context.pal.textSoft,
-                      ),
+                      style: context.type.detail.copyWith(color: pal.textSoft),
                     ),
                   ),
                 ],
@@ -203,6 +187,8 @@ class _FeaturedGuide extends StatelessWidget {
   }
 }
 
+/// One guide in "All guides" (Figma List item, Value trailing): the title,
+/// and how long it takes to read. The whole row opens it.
 class _GuideRow extends StatelessWidget {
   const _GuideRow({required this.article, required this.onTap});
 
@@ -218,30 +204,30 @@ class _GuideRow extends StatelessWidget {
         'n': article.readMins,
       }),
       excludeSemantics: true,
-      child: Panel(
-        radius: AppRadius.control,
-        padding: const EdgeInsets.fromLTRB(18, 18, 16, 18),
-        onTap: onTap,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                t(article.title),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.type.rowValue.copyWith(
-                  color: context.pal.onBackground,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Panel(
+          radius: AppRadius.card,
+          color: context.pal.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+          onTap: onTap,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t(article.title),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.type.listTitle,
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Text(
-              t('{n} MIN', {'n': article.readMins}),
-              style: context.type.tag.copyWith(color: context.pal.muted),
-            ),
-            const SizedBox(width: 14),
-            Icon(AppIcons.chevronRight, size: 16, color: context.pal.muted),
-          ],
+              const SizedBox(width: 12),
+              Text(
+                t('{n} min', {'n': article.readMins}),
+                style: context.type.rowValue,
+              ),
+            ],
+          ),
         ),
       ),
     );

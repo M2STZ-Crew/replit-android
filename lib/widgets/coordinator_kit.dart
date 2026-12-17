@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../location/place_names.dart';
@@ -21,8 +23,7 @@ import 'alarm_status_banner.dart';
 
 /// The plate behind a leading icon that is not an agency's: color/surface/
 /// subtle, a step off the card it sits on.
-Color _subtle(BuildContext context) =>
-    context.pal.isLight ? context.pal.hover : const Color(0xFF1A1A1A);
+Color _subtle(BuildContext context) => context.pal.surfaceSubtle;
 
 /// Screen header, Tab type: the eyebrow (whose screen this is — the team, the
 /// account) over a Heading 3 title, with an optional light subtitle.
@@ -273,38 +274,48 @@ class InlineAlert extends StatelessWidget {
     this.title,
     this.action,
     this.onAction,
+    this.icon,
   });
 
   final String body;
   final AlertTone tone;
   final String? title;
+
+  /// The glyph, when the tone's own is not the right word for it (the SOS
+  /// screen's danger alert warns rather than reports a failure).
+  final IconData? icon;
   final String? action;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final (colour, icon) = switch (tone) {
+    final (colour, glyph) = switch (tone) {
       AlertTone.info => (pal.info, AppIcons.info),
       AlertTone.warning => (pal.warn, AppIcons.warning),
       AlertTone.danger => (pal.live, AppIcons.error),
       AlertTone.success => (pal.ok, AppIcons.checkCircle),
     };
     final tinted = tone != AlertTone.info;
+    // color/status/*-tint: live at 12 %, the others at 14 %.
+    final tint = tone == AlertTone.danger ? 0.12 : 0.14;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: tinted
-            ? Color.alphaBlend(colour.withValues(alpha: 0.14), pal.background)
+            ? Color.alphaBlend(colour.withValues(alpha: tint), pal.background)
             : pal.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: tinted ? colour : pal.line),
+        border: Border.all(color: colour),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(child: Icon(icon, size: 20, color: colour)),
+          // color/icon/primary: the tint and the edge carry the tone.
+          ExcludeSemantics(
+            child: Icon(icon ?? glyph, size: 20, color: pal.onBackground),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -373,20 +384,31 @@ class AgencyPlate extends StatelessWidget {
 /// and a 1px edge in the tone — the accent on its deep brown, the statuses on
 /// their tint. Untinted, it sits on the subtle surface with no edge.
 class IconPlate extends StatelessWidget {
-  const IconPlate(this.icon, {super.key, this.tint});
+  const IconPlate(this.icon, {super.key, this.tint, this.tile = false});
 
   final IconData icon;
   final Color? tint;
+
+  /// Figma's light Choice rows (CIT-10): a status [tint] fills the plate as
+  /// a solid tile under a white glyph (color/tile/*, color/icon/on-tile).
+  /// On the dark ground it is the tinted plate either way.
+  final bool tile;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     final t = tint;
+    final accent = t != null && (t == pal.accent || t == pal.accentInk);
+    final solid = t != null && !accent && tile && pal.isLight;
     final Color plate;
     if (t == null) {
       plate = _subtle(context);
-    } else if (t == pal.accent || t == pal.accentInk) {
-      plate = pal.wellFor(t);
+    } else if (accent) {
+      // Figma Icon plate, Accent: the deep brand plate (the accent itself in
+      // light) under a coral edge.
+      plate = pal.isLight ? pal.accent : pal.wellFor(t);
+    } else if (solid) {
+      plate = t;
     } else {
       plate = pal.statusTint(t);
     }
@@ -397,13 +419,19 @@ class IconPlate extends StatelessWidget {
         decoration: BoxDecoration(
           color: plate,
           borderRadius: BorderRadius.circular(8),
-          border: t == null ? null : Border.all(color: t),
+          border: t == null
+              ? null
+              : Border.all(color: accent ? AppColors.gradientStart : t),
         ),
         alignment: Alignment.center,
         child: Icon(
           icon,
           size: 20,
-          color: t == null ? pal.onBackground : pal.glyphOn(t),
+          color: t == null
+              ? pal.onBackground
+              : accent || solid
+              ? (pal.isLight ? Colors.white : pal.onBackground)
+              : pal.glyphOn(t),
         ),
       ),
     );
@@ -745,6 +773,19 @@ class LifecycleRail extends StatelessWidget {
     _ => 0,
   };
 
+  /// Figma's rail gives Acknowledged at least 85 px, so its name is never
+  /// cut; the other five steps share the rest.
+  static const double _acknowledgedMin = 85;
+
+  static List<double> _widths(double total, double gap) {
+    final n = steps.length;
+    final room = total - gap * (n - 1);
+    final share = room / n;
+    if (share >= _acknowledgedMin) return List.filled(n, share);
+    final rest = math.max(0.0, (room - _acknowledgedMin) / (n - 1));
+    return [for (var i = 0; i < n; i++) i == 1 ? _acknowledgedMin : rest];
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
@@ -766,38 +807,56 @@ class LifecycleRail extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < steps.length; i++) ...[
-                if (i > 0) const SizedBox(width: 4),
-                Expanded(
-                  child: Container(
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: i <= at ? pal.accent : pal.lineStrong,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final rail = _widths(box.maxWidth, 4);
+              final names = _widths(box.maxWidth, 0);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      for (var i = 0; i < steps.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 4),
+                        Container(
+                          width: rail[i],
+                          height: 4,
+                          decoration: BoxDecoration(
+                            // color/brand/primary: coral in both themes.
+                            color: i <= at
+                                ? AppColors.gradientStart
+                                : pal.lineStrong,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < steps.length; i++)
-                Expanded(
-                  child: Text(
-                    t(steps[i]),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                    style: i == at
-                        ? context.type.labelSm.copyWith(color: pal.onBackground)
-                        : context.type.caption.copyWith(color: pal.label),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (var i = 0; i < steps.length; i++)
+                        SizedBox(
+                          width: names[i],
+                          child: Text(
+                            t(steps[i]),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.fade,
+                            style: i == at
+                                ? context.type.labelSm.copyWith(
+                                    color: pal.onBackground,
+                                  )
+                                : context.type.caption.copyWith(
+                                    color: pal.label,
+                                  ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -1126,9 +1185,8 @@ class SheetFrame extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: context.pal.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
+        // Figma's settings sheets (CIT-14L, 14T): 24 px top corners.
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(top: BorderSide(color: context.pal.line)),
       ),
       // The grabber stays put; a long sheet scrolls under it.

@@ -16,6 +16,7 @@ import '../models/responder_unit.dart';
 import '../models/tracking.dart';
 import '../theme.dart';
 import '../widgets/fire_type_row.dart';
+import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/sheet_grip.dart';
 import '../widgets/map_layers.dart';
@@ -650,7 +651,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
                 child: Row(
                   children: [
                     const BackWell(),
@@ -811,11 +812,12 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   Widget _banner() {
     final status = _status;
     final over = residentOver(status);
-    // DAWI "Live banner": a live report is coral — a 10% wash, a coral edge,
-    // the coral dot and LIVE. Once it is over it takes that outcome's colour.
-    final tone = over
-        ? residentTone(status, context.pal)
-        : context.pal.accentInk;
+    // Figma "Live banner" (Inline alert, Glass): glass strong under a 10 %
+    // coral wash, the selected edge, the red live dot and LIVE. Once it is
+    // over (CIT-09B): plain glass, the default edge, a muted dot, CLOSED.
+    final pal = context.pal;
+    final tone = over ? pal.label : pal.accentInk;
+    final closed = over && status != 'merged';
     final designation = fireNameOr(
       _area?['designation'] as String?,
       t('Your area'),
@@ -824,16 +826,19 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     return ClipRRect(
       borderRadius: shape,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: tone.withValues(alpha: over ? 0.16 : 0.1),
+            color: over
+                ? pal.glassStrong
+                : Color.alphaBlend(
+                    AppColors.gradientStart.withValues(alpha: 0.1),
+                    pal.glassStrong,
+                  ),
             borderRadius: shape,
-            border: Border.all(
-              color: over ? tone.withValues(alpha: 0.45) : tone,
-            ),
+            border: Border.all(color: over ? pal.lineStrong : pal.selectedEdge),
           ),
           child: Row(
             children: [
@@ -842,12 +847,12 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                   width: 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: tone,
+                    color: pal.muted,
                     shape: BoxShape.circle,
                   ),
                 )
               else
-                LiveDot(color: tone),
+                LiveDot(color: pal.live),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -855,14 +860,16 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      over
+                      closed
+                          ? t('YOUR REPORT IS CLOSED')
+                          : over
                           ? 'YOUR REPORT IS ${residentWord(status).toUpperCase()}'
                           : t('YOUR REPORT IS LIVE'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.type.cardTitleSm,
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       designation,
                       maxLines: 1,
@@ -876,8 +883,12 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                over ? residentWord(status).toUpperCase() : t('LIVE'),
-                style: context.type.tag.copyWith(color: tone),
+                closed
+                    ? t('CLOSED')
+                    : over
+                    ? residentWord(status).toUpperCase()
+                    : t('LIVE'),
+                style: context.type.eyebrow.copyWith(color: tone),
               ),
             ],
           ),
@@ -895,18 +906,33 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     final reported = DateTime.tryParse('${_area?['reported_at']}')?.toLocal();
     final others = _reports > 0 ? _reports - 1 : 0;
     final alarm = _alarmStatus(status);
+    final over = residentOver(status);
+    // Figma CIT-09B: no fire — the rail, who saw it, a thank-you; nothing
+    // about who is coming.
+    final noFire = residentNoFire(status) || status == 'merged';
+    final seen = _Row(
+      tint: context.pal.accent,
+      icon: AppIcons.groups,
+      title: switch (others) {
+        0 => t('No nearby residents have confirmed yet'),
+        1 => t('Seen by 1 nearby resident'),
+        _ => t('Seen by {n} nearby residents', {'n': '$others'}),
+      },
+      line: t('Asked within 100 m of the fire'),
+    );
     _list = scroll;
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(
         top: Radius.circular(AppRadius.sheet),
       ),
       child: BackdropFilter(
-        // DAWI draws this sheet as the map's: rgba(19,19,19,.5) over a 9px
-        // blur, its rows solid cards.
+        // Figma CIT-09 status sheet: glass strong over a 9 px blur, a
+        // subtle top edge, its rows solid cards.
         filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
         child: Container(
-          color: context.pal.surfaceSolid.withValues(
-            alpha: context.pal.isLight ? 0.9 : 0.5,
+          decoration: BoxDecoration(
+            color: context.pal.glassStrong,
+            border: Border(top: BorderSide(color: context.pal.line)),
           ),
           child: SafeArea(
             top: false,
@@ -929,31 +955,32 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                     children: [
                       Eyebrow(t('Status'), color: context.pal.muted),
-                      const SizedBox(height: 10),
-                      // A Wrap, not a Row: at a large font scale the two do not fit
-                      // side by side, and a Row squeezed the status to a column one
-                      // letter wide. Here the time drops under it instead.
+                      const SizedBox(height: 12),
                       if (_folded && alarm.known)
                         _statusWithAlarm(status, alarm)
                       else
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          spacing: 12,
-                          runSpacing: 4,
+                        // Figma CIT-09: the word, and when it was reported
+                        // under it.
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              residentWord(status).toUpperCase(),
+                              (residentNoFire(status)
+                                      ? t('No emergency found')
+                                      : residentWord(status))
+                                  .toUpperCase(),
                               style: context.type.heading2,
                             ),
-                            if (reported != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Text(
-                                  'Reported ${_ago(reported)}',
-                                  style: context.type.caption,
-                                ),
+                            if (residentNoFire(status)) ...[
+                              const SizedBox(height: 4),
+                              Text(_checkedLine(), style: context.type.caption),
+                            ] else if (reported != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Reported ${_ago(reported)}',
+                                style: context.type.caption,
                               ),
+                            ],
                           ],
                         ),
                       // What is burning, once the first fire team on scene
@@ -963,46 +990,45 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                         ResidentFireTypeRow(area: _area),
                       ],
                       const SizedBox(height: 14),
-                      _rail(at),
+                      if (residentNoFire(status))
+                        _closedRail(status)
+                      else
+                        _rail(at),
+                      if (noFire) ...[
+                        const SizedBox(height: 20),
+                        seen,
+                        const SizedBox(height: 10),
+                        InlineAlert(
+                          body: status == 'merged'
+                              ? _next(status)
+                              : t(
+                                  'Thank you for reporting. If you see fire '
+                                  'here again, report it again — it starts a '
+                                  'new incident.',
+                                ),
+                        ),
+                      ],
                       // Between the stages and who acknowledged (v1.12.61;
                       // "put the alarm level between incident lifecycle
                       // and who acknowledge it").
-                      if (alarm.applies && (alarm.known || _area != null)) ...[
+                      if (!noFire &&
+                          alarm.applies &&
+                          (alarm.known || _area != null)) ...[
                         const SizedBox(height: 16),
                         AlarmStatusBanner(alarm, compact: true, spacing: 0),
                       ],
-                      ..._verified(),
-                      ..._responders(status),
-                      const SizedBox(height: 22),
-                      Panel(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Eyebrow(
-                              t('What happens next'),
-                              color: context.pal.muted,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              _next(status),
-                              style: context.type.bodySm.copyWith(
-                                color: context.pal.textSoft,
-                              ),
-                            ),
-                          ],
+                      if (!noFire) ...[
+                        ..._verified(),
+                        ..._responders(status),
+                        const SizedBox(height: 22),
+                        InlineAlert(
+                          title: t('What happens next'),
+                          body: _next(status),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      _Row(
-                        tint: context.pal.ok,
-                        icon: AppIcons.howToReg,
-                        title: others == 0
-                            ? t('No neighbours have confirmed yet')
-                            : '$others ${others == 1 ? 'neighbour' : 'neighbours'} confirmed',
-                        line: t('Asked within 100 m of the fire'),
-                      ),
-                      if (_shelter != null) ...[
+                        const SizedBox(height: 10),
+                        seen,
+                      ],
+                      if (!over && _shelter != null) ...[
                         const SizedBox(height: 10),
                         _Row(
                           tint: context.pal.ok,
@@ -1059,48 +1085,176 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     ),
   );
 
-  /// The five steps, each named, the current one in full colour.
+  /// The five steps, each named, the current one in full colour (Figma
+  /// Lifecycle rail): PROGRESS and the step over the segments, so position
+  /// and colour are never the only cue.
   Widget _rail(int at) {
+    final pal = context.pal;
+    final now = residentWord(at < 0 ? _status : kResidentRail[at]);
     return Semantics(
       label: at < 0
           ? residentWord(_status)
           : 'Step ${at + 1} of ${kResidentRail.length}: '
                 '${residentWord(kResidentRail[at])}',
       excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < kResidentRail.length; i++) ...[
-            if (i > 0) const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
+          Row(
+            children: [
+              Expanded(child: Eyebrow(t('Progress'), color: pal.label)),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  now.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: context.type.subtitle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < kResidentRail.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Container(
                     height: 4,
                     decoration: BoxDecoration(
-                      color: i <= at
-                          ? context.pal.accent
-                          : context.pal.lineStrong,
+                      color: i <= at ? AppColors.gradientStart : pal.lineStrong,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < kResidentRail.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
                     residentWord(kResidentRail[i]),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: context.type.meta.copyWith(
-                      color: i == at
-                          ? context.pal.onBackground
-                          : context.pal.muted,
-                      fontWeight: i == at ? FontWeight.w700 : null,
+                    style: i == at
+                        ? context.type.labelSm.copyWith(color: pal.onBackground)
+                        : context.type.caption.copyWith(color: pal.label),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Checked 9:52 PM — no fire found. Resolved." (Figma CIT-09B): the time
+  /// it was closed, when the server says.
+  String _checkedLine() {
+    final at = DateTime.tryParse(
+      '${_area?['resolved_at'] ?? _area?['closed_at'] ?? _area?['updated_at']}',
+    )?.toLocal();
+    if (at == null) return t('No fire found. Resolved.');
+    return t('Checked {time} — no fire found. Resolved.', {
+      'time': TimeOfDay.fromDateTime(at).format(context),
+    });
+  }
+
+  /// A report closed with no fire (Figma CIT-09B): Reported, Acknowledged,
+  /// On route, then how it ended, in muted grey. A step is coral only if the
+  /// incident reached it; declined on scene means the crew went.
+  Widget _closedRail(String status) {
+    final pal = context.pal;
+    final went = status == 'declined';
+    final snap = _snap;
+    final area = _area;
+    final done = [
+      true,
+      went ||
+          area?['verified_at'] != null ||
+          snap?.verifiedBy != null ||
+          snap?.verifiedAt != null,
+      went ||
+          area?['en_route_at'] != null ||
+          area?['dispatched_at'] != null ||
+          _units.isNotEmpty,
+    ];
+    final labels = [
+      t('Reported'),
+      t('Acknowledged'),
+      t('On route'),
+      residentWord(status),
+    ];
+    final end = labels.last;
+    return Semantics(
+      label: 'Step 4 of 4: $end',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Eyebrow(t('Progress'), color: pal.label)),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  end.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: context.type.subtitle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < labels.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i == labels.length - 1
+                          ? pal.muted
+                          : done[i]
+                          ? AppColors.gradientStart
+                          : pal.lineStrong,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < labels.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    labels[i],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: i == labels.length - 1
+                        ? context.type.labelSm.copyWith(color: pal.onBackground)
+                        : context.type.caption.copyWith(color: pal.label),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -1518,22 +1672,27 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Figma List item: a 40 Icon plate, Row title large over Body small.
+    final glyph = icon;
     return Panel(
       radius: AppRadius.card,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          IconWell(tint: tint, icon: icon, asset: asset, size: 36, glyph: 18),
-          const SizedBox(width: 14),
+          if (glyph != null)
+            IconPlate(glyph, tint: tint)
+          else
+            IconWell(tint: tint, asset: asset, size: 40, glyph: 20),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: context.type.rowTitleLg),
-                const SizedBox(height: 5),
-                Text(line, style: context.type.caption),
+                Text(title, style: context.type.listTitle),
+                const SizedBox(height: 2),
+                Text(line, style: context.type.bodySm),
               ],
             ),
           ),

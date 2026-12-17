@@ -174,7 +174,8 @@ class InboxWatcher with WidgetsBindingObserver {
       'incident_new' ||
       'responder_dispatch' ||
       'incident_routed' ||
-      'incident_reminder' => agencySound,
+      'incident_reminder' ||
+      'help_requested' => agencySound,
       'alarm_request' || 'alarm_request_answered' => 'fire',
       'test' => staff == null ? 'citizen' : agencySound,
       'incident_update' => switch (event) {

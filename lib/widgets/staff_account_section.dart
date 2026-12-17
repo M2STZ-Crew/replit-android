@@ -96,7 +96,7 @@ class _StaffAccountSectionState extends State<StaffAccountSection> {
         SectionHeader(t('Account')),
         const SizedBox(height: 12),
         ListRow(
-          leading: const IconPlate(AppIcons.campaign),
+          leading: const IconPlate(AppIcons.menuBook),
           title: t('Language'),
           subtitle: t('Your alerts come in the same language'),
         ),

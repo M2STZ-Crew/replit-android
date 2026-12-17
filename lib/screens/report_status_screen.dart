@@ -35,7 +35,7 @@ import '../widgets/alarm_status_banner.dart';
 ///   5. fire out — and then it says so, plainly, and the report is done.
 ///
 /// The percentage circle stays at every stage and on every phone; while
-/// there is an alarm, it is the title (v1.12.61).
+/// there is an alarm, its banner heads the page (Figma CIT-08B).
 ///
 /// Leaving is allowed — the map is one Back away — but the report is not
 /// lost: pressing SOS again, or reopening the app, comes back here
@@ -210,6 +210,9 @@ class ReportStatusScreen extends StatefulWidget {
     nav.push(route(report));
   }
 
+  /// The percentage circle, for tests.
+  static const Key ringKey = ValueKey('status-ring');
+
   @override
   State<ReportStatusScreen> createState() => _ReportStatusScreenState();
 }
@@ -219,8 +222,8 @@ enum _Step { done, now, later }
 /// How the five steps are drawn, from roomy to tight. The first that
 /// leaves the circle its room is shown (v1.12.61; answered "Only if
 /// needed"): as designed; the finished ones folded to a line; all five
-/// in one card, where only the current one keeps its second line.
-enum _Fit { roomy, folded, oneCard }
+/// close together, where only the current one keeps its second line.
+enum _Fit { roomy, folded, tight }
 
 class _ReportStatusScreenState extends State<ReportStatusScreen>
     with WidgetsBindingObserver {
@@ -540,10 +543,12 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         child: LayoutBuilder(
           builder: (context, box) {
             // 12 Nov 2026: the page fits the screen, with no scrolling. Its
-            // spacing eases from a short phone to a tall one, the ring takes
-            // the room that is left, and the line about encryption is gone.
-            // 23 Nov 2026 ("don't remove that circle with percentage"): the
-            // steps tighten to leave the ring its room, so it never leaves.
+            // spacing eases from a short phone to a tall one, and the ring
+            // takes the room that is left. 23 Nov 2026 ("don't remove that
+            // circle with percentage"): the steps tighten to leave the ring
+            // its room, so it never leaves. Dec 2026, Figma CIT-08 and
+            // CIT-08B: the alarm banner under the eyebrow, a 120 ring, and
+            // the steps as plain rows.
             final roomy = FitPage.roominess(context, box.maxHeight);
             double ease(double short, double tall) =>
                 short + (tall - short) * roomy;
@@ -553,11 +558,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
             return FitPage(
               padding: EdgeInsets.fromLTRB(
                 24,
-                ease(16, 40) - 6 * snug,
+                ease(16, 46) - 6 * snug,
                 24,
-                ease(16, 28) - 8 * snug,
+                ease(4, 8) - 4 * snug,
               ),
-              gap: ease(16, 32),
+              gap: ease(12, 16),
               flexMin: _ringLeast,
               flexMax: _ringMost,
               flexFloor: _ringFloor,
@@ -567,10 +572,18 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                   Eyebrow(
                     alarmIsTitle ? '$eyebrow · $heading' : eyebrow,
                     color: eyebrowTone,
+                    textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: ease(8, 10)),
+                  SizedBox(height: ease(8, 12)),
                   if (alarmIsTitle)
-                    AlarmStatusTitle(alarm)
+                    // On a short page, the word and what it means: the
+                    // circle keeps its room.
+                    AlarmStatusBanner(
+                      alarm,
+                      showDetail: false,
+                      compact: snug > 0,
+                      spacing: 0,
+                    )
                   else ...[
                     Text(
                       heading,
@@ -580,16 +593,18 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                     SizedBox(height: ease(8, 10)),
                     Center(
                       child: SizedBox(
-                        width: 300,
+                        width: 290,
                         child: Text(
                           lead,
                           textAlign: TextAlign.center,
-                          style: context.type.body,
+                          style: context.type.body.copyWith(
+                            color: context.pal.muted,
+                          ),
                         ),
                       ),
                     ),
                   ],
-                  SizedBox(height: 16 - 8 * snug),
+                  SizedBox(height: alarmIsTitle ? ease(14, 26) : 16 - 8 * snug),
                 ],
               ),
               flex: _ringSlot(fraction, phase),
@@ -609,12 +624,12 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (_over)
-                          AppButton(t('Done'), height: 54, onPressed: _done)
+                          AppButton(t('Done'), run: true, onPressed: _done)
                         else ...[
                           if (_areaId != null)
                             AppButton(
                               t('Track it live'),
-                              height: 54,
+                              run: true,
                               onPressed: _follow,
                             ),
                           TextButton(
@@ -640,22 +655,27 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
     );
   }
 
-  /// The steps as [fit] draws them.
+  /// The steps as [fit] draws them (Figma Progress step): plain rows, a
+  /// marker and two lines, 8 apart on a tall phone.
   Widget _stepList(_Fit fit, List<_StepInfo> steps, double roomy) {
     // The last step reached: its line is where the report is now.
     final current = _onScene ? 4 : 3;
-    final card = fit == _Fit.oneCard;
     final gap = switch (fit) {
-      _Fit.roomy => 6 + 2 * roomy,
-      _Fit.folded => 4.0,
-      _Fit.oneCard => 0.0,
+      _Fit.roomy => 4 + 4 * roomy,
+      _Fit.folded => 2.0,
+      _Fit.tight => 0.0,
     };
-    final list = Column(
+    final double pad = switch (fit) {
+      _Fit.roomy => 7 + 3 * roomy,
+      _Fit.folded => 6,
+      _Fit.tight => 3,
+    };
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, step) in steps.indexed) ...[
-          if (i > 0 && !card) SizedBox(height: gap),
+          if (i > 0) SizedBox(height: gap),
           _StepRow(
             state: step.state,
             title: step.title,
@@ -663,38 +683,27 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
               _Fit.roomy => step.line,
               _Fit.folded when i == current || step.state == _Step.later =>
                 step.line,
-              _Fit.oneCard when i == current => step.line,
+              _Fit.tight when i == current => step.line,
               _ => null,
             },
             refused: _refused && i == current,
-            joined: card,
-            roomy: roomy,
+            pad: pad,
           ),
         ],
       ],
     );
-    if (!card) return list;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
-        color: context.pal.glass,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: context.pal.line),
-      ),
-      child: list,
-    );
   }
 
-  /// The ring's room on the page, below the 16 under the title: at most a
-  /// 160 ring with 12 more above it and 28 below (the frame's spacing), and
-  /// an 80 ring with 14 below for as long as the steps can tighten to leave
-  /// it that. Then down to a 56 ring with 8 below, and never less.
-  static const double _ringMost = 12 + 160 + 28;
+  /// The ring's room on the page, under the space below the title: at most
+  /// Figma's 120 ring with 24 below it, and an 80 ring with 14 below for as
+  /// long as the steps can tighten to leave it that. Then down to a 56 ring
+  /// with 8 below, and never less.
+  static const double _ringMost = 120 + 24;
   static const double _ringLeast = 80 + 14;
   static const double _ringFloor = 56 + 8;
 
   /// The ring in the room the page leaves it: the more room, the bigger the
-  /// ring and the more air around it.
+  /// ring and the more air under it.
   Widget _ringSlot(double fraction, String phase) => LayoutBuilder(
     builder: (context, box) {
       final room = box.maxHeight;
@@ -706,47 +715,46 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         0.0,
         1.0,
       );
-      final above = 12 * grown;
-      final below = 14 + 14 * grown - 6 * squeezed;
+      final below = 14 + 10 * grown - 6 * squeezed;
       return Padding(
-        padding: EdgeInsets.only(top: above, bottom: below),
+        padding: EdgeInsets.only(bottom: below),
         child: Center(
-          child: _ring(fraction, phase, math.min(160, room - above - below)),
+          child: _ring(fraction, phase, math.min(120, room - below)),
         ),
       );
     },
   );
 
-  /// The ring, [size] across (160 in the frame): how far the report has
-  /// come, and the stage it is at, named under the figure when the ring is
-  /// big enough to hold it (the steps name it too).
+  /// The ring, [size] across (120 in Figma's CIT-08): how far the report
+  /// has come, and the stage it is at, named under the figure when the ring
+  /// is big enough to hold it (the steps name it too).
   Widget _ring(double fraction, String phase, double size) {
+    final pal = context.pal;
+    // Figma draws the arc coral in both themes, on a faint track.
     final tone = _fireOut
-        ? context.pal.ok
+        ? pal.ok
         : _refused
-        ? context.pal.muted
-        : context.pal.accentInk;
+        ? pal.muted
+        : AppColors.gradientStart;
+    final k = size / 120;
     return Semantics(
       label: '${(fraction * 100).round()} percent. $phase.',
       excludeSemantics: true,
       child: SizedBox(
+        key: ReportStatusScreen.ringKey,
         width: size,
         height: size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: size * 0.9,
-              height: size * 0.9,
-              child: CircularProgressIndicator(
-                value: fraction,
-                strokeWidth: 3,
-                strokeCap: StrokeCap.round,
-                backgroundColor: context.pal.lineStrong,
-                color: tone,
-              ),
-            ),
-            SizedBox(
+        child: CustomPaint(
+          painter: _RingPainter(
+            fraction: fraction,
+            stroke: 3.75 * k,
+            track: pal.isLight
+                ? const Color(0x0F17140F)
+                : const Color(0x2D484847),
+            tone: tone,
+          ),
+          child: Center(
+            child: SizedBox(
               width: size * 0.62,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -754,18 +762,24 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_fireOut)
-                      Icon(AppIcons.check, size: 40, color: tone)
+                      Icon(AppIcons.check, size: 30 * k, color: tone)
                     else
                       Text(
                         '${(fraction * 100).round()}%',
-                        style: context.type.numeralXl,
+                        style: context.type.numeralXl.copyWith(
+                          fontSize: 25.5 * k,
+                          letterSpacing: -1.2 * k,
+                        ),
                       ),
                     if (size >= 100) ...[
-                      const SizedBox(height: 4),
+                      SizedBox(height: 3 * k),
                       Text(
                         phase.toUpperCase(),
-                        style: context.type.tag.copyWith(
-                          color: _fireOut ? tone : context.pal.muted,
+                        style: context.type.eyebrow.copyWith(
+                          fontSize: 7.5 * k,
+                          height: 9 / 7.5,
+                          letterSpacing: 0.75 * k,
+                          color: _fireOut ? tone : pal.muted,
                         ),
                       ),
                     ],
@@ -773,26 +787,73 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// Figma's progress ring: a faint track and the arc from the top, round at
+/// both ends. [extent] of the box is the ring's outer edge: 108 of 120 for
+/// the big ring, all of it for the spinner.
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.fraction,
+    required this.stroke,
+    required this.track,
+    required this.tone,
+    this.extent = 0.9,
+  });
+
+  final double fraction;
+  final double stroke;
+  final Color track;
+  final Color tone;
+  final double extent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.shortestSide / 2 * extent - stroke / 2;
+    final c = size.center(Offset.zero);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(c, r, paint..color = track);
+    if (fraction <= 0) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r),
+      -math.pi / 2,
+      2 * math.pi * fraction.clamp(0.0, 1.0),
+      false,
+      paint..color = tone,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.fraction != fraction ||
+      old.stroke != stroke ||
+      old.track != track ||
+      old.tone != tone ||
+      old.extent != extent;
+}
+
 /// One step as the screen reads it.
 typedef _StepInfo = ({_Step state, String title, String line});
 
-/// One step: a marker (a tick, coral while it is the open one, hollow until
-/// it is reached), the step, and what it amounts to unless it is folded.
+/// One step (Figma Progress step): a 24 marker (a green tick when done, a
+/// spinner while it is the open one, an empty ring until it is reached, a
+/// red cross where it stopped), then the step, and what it amounts to unless
+/// it is folded.
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.state,
     required this.title,
     required this.line,
     this.refused = false,
-    this.joined = false,
-    this.roomy = 1,
+    this.pad = 10,
   });
 
   final _Step state;
@@ -802,73 +863,54 @@ class _StepRow extends StatelessWidget {
   final String? line;
   final bool refused;
 
-  /// One of the steps that share a card, which draws the edge for all.
-  final bool joined;
-
-  /// How roomy the page is ([FitPage.roominess]): a row is 58 tall on a
-  /// tall phone, as in the frame, and 48 on a short one.
-  final double roomy;
+  /// Above and below the row: 10 on a tall phone, as in the frame.
+  final double pad;
 
   @override
   Widget build(BuildContext context) {
-    final now = state == _Step.now;
+    final pal = context.pal;
     final later = state == _Step.later;
     final Widget marker = switch (state) {
-      _Step.done => Container(
-        width: 22,
-        height: 22,
+      _Step.done when refused => Container(
+        width: 24,
+        height: 24,
         decoration: BoxDecoration(
-          color: (refused ? context.pal.muted : context.pal.ok).withValues(
-            alpha: 0.14,
-          ),
-          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: pal.live.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+          border: Border.all(color: pal.live, width: 1.5),
         ),
-        child: Icon(
-          refused ? AppIcons.close : AppIcons.check,
-          size: 12,
-          color: refused ? context.pal.muted : context.pal.ok,
-        ),
+        child: Icon(AppIcons.close, size: 16, color: pal.live),
       ),
-      _Step.now => Container(
-        width: 22,
-        height: 22,
+      _Step.done => Container(
+        width: 24,
+        height: 24,
         decoration: BoxDecoration(
-          color: context.pal.accentInk,
-          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: pal.successSolid,
+          shape: BoxShape.circle,
         ),
+        child: Icon(AppIcons.check, size: 16, color: pal.onBackground),
+      ),
+      _Step.now => const SizedBox(
+        width: 24,
+        height: 24,
+        child: Center(child: _Spinner()),
       ),
       _Step.later => Container(
-        width: 22,
-        height: 22,
+        width: 24,
+        height: 24,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.chip),
-          border: Border.all(color: context.pal.lineStrong, width: 1.5),
+          shape: BoxShape.circle,
+          border: Border.all(color: pal.lineStrong, width: 1.5),
         ),
       ),
     };
-    final (double least, double pad) = joined
-        ? (22, 2)
-        : line == null
-        ? (36, 6)
-        : (48 + 10 * roomy, 7 + 3 * roomy);
-    return Container(
-      constraints: BoxConstraints(minHeight: least),
-      padding: EdgeInsets.symmetric(horizontal: 18, vertical: pad),
-      decoration: joined
-          ? null
-          : BoxDecoration(
-              color: context.pal.glass,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(
-                color: now
-                    ? context.pal.accentInk.withValues(alpha: 0.45)
-                    : context.pal.line,
-              ),
-            ),
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: pad),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          marker,
-          const SizedBox(width: 14),
+          ExcludeSemantics(child: marker),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -876,23 +918,73 @@ class _StepRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: context.type.rowValue.copyWith(
-                    color: later ? context.pal.muted : context.pal.onBackground,
+                  style: context.type.listTitle.copyWith(
+                    color: later ? pal.label : pal.onBackground,
                   ),
                 ),
                 if (line case final line?) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    line,
-                    style: context.type.caption.copyWith(
-                      color: now ? context.pal.accentInk : context.pal.muted,
-                    ),
-                  ),
+                  const SizedBox(height: 2),
+                  Text(line, style: context.type.bodySm),
                 ],
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Figma's spinner, 20 across: a coral arc turning on a faint track, once
+/// every 900 ms; still under reduced motion, where the words carry it.
+class _Spinner extends StatefulWidget {
+  const _Spinner();
+
+  @override
+  State<_Spinner> createState() => _SpinnerState();
+}
+
+class _SpinnerState extends State<_Spinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.of(context).reduced) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RotationTransition(
+      turns: _c,
+      child: SizedBox(
+        width: 20,
+        height: 20,
+        child: CustomPaint(
+          painter: _RingPainter(
+            fraction: 0.25,
+            stroke: 2.2,
+            extent: 1,
+            track: context.pal.isLight
+                ? const Color(0x1A17140F)
+                : const Color(0x1FFFFFFF),
+            tone: AppColors.gradientStart,
+          ),
+        ),
       ),
     );
   }

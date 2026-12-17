@@ -79,7 +79,7 @@ void main() {
         // 58 above it, as on the reference's 874-high phone.
         await tester.pump(SplashScreen.triggerFor);
         await tester.pump(const Duration(milliseconds: 300));
-        final status = find.text('Connecting to RepLiT');
+        final status = find.text('CONNECTING TO REPLIT');
         expect(status, findsOneWidget);
         expect(
           tester.getCenter(status).dx,
@@ -108,7 +108,7 @@ void main() {
     await tester.pump(SplashScreen.triggerFor);
     await tester.pump(const Duration(milliseconds: 300));
     expect(
-      tester.getBottomLeft(find.text('Connecting to RepLiT')).dy,
+      tester.getBottomLeft(find.text('CONNECTING TO REPLIT')).dy,
       moreOrLessEquals(915 - 72, epsilon: 1),
     );
     await handOff(tester);
@@ -315,14 +315,14 @@ void main() {
       expect(find.text('Could not load your account.'), findsOneWidget);
       expect(find.text('Sign in again'), findsOneWidget);
       expect(find.text('Emergency hotlines'), findsOneWidget);
-      expect(find.text('Connecting to RepLiT'), findsNothing);
+      expect(find.text('CONNECTING TO REPLIT'), findsNothing);
       final at = tester.getCenter(mark());
       expect(at.dy, moreOrLessEquals(874 / 2, epsilon: 0.5));
 
       fail = false;
       await tester.tap(find.text('Retry'));
       await tester.pump();
-      expect(find.text('Connecting to RepLiT'), findsOneWidget);
+      expect(find.text('CONNECTING TO REPLIT'), findsOneWidget);
       await handOff(tester);
       expect(find.byType(PhoneVerifyScreen), findsOneWidget);
       expect(find.byType(LoadingInline), findsNothing);
