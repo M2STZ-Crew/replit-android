@@ -60,6 +60,8 @@ const fireAlertTypes = {
   'fire_verified',
   'alarm_request',
   'alarm_raised',
+  // A resident at the fire needs help (backend v1.12.55): as urgent.
+  'help_requested',
 };
 
 /// Whoever works incidents in this app: every responder and every
@@ -117,6 +119,10 @@ NotificationTarget targetFor(String? type, Map<String, dynamic>? me) {
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.verifiedFire;
+    // A resident near the fire answered "I need help" (backend v1.12.55):
+    // the incident, whose card says where they are and how to call them.
+    case 'help_requested':
+      return staff ? NotificationTarget.staffIncident : NotificationTarget.none;
     // Under control taken back: told to staff only.
     case 'under_control_withdrawn':
       return staff ? NotificationTarget.staffIncident : NotificationTarget.none;

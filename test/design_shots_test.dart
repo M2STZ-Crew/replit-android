@@ -1,0 +1,839 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:replit/api/api_client.dart';
+import 'package:replit/api/report_queue.dart';
+import 'package:replit/api/session.dart';
+import 'package:replit/location/closed_alerts.dart';
+import 'package:replit/location/place_names.dart';
+import 'package:replit/location/sos_location.dart';
+import 'package:replit/models/guide_article.dart';
+import 'package:replit/models/active_report.dart';
+import 'package:replit/screens/area_detail_screen.dart';
+import 'package:replit/screens/call_screen.dart';
+import 'package:replit/screens/guide_detail_screen.dart';
+import 'package:replit/screens/guide_screen.dart';
+import 'package:replit/screens/email_gate_screen.dart';
+import 'package:replit/screens/verification_screen.dart';
+import 'package:replit/screens/national_id_screen.dart';
+import 'package:replit/screens/signed_in_elsewhere_screen.dart';
+import 'package:replit/screens/delete_account_screen.dart';
+import 'package:replit/screens/coordinator/live_incident.dart';
+import 'package:replit/screens/home_screen.dart';
+import 'package:replit/screens/map_screen.dart';
+import 'package:replit/screens/neighbour_alert_screen.dart';
+import 'package:replit/screens/profile_screen.dart';
+import 'package:replit/screens/reporting_paused_screen.dart';
+import 'package:replit/screens/live_update_screen.dart';
+import 'package:replit/screens/login_screen.dart';
+import 'package:replit/screens/register_screen.dart';
+import 'package:replit/screens/report_status_screen.dart';
+import 'package:replit/screens/sos_report_screen.dart';
+import 'package:replit/theme.dart';
+
+import 'citizen_flow_test.dart' show FakeGeo, fix;
+import 'map_live_test.dart' show FakeMapFeed;
+import 'track_it_live_test.dart' show FakeFeed;
+import 'real_font.dart';
+
+/// Design review only: draws the citizen screens to PNGs in $SHOTS_DIR, at
+/// the Figma frame size (402 × 874), in dark and light, so they can be laid
+/// beside REPLIT (MAIN) 05 · Citizen Experience. Skipped unless SHOTS_DIR is
+/// set, so the normal suite never runs it.
+void main() {
+  final out = Platform.environment['SHOTS_DIR'];
+  final skip = out == null;
+  const me = 'maya.reyes@example.com';
+  final now = DateTime.now().toUtc();
+  String ago(int minutes) =>
+      now.subtract(Duration(minutes: minutes)).toIso8601String();
+
+  Map<String, dynamic> area(
+    String id,
+    String name,
+    String street, {
+    String status = 'verified',
+    int reports = 1,
+    String? alarm,
+    double north = 0,
+    double east = 0,
+  }) => {
+    'id': id,
+    'designation': name,
+    'place_line': street,
+    'status': status,
+    'centroid_lat': 14.5378 + north / 111195,
+    'centroid_lng': 121.0014 + east / 107600,
+    'report_count': reports,
+    'confidence_score': reports >= 3 ? 0.8 : 0.4,
+    'confidence_band': reports >= 3 ? 'high' : 'medium',
+    'alarm_level': alarm,
+    'reported_at': ago(12),
+    'updated_at': ago(2),
+    'verified_at': status == 'reported' ? null : ago(9),
+  };
+
+  final areas = [
+    area(
+      'a1',
+      'Near F. Victor Street',
+      'F. Victor Street',
+      reports: 4,
+      alarm: 'positive_fire_alarm',
+      north: 80,
+    ),
+    area(
+      'a2',
+      'Near Tramo Street',
+      'Tramo Street',
+      status: 'en_route',
+      reports: 2,
+      north: 600,
+      east: -500,
+    ),
+    area(
+      'a3',
+      'Taft Avenue corner Gil Puyat Avenue',
+      'Taft Avenue',
+      status: 'reported',
+      north: -900,
+      east: 700,
+    ),
+  ];
+
+  final followed = {
+    'a4': area(
+      'a4',
+      'Near F. Victor Street',
+      'F. Victor Street',
+      status: 'en_route',
+      alarm: 'third_alarm',
+      north: 80,
+    ),
+    'a5': area(
+      'a5',
+      'Near F. Victor Street',
+      'F. Victor Street',
+      status: 'reported',
+      north: 80,
+    ),
+    // Figma CIT-09: on the way, a positive fire alarm, two neighbours.
+    'a6': area(
+      'a6',
+      'Near F. Victor Street',
+      'F. Victor Street',
+      status: 'en_route',
+      reports: 3,
+      alarm: 'positive_fire_alarm',
+      north: 80,
+    ),
+    // Figma CIT-05: on the way, a positive fire alarm, four reports.
+    'a8': {
+      ...area(
+        'a8',
+        'Near F. Victor Street',
+        'F. Victor Street',
+        status: 'en_route',
+        reports: 4,
+        alarm: 'positive_fire_alarm',
+        north: 400,
+      ),
+      'place_line': 'F. Victor Street, Barangay 76, Pasay City',
+      'alarm_level_set_at': ago(9),
+      'alarm_level_set_by_org': 'Pasay Fire Volunteers',
+      'confidence_band': 'medium',
+      'n_score': 0.4,
+      's_score': 0.64,
+      'v_score': 0.72,
+    },
+    // Figma CIT-10: 80 m from you, with the server's place line.
+    'a9': {
+      ...area(
+        'a9',
+        'Near F. Victor Street',
+        'F. Victor Street',
+        reports: 2,
+        alarm: 'positive_fire_alarm',
+        north: 80,
+      ),
+      'place_line': 'Near F. Victor Street, Barangay 76',
+    },
+    // Figma CIT-22: responders on scene, a structural fire 54 m from you.
+    'a10': {
+      ...area(
+        'a10',
+        'Near F. Victor Street',
+        'F. Victor Street',
+        status: 'arrived',
+        reports: 4,
+        alarm: 'positive_fire_alarm',
+        north: 45,
+        east: 30,
+      ),
+      'fire_type': 'structural',
+    },
+    // Figma CIT-09B: closed, no emergency found.
+    'a7': area(
+      'a7',
+      'F. Victor Street',
+      'F. Victor Street',
+      status: 'rejected',
+      reports: 3,
+      north: 80,
+    ),
+  };
+
+  // Figma CIT-10: a server that takes all three answers; 10B-D set one.
+  String? alertResponse;
+  Map<String, dynamic> alertAnswer() => {
+    'response': alertResponse,
+    'responded_at': alertResponse == null ? null : ago(1),
+    'can_say_safe': alertResponse != 'safe',
+    'choices': alertResponse == null
+        ? ['safe', 'need_help', 'not_in_area']
+        : <String>[],
+  };
+
+  // Figma CIT-22B: the resident's "Fire looks out" went in.
+  var fireOutVoted = false;
+  // The Coordinator's LIVE screen with the roll call (Figma C11c, C11d;
+  // backend v1.12.55): c11 has a resident who needs help, c12 residents who
+  // say the fire looks out.
+  const coordinator = {
+    'id': 'co1',
+    'role': 'sub_admin',
+    'agency_type': 'fire_volunteer',
+    'organization_name': 'Pasay Fire Volunteers',
+    'full_name': 'R. Alonzo',
+    'primary_org_id': 'o1',
+  };
+  Object coordinatorLive(String p) {
+    final id = p.split('/')[2];
+    if (p.endsWith('/dispatches')) {
+      return [
+        for (final (i, truck) in ['Tanker 1', 'Engine 2'].indexed)
+          {
+            'id': 'd$i',
+            'responder_id': 'r$i',
+            'responder_name': 'Unit $i',
+            'status': 'active',
+            'vehicle_name': truck,
+            'organization_id': 'o1',
+          },
+      ];
+    }
+    if (p.endsWith('/responders/locations')) return [];
+    if (p.endsWith('/roll-call')) {
+      return {
+        'safe': 12,
+        'need_help': id == 'c11' ? 1 : 0,
+        'not_in_area': 4,
+        'updated_at': ago(1),
+        'help_visible': true,
+        'help': [
+          if (id == 'c11')
+            {
+              'user_id': 'u9',
+              'name': 'Maria',
+              'phone': '+639171230142',
+              'lat': 14.5378 + 45 / 111320,
+              'lng': 121.0014 + 44 / 107780,
+              'raised_at': ago(10),
+            },
+        ],
+        'fire_out_votes': id == 'c12' ? 3 : 0,
+        'fire_out_window_minutes': 10,
+      };
+    }
+    if (p.split('/').length > 3) return [];
+    return {
+      'id': id,
+      'designation': null,
+      'status': 'arrived',
+      'centroid_lat': 14.5378,
+      'centroid_lng': 121.0014,
+      'report_count': 4,
+      'confidence_score': 0.62,
+      'confidence_band': 'high',
+      'active_dispatch_count': 2,
+      'reported_at': ago(20),
+      'verified_at': ago(18),
+      'arrived_at': ago(4),
+      'fire_type': 'structural',
+      'requested_agencies': ['fire_volunteer'],
+      'accepted_agencies': ['fire_volunteer'],
+      'updated_at': ago(1),
+    };
+  }
+
+  Map<String, dynamic> fireOutVote() => {
+    'open': true,
+    'voted_at': fireOutVoted ? ago(1) : null,
+    'votes': fireOutVoted ? 3 : 0,
+    'window_minutes': 10,
+    'radius_m': 100,
+    'arrived_at': ago(13),
+  };
+
+  http.Response json(Object body) => http.Response(
+    jsonEncode(body),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
+
+  // [areasAnswer] stands in for GET /areas: the map's loading, empty and
+  // error states (Figma CIT-04).
+  ApiClient api({Future<http.Response> Function()? areasAnswer}) => ApiClient(
+    client: MockClient((req) async {
+      final p = req.url.path;
+      if (p.startsWith('/incidents/c1')) return json(coordinatorLive(p));
+      if (p.endsWith('/areas')) {
+        return areasAnswer == null ? json(areas) : areasAnswer();
+      }
+      if (p.endsWith('/fire-out-vote')) return json(fireOutVote());
+      if (p.contains('/areas/')) {
+        final id = p.split('/areas/').last.split('/').first;
+        return json(followed[id] ?? areas.first);
+      }
+      if (p.endsWith('/auth/me')) {
+        return json({
+          'id': 'u1',
+          'email': me,
+          'full_name': 'Maya Reyes',
+          'mobile': '+639171230142',
+          'role': 'general_user',
+          'verified_percent': 50,
+          'badge': 'light_green', // the database's tier from 50%
+          'phone_verified': true,
+          'email_verified': true,
+        });
+      }
+      if (p.endsWith('/verification/status')) {
+        return json({
+          'verified_percent': 50,
+          'badge': 'light_green',
+          // Figma CIT-15: the number and the email done, the ID to go.
+          'channels': [
+            {'type': 'phone', 'status': 'verified'},
+            {'type': 'email', 'status': 'verified'},
+          ],
+        });
+      }
+      if (p.contains('/notifications/respond/')) return json(alertAnswer());
+      if (p.endsWith('/reports/mine')) return json([]);
+      // Figma CIT-23: a first strike, paused for 24 hours.
+      if (p.endsWith('/report-strikes/me')) {
+        String iso(Duration d) =>
+            DateTime.now().add(d).toUtc().toIso8601String();
+        return json({
+          'can_report': false,
+          'removed': false,
+          'paused_until': iso(const Duration(hours: 20)),
+          'verify_first_until': iso(const Duration(hours: 20)),
+          'step': 1,
+          'lesson_due': null,
+          'strikes': [
+            {
+              'id': 's1',
+              'step': 1,
+              'status': 'active',
+              'reason':
+                  'The photo shows a bonfire in a vacant lot, not a house fire.',
+              'given_at': iso(const Duration(hours: -4)),
+              'starts_at': iso(const Duration(hours: -4)),
+              'pause_ends_at': iso(const Duration(hours: 20)),
+              'verify_first_ends_at': iso(const Duration(hours: 20)),
+              'expires_at': iso(const Duration(days: 360)),
+              'lesson_seen': true,
+              'can_appeal': true,
+              'appeal_state': 'none',
+              'appeal_text': null,
+              'appeal_note': null,
+            },
+          ],
+        });
+      }
+      if (p.contains('unread-count')) return json({'count': 0});
+      return json([]);
+    }),
+  );
+
+  ActiveReport report([String areaId = 'a1']) => ActiveReport(
+    owner: me,
+    reportId: 'r1',
+    areaId: areaId,
+    designation: 'Near F. Victor Street',
+    lat: 14.5385,
+    lng: 121.0014,
+    submittedAt: now.subtract(const Duration(minutes: 12)),
+    agencies: const ['fire_volunteer'],
+  );
+
+  setUpAll(() async {
+    if (skip) return;
+    await loadAppFont();
+    final symbols = FontLoader('AppSymbols')
+      ..addFont(
+        Future.value(
+          ByteData.view(
+            File('assets/fonts/app_symbols.ttf').readAsBytesSync().buffer,
+          ),
+        ),
+      );
+    await symbols.load();
+    final root = Platform.environment['FLUTTER_ROOT'];
+    if (root != null) {
+      final f = File(
+        '$root/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
+      );
+      if (f.existsSync()) {
+        final icons = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+        await icons.load();
+      }
+    }
+  });
+
+  setUp(() async {
+    // The closed-app alerts notice was already answered.
+    SharedPreferences.setMockInitialValues({ClosedAlerts.offeredKey: true});
+    ActiveReportStore.reset();
+    Session.instance.email = me;
+    // A phone at Pasay City centre with an 8 m fix, ready at once.
+    final here = Position(
+      latitude: 14.5378,
+      longitude: 121.0014,
+      timestamp: DateTime.now(),
+      accuracy: 8,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+    GeolocatorPlatform.instance = FakeGeo()
+      ..lastKnown = here
+      ..fresh = (Completer<Position>()..complete(here));
+    // The map's tile cache asks for a folder.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => Directory.systemTemp.path,
+        );
+    SosLocation.instance.reset();
+    ReportQueue.instance.reset();
+  });
+
+  Future<void> shoot(
+    WidgetTester tester,
+    String name,
+    Widget screen, {
+    required bool light,
+    int frames = 12,
+    Future<void> Function(WidgetTester tester)? act,
+  }) async {
+    tester.view.physicalSize = const Size(804, 1748);
+    tester.view.devicePixelRatio = 2;
+    tester.view.padding = const FakeViewPadding(top: 88, bottom: 40);
+    tester.view.viewPadding = const FakeViewPadding(top: 88, bottom: 40);
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(light ? AppPalette.light : AppPalette.dark),
+          home: screen,
+        ),
+      ),
+    );
+    for (var i = 0; i < frames; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      // Real file reads (the map's saved tiles and areas, the report queue)
+      // finish only in real time.
+      if (i % 3 == 0) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+      }
+    }
+    // Scroll, or open a sheet, before the picture.
+    if (act != null) {
+      await act(tester);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    // Asset images decode only in real time.
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() async {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final ui.Image image = await boundary.toImage(pixelRatio: 1);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = File('$out/${name}_${light ? 'light' : 'dark'}.png');
+      file.writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+    // Leave nothing running into the next screen.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  for (final light in [false, true]) {
+    final mode = light ? 'light' : 'dark';
+    testWidgets('01 map ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '01_map',
+        MapScreen(api: api(), feed: FakeMapFeed()),
+        light: light,
+      );
+    });
+    testWidgets('01l map loading ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '01l_map_loading',
+        MapScreen(
+          api: api(areasAnswer: () => Completer<http.Response>().future),
+          feed: FakeMapFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('01e map empty ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '01e_map_empty',
+        MapScreen(
+          api: api(areasAnswer: () async => json(const [])),
+          feed: FakeMapFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('01x map error ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '01x_map_error',
+        MapScreen(
+          api: api(
+            areasAnswer: () async => http.Response('{"detail":"down"}', 500),
+          ),
+          feed: FakeMapFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('02 sos ($mode)', skip: skip, (tester) async {
+      await shoot(tester, '02_sos', const HomeScreen(), light: light);
+    });
+    testWidgets('03 tracking ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '03_tracking',
+        ReportStatusScreen.of(report('a4'), api: api()),
+        light: light,
+      );
+    });
+    testWidgets('07 live ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '07_live',
+        LiveUpdateScreen(
+          areaId: 'a6',
+          lat: 14.5385,
+          lng: 121.0014,
+          api: api(),
+          feed: FakeFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('07b closed ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '07b_live_closed',
+        LiveUpdateScreen(
+          areaId: 'a7',
+          lat: 14.5385,
+          lng: 121.0014,
+          api: api(),
+          feed: FakeFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('08 report ($mode)', skip: skip, (tester) async {
+      // Figma CIT-07: the form before the photo, the location in hand.
+      SosLocation.instance.position.value = fix(14.5385, 121.0014);
+      await shoot(
+        tester,
+        '08_report',
+        const SosReportScreen(
+          photoBytes: [],
+          address: 'F. Victor Street, Barangay 76',
+        ),
+        light: light,
+      );
+      SosLocation.instance.position.value = null;
+    });
+    testWidgets('09 detail ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '09_detail',
+        AreaDetailScreen(
+          areaId: 'a8',
+          here: const LatLng(14.5378, 121.0014),
+          api: api(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('09c on scene ($mode)', skip: skip, (tester) async {
+      // Figma CIT-22: within 100 m while responders are on scene.
+      fireOutVoted = false;
+      await shoot(
+        tester,
+        '09c_on_scene',
+        AreaDetailScreen(
+          areaId: 'a10',
+          here: const LatLng(14.5378, 121.0014),
+          api: api(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('09d vote sent ($mode)', skip: skip, (tester) async {
+      // Figma CIT-22B: the vote went in.
+      fireOutVoted = true;
+      await shoot(
+        tester,
+        '09d_vote_sent',
+        AreaDetailScreen(
+          areaId: 'a10',
+          here: const LatLng(14.5378, 121.0014),
+          api: api(),
+        ),
+        light: light,
+      );
+      fireOutVoted = false;
+    });
+    testWidgets('10 paused ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '10_paused',
+        ReportingPausedScreen(api: api()),
+        light: light,
+      );
+    });
+    testWidgets('03b just sent ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '03b_sent',
+        ReportStatusScreen.of(report('a5'), api: api()),
+        light: light,
+      );
+    });
+    testWidgets('04 alert ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '04_alert',
+        NeighbourAlertScreen(areaId: 'a1', api: api()),
+        light: light,
+      );
+    });
+    for (final (name, wire) in const [
+      ('04a_alert_cit10', null),
+      ('04b_alert_safe', 'safe'),
+      ('04c_alert_help', 'need_help'),
+      ('04d_alert_away', 'not_in_area'),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        alertResponse = wire;
+        addTearDown(() => alertResponse = null);
+        await shoot(
+          tester,
+          name,
+          NeighbourAlertScreen(areaId: 'a9', api: api()),
+          light: light,
+        );
+      });
+    }
+    // Figma C11d: a resident near the fire needs help.
+    testWidgets('11 coordinator help ($mode)', skip: skip, (tester) async {
+      PlaceNames.clear();
+      PlaceNames.lookUp = (_, _) async => const PlaceName(
+        street: 'Leveriza Street',
+        place: 'Barangay 76, Pasay City',
+      );
+      await shoot(
+        tester,
+        '11_coordinator_help',
+        Scaffold(
+          body: LiveIncidentView(areaId: 'c11', me: coordinator, api: api()),
+        ),
+        light: light,
+      );
+    });
+    // Figma C11c: the roll call, and residents saying it looks out.
+    testWidgets('11c coordinator fire out ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '11c_coordinator_fire_out',
+        Scaffold(
+          body: LiveIncidentView(areaId: 'c12', me: coordinator, api: api()),
+        ),
+        light: light,
+        act: (tester) async {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+        },
+      );
+    });
+    testWidgets('05 hotlines ($mode)', skip: skip, (tester) async {
+      await shoot(tester, '05_hotlines', const CallScreen(), light: light);
+    });
+    testWidgets('a02 sign in ($mode)', skip: skip, (tester) async {
+      await shoot(tester, 'a02_sign_in', LoginScreen(api: api()), light: light);
+    });
+    testWidgets('a03 create account ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'a03_create_account',
+        RegisterScreen(api: api()),
+        light: light,
+      );
+    });
+    testWidgets('a24 check your email ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'a24_check_your_email',
+        EmailGateScreen(email: 'm.santos@example.com', api: api()),
+        light: light,
+      );
+    });
+    testWidgets('a25 opened on another phone ($mode)', skip: skip, (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        'a25_opened_elsewhere',
+        const SignedInElsewhereScreen(),
+        light: light,
+      );
+    });
+    testWidgets('a26 delete my account ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'a26_delete_account',
+        DeleteAccountScreen(api: api()),
+        light: light,
+      );
+    });
+    testWidgets('a15 verify account ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'a15_verify_account',
+        VerificationScreen(api: api()),
+        light: light,
+      );
+    });
+    testWidgets('a16 verify with id ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'a16_verify_with_id',
+        NationalIdScreen(api: api(), percent: 50),
+        light: light,
+      );
+    });
+    testWidgets('12 guides ($mode)', skip: skip, (tester) async {
+      await shoot(tester, '12_guides', const GuideScreen(), light: light);
+    });
+    testWidgets('13 guide detail ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '13_guide_detail',
+        GuideDetailScreen(
+          article: kGuideArticles.firstWhere((g) => g.startHere),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('06 profile ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '06_profile',
+        ProfileScreen(api: api()),
+        light: light,
+      );
+    });
+    testWidgets('06b profile bottom ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '06b_profile_bottom',
+        ProfileScreen(api: api()),
+        light: light,
+        act: (tester) async {
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -4000),
+          );
+        },
+      );
+    });
+    testWidgets('06l profile language ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '06l_profile_language',
+        ProfileScreen(api: api()),
+        light: light,
+        act: (tester) async {
+          final row = find.byKey(const ValueKey('language-row'));
+          await tester.scrollUntilVisible(
+            row,
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          await tester.tap(row);
+        },
+      );
+    });
+    testWidgets('06t profile theme ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '06t_profile_theme',
+        ProfileScreen(api: api()),
+        light: light,
+        act: (tester) async {
+          final row = find.text('Theme');
+          await tester.scrollUntilVisible(
+            row,
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          await tester.tap(row);
+        },
+      );
+    });
+  }
+}

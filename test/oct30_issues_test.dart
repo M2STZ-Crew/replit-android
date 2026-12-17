@@ -45,9 +45,9 @@ void main() {
       tester,
     ) async {
       await pump(tester, LoginScreen(api: offline()));
-      expect(find.text('EMERGENCY HOTLINES'), findsOneWidget);
-      await tester.ensureVisible(find.text('EMERGENCY HOTLINES'));
-      await tester.tap(find.text('EMERGENCY HOTLINES'));
+      expect(find.text('Emergency hotlines'), findsOneWidget);
+      await tester.ensureVisible(find.text('Emergency hotlines'));
+      await tester.tap(find.text('Emergency hotlines'));
       await tester.pumpAndSettle();
 
       expect(find.text('CALL FOR HELP'), findsOneWidget);
@@ -69,8 +69,8 @@ void main() {
     ) async {
       await pump(tester, LoginScreen(api: offline()));
       await tester.enterText(find.byType(TextField).first, '0917 123 4567');
-      await tester.ensureVisible(find.text('EMERGENCY HOTLINES'));
-      await tester.tap(find.text('EMERGENCY HOTLINES'));
+      await tester.ensureVisible(find.text('Emergency hotlines'));
+      await tester.tap(find.text('Emergency hotlines'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(BackWell));
       await tester.pumpAndSettle();
@@ -275,18 +275,34 @@ void main() {
       return (hi + 0.05) / (lo + 0.05);
     }
 
-    testWidgets('one treatment, readable on both ends of the gradient', (
-      tester,
-    ) async {
-      await pump(tester, const Scaffold(body: CoralPlate(Icons.place)));
-      final icon = tester.widget<Icon>(find.byIcon(Icons.place));
-      expect(icon.color, AppColors.accentText);
-      for (final stop in [AppColors.gradientStart, AppColors.gradientEnd]) {
-        expect(contrast(icon.color!, stop), greaterThan(4.5));
-        // Why not white, which the resident's map used to draw.
-        expect(contrast(Colors.white, stop), lessThan(3));
-      }
-    });
+    // Figma CIT-04 place card (Dec 2026): light draws the coral plate with
+    // a dark glyph; dark draws the deep plate with a white one.
+    for (final light in [false, true]) {
+      testWidgets('readable in ${light ? 'light' : 'dark'}', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(light ? AppPalette.light : AppPalette.dark),
+            home: const Scaffold(body: CoralPlate(Icons.place)),
+          ),
+        );
+        final icon = tester.widget<Icon>(find.byIcon(Icons.place));
+        final plate = tester
+            .widget<Container>(
+              find.ancestor(
+                of: find.byIcon(Icons.place),
+                matching: find.byType(Container),
+              ).first,
+            )
+            .decoration! as BoxDecoration;
+        expect(
+          plate.color,
+          light ? AppColors.gradientStart : AppColors.markerIncident,
+        );
+        expect(icon.color, light ? AppPalette.light.onBackground : Colors.white);
+        // A glyph is a graphic: 3 : 1 at least.
+        expect(contrast(icon.color!, plate.color!), greaterThan(3));
+      });
+    }
 
     test('every role draws it from the one widget', () {
       for (final path in [

@@ -302,6 +302,9 @@ abstract final class AppIcons {
   /// Material Symbols "menu".
   static const IconData menu = IconData(0xe5d2, fontFamily: _family);
 
+  /// Material Symbols "menu_book".
+  static const IconData menuBook = IconData(0xea19, fontFamily: _family);
+
   /// Material Symbols "my_location".
   static const IconData myLocation = IconData(0xe1b3, fontFamily: _family);
 
@@ -367,6 +370,9 @@ abstract final class AppIcons {
 
   /// Material Symbols "send".
   static const IconData send = IconData(0xe163, fontFamily: _family);
+
+  /// Material Symbols "sensors".
+  static const IconData sensors = IconData(0xe51e, fontFamily: _family);
 
   /// Material Symbols "shield".
   static const IconData shield = IconData(0xe75b, fontFamily: _family);

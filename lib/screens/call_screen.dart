@@ -8,7 +8,7 @@ import '../widgets/design.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 
-/// "12 Hotlines" from the REPLIT-OVERHAUL Figma — "Call for help".
+/// "CIT-11 — Hotlines" from REPLIT (MAIN) — "Call for help".
 ///
 /// Everything here is local. No session, no network, no loading state: the
 /// screen has to work when the rest of the app cannot, which is the whole
@@ -84,30 +84,24 @@ class _CallScreenState extends State<CallScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
               child: ScreenHeader(
                 eyebrow: t('Emergency hotlines'),
                 title: t('Call for help'),
                 showBack: widget.guest,
-                trailing: widget.guest
-                    ? null
-                    : AvatarWell(
-                        onTap: () =>
-                            AppNavBar.switchTo(context, AppTab.profile),
-                      ),
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 16, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
               child: Text(
                 t(
                   'Tap to dial. These work without data and without signing in.',
                 ),
-                style: context.type.body,
+                style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 0, 0),
+              padding: const EdgeInsets.fromLTRB(24, 10, 0, 0),
               child: FilterChips(
                 options: [for (final c in HotlineCategory.values) t(c.label)],
                 selected: t(_filter.label),
@@ -119,7 +113,7 @@ class _CallScreenState extends State<CallScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+              padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -134,7 +128,10 @@ class _CallScreenState extends State<CallScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Eyebrow(t('{n} numbers', {'n': _visible.length})),
+                  Eyebrow(
+                    t('{n} numbers', {'n': _visible.length}),
+                    color: context.pal.muted,
+                  ),
                 ],
               ),
             ),
@@ -168,11 +165,17 @@ class _HotlineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 911 gets the coral treatment; everything else is a plain glass row, so
-    // the one number that always works is the one the eye finds first.
-    final short = hotline.displayNumber.length <= 5;
-    final neutral = hotline.isNeutral;
-    final tint = hotline.tint(context.pal);
+    // List item with an Agency plate (Icon plate · Accent for 911): a solid
+    // card, the plate in the agency's deep tone with a white glyph — the
+    // 900 shades on dark, the tile tones on light — and the number large
+    // on the right. 911 alone gets the selected edge, so the one number
+    // that always works is the one the eye finds first.
+    final pal = context.pal;
+    final tint = hotline.tint(pal);
+    final plate = pal.isLight ? tint : pal.wellFor(tint);
+    final summary = hotline.featured
+        ? '${t(hotline.summary)} · ${t('Toll-free nationwide')}'
+        : t(hotline.summary);
 
     return Semantics(
       button: true,
@@ -184,98 +187,63 @@ class _HotlineRow extends StatelessWidget {
       child: Panel(
         radius: AppRadius.card,
         onTap: onTap,
-        color: hotline.featured
-            ? context.pal.accent.withValues(alpha: 0.10)
-            : context.pal.glass,
-        border: hotline.featured
-            ? context.pal.accent.withValues(alpha: 0.45)
-            : context.pal.line,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                // DAWI "11 HOTLINES": each agency on its deep 900 well, a
-                // white glyph; the quiet desks keep the faint wash.
-                color: neutral
-                    ? tint.withValues(alpha: 0.10)
-                    : context.pal.wellFor(tint),
-                borderRadius: BorderRadius.circular(AppRadius.control),
+        color: pal.surface,
+        border: hotline.featured ? pal.selectedEdge : pal.line,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: plate,
+                  borderRadius: BorderRadius.circular(8),
+                  border: hotline.featured
+                      ? Border.all(color: AppColors.gradientStart)
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: Icon(hotline.icon, size: 20, color: Colors.white),
               ),
-              alignment: Alignment.center,
-              // One filled glyph family for every row (03 · pass 3); the
-              // agency's tone still carries on the well.
-              child: Icon(
-                hotline.icon,
-                size: 20,
-                color: neutral ? tint : context.pal.glyphOn(tint),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    t(hotline.name).toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.cardTitleSm,
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    t(hotline.summary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.caption.copyWith(
-                      color: context.pal.label,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            // Capped and scaled down rather than allowed to push the row wide:
-            // a landline like "(02) 8426-0219" at a 1.5x system font scale is
-            // half the width of the phone on its own.
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 116),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Row title large wraps to two lines; the subtitle
+                    // wraps freely (04 · List item).
                     Text(
-                      hotline.displayNumber,
-                      maxLines: 1,
-                      style:
-                          (short
-                                  ? context.type.numeralSm
-                                  : context.type.cardTitle)
-                              .copyWith(
-                                color: hotline.featured
-                                    ? context.pal.accent
-                                    : context.pal.onBackground,
-                              ),
+                      t(hotline.name),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.type.listTitle,
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      hotline.featured
-                          ? t('Toll-free nationwide')
-                          : t('Tap to dial'),
-                      maxLines: 1,
-                      style: context.type.captionSm,
-                    ),
+                    const SizedBox(height: 2),
+                    Text(summary, style: context.type.bodySm),
                   ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              // Capped and scaled down rather than allowed to push the row
+              // wide: a landline like "(02) 8426-0219" at a 1.5x system font
+              // scale is half the width of the phone on its own.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    hotline.displayNumber,
+                    maxLines: 1,
+                    style: context.type.numeralSm,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

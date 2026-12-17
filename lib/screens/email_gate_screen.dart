@@ -114,13 +114,14 @@ class _EmailGateScreenState extends State<EmailGateScreen> {
                       color: pal.live.withValues(alpha: 0.10),
                       border: pal.live.withValues(alpha: 0.4),
                       onTap: _call911,
+                      // Figma's 16 x 14, inside the 1 px edge.
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+                        horizontal: 17,
+                        vertical: 15,
                       ),
                       child: Row(
                         children: [
-                          Icon(AppIcons.phoneInTalk, color: pal.live),
+                          Icon(AppIcons.call, color: pal.live),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -128,19 +129,17 @@ class _EmailGateScreenState extends State<EmailGateScreen> {
                               style: context.type.rowTitleLg,
                             ),
                           ),
-                          Icon(AppIcons.chevronRight, color: pal.live),
                         ],
                       ),
                     ),
                     const SizedBox(height: 4),
                     Center(
-                      child: TextButton(
+                      child: TextLink(
+                        t('Log out'),
                         key: const ValueKey('email-gate-log-out'),
-                        onPressed: _logOut,
-                        child: Text(
-                          t('Log out'),
-                          style: TextStyle(color: pal.muted),
-                        ),
+                        color: pal.muted,
+                        padding: 12,
+                        onTap: _logOut,
                       ),
                     ),
                   ],

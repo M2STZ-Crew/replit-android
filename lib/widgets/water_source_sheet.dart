@@ -725,7 +725,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               context,
               label: t('Address (optional)'),
               controller: _address,
-              hint: 'F. Victor Street, Pasay',
+              hint: 'Street, barangay, city',
               maxLength: 500,
               onChanged: changed,
             ),

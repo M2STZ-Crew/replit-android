@@ -17,7 +17,11 @@ enum MapMarkerKind {
   cistern(AppColors.markerWaterSurface, AppIcons.oilBarrel, 'Cistern'),
   shelter(AppColors.markerShelterSurface, AppIcons.house, 'Shelter'),
   risk(AppColors.markerRisk, AppIcons.warning, 'Risk zone'),
-  unit(AppColors.markerUnit, AppIcons.fireTruck, 'Unit');
+  unit(AppColors.markerUnit, AppIcons.fireTruck, 'Unit'),
+
+  /// A resident near the fire who answered "I need help" (backend v1.12.55),
+  /// on the maps of the team going to it.
+  help(AppColors.markerRisk, AppIcons.frontHand, 'Needs help');
 
   const MapMarkerKind(this.surface, this.glyph, this.noun);
 
@@ -35,7 +39,7 @@ enum MapMarkerKind {
   /// the fire's coral and a risk zone red, on every role's map.
   Color tone(AppPalette pal) => switch (this) {
     incident => pal.accentInk,
-    risk => pal.live,
+    risk || help => pal.live,
     hydrant || water || cistern => pal.water,
     shelter => pal.ok,
     police => pal.police,
@@ -117,7 +121,9 @@ class MapMarker extends StatelessWidget {
           width: plate,
           height: plate,
           decoration: BoxDecoration(
-            color: AppColors.background,
+            // color/background/ground: dark on the dark map, the pale
+            // ground on the light one (Figma's light frames).
+            color: context.pal.background,
             borderRadius: BorderRadius.circular(selected ? 14 : 12),
           ),
         ),

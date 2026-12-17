@@ -20,6 +20,7 @@ import 'package:replit/screens/coordinator/codes_tab.dart';
 import 'package:replit/screens/responder/responder_incident_screen.dart';
 import 'package:replit/screens/responder/responder_shell.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/updates/app_updates.dart';
 import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
@@ -80,6 +81,9 @@ void main() {
   late Map<String, Map<String, dynamic>> incidents;
   late List<Map<String, dynamic>> dispatches;
 
+  /// GET /incidents/{id}/roll-call (backend v1.12.55); null answers 404.
+  Map<String, dynamic>? rollCall;
+
   setUpAll(() {
     // The maps' tile cache asks for a cache folder; tests have no plugin.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -99,6 +103,8 @@ void main() {
     );
     posted = [];
     dispatches = [];
+    rollCall = null;
+    HelpAlertCard.actedOn.clear();
     incidents = {
       'a1': area('a1', 'Area 1.2', 'reported'),
       'a2': area('a2', 'Area 2.1', 'verified'),
@@ -136,6 +142,11 @@ void main() {
         });
       }
       if (path.endsWith('/dispatches')) return json(dispatches);
+      if (path.endsWith('/roll-call')) {
+        return rollCall == null
+            ? http.Response('{"detail":"Not Found"}', 404)
+            : json(rollCall!);
+      }
       if (path.endsWith('/reports')) {
         return json([
           {
@@ -262,7 +273,12 @@ void main() {
       expect(find.text('REVIEW'), findsNWidgets(2));
 
       // Below the fold: the counters /incidents/stats returns, none invented.
-      for (final label in ['PASAY NOW', 'LIVE NOW', 'TO VERIFY', 'UNITS OUT']) {
+      for (final label in [
+        'METRO MANILA NOW',
+        'LIVE NOW',
+        'TO VERIFY',
+        'UNITS OUT',
+      ]) {
         expect(find.text(label, skipOffstage: false), findsOneWidget);
       }
       await done(tester);
@@ -359,6 +375,44 @@ void main() {
       ).then((_) {});
     }
 
+    // 16 Dec 2026 ("Coordinator and units on scene"): the units going see
+    // who needs help, as the Coordinator does, and the roll call.
+    testWidgets('a resident who needs help, and the roll call', (tester) async {
+      rollCall = {
+        'safe': 5,
+        'need_help': 1,
+        'not_in_area': 2,
+        'updated_at': ago(1),
+        'help_visible': true,
+        'help': [
+          {
+            'user_id': 'u9',
+            'name': 'Maria',
+            'phone': '+639171230142',
+            'lat': 14.5382,
+            'lng': 121.0018,
+            'raised_at': ago(2),
+          },
+        ],
+        'fire_out_votes': 0,
+        'fire_out_window_minutes': 10,
+      };
+      await run(tester, 'en_route');
+      expect(find.textContaining('NEED HELP ·'), findsOneWidget);
+      expect(find.text('Resident needs help'), findsOneWidget);
+      expect(find.text('•••• ••• 0142'), findsOneWidget);
+      expect(find.textContaining('north-east of the fire'), findsOneWidget);
+      expect(find.text('SAFETY ROLL CALL · 100 M'), findsOneWidget);
+      await tester.ensureVisible(find.byType(SafetyRollCallStrip));
+      await settle(tester);
+      expect(find.bySemanticsLabel(RegExp(r'\b5 Safe\b')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'\b2 Not in area\b')),
+        findsOneWidget,
+      );
+      await done(tester);
+    });
+
     testWidgets('on the way: navigate, mark arrived, and the codes', (
       tester,
     ) async {
@@ -414,7 +468,10 @@ void main() {
       await tester.tap(find.text('Fire codes'));
       await settle(tester);
       expect(find.byType(FireCodesSheet), findsOneWidget);
-      expect(find.textContaining('are pressed by Fire Volunteer'), findsNothing);
+      expect(
+        find.textContaining('are pressed by Fire Volunteer'),
+        findsNothing,
+      );
       expect(posted, isEmpty);
       await done(tester);
     });
@@ -516,7 +573,10 @@ void main() {
       tester.widget<ListRow>(more).onTap!();
       await settle(tester);
       expect(find.text('WHAT YOU CAN DO'), findsOneWidget);
-      expect(find.text('Reject an incident', skipOffstage: false), findsOneWidget);
+      expect(
+        find.text('Reject an incident', skipOffstage: false),
+        findsOneWidget,
+      );
       expect(
         find.text('Coordinators only', skipOffstage: false),
         findsOneWidget,

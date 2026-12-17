@@ -123,27 +123,30 @@ void main() {
 
       expect(find.text('YOUR REPORT IS LIVE'), findsOneWidget);
       expect(find.text('Area 1.2'), findsOneWidget);
-      expect(find.text('ON THE WAY'), findsOneWidget);
+      expect(
+        find.text('ON THE WAY'),
+        findsNWidgets(2),
+      ); // the status, and the rail's step (Figma CIT-09)
       expect(find.text('Reported 4 min ago'), findsOneWidget);
       // Under the alarm status since v1.12.60: scrolled to at a large type.
       await tester.scrollUntilVisible(
-        find.text('WHAT HAPPENS NEXT'),
+        find.text('What happens next'),
         80,
         scrollable: find.descendant(
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         ),
       );
-      expect(find.text('WHAT HAPPENS NEXT'), findsOneWidget);
+      expect(find.text('What happens next'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('2 neighbours confirmed'),
+        find.text('Seen by 2 nearby residents'),
         80,
         scrollable: find.descendant(
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         ),
       );
-      expect(find.text('2 neighbours confirmed'), findsOneWidget);
+      expect(find.text('Seen by 2 nearby residents'), findsOneWidget);
       // Below the fold at a large font scale; the sheet scrolls to it.
       await tester.scrollUntilVisible(
         find.text('Pasay Sports Complex'),
@@ -240,7 +243,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, api(status: 'post_incident_report'));
-    expect(find.text('YOUR REPORT IS FIRE OUT'), findsOneWidget);
+    expect(find.text('YOUR REPORT IS CLOSED'), findsOneWidget);
     expect(find.text('NEED MORE HELP?'), findsNothing);
   });
 }

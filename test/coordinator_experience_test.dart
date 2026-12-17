@@ -25,6 +25,8 @@ import 'package:replit/theme.dart';
 import 'package:replit/updates/app_updates.dart';
 import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
+import 'package:replit/widgets/field_ops.dart';
+import 'package:replit/widgets/map_marker.dart';
 
 /// The Coordinator Experience (REPLIT (MAIN) 06): the queue counts what
 /// needs the coordinator, Accept verifies and — "I am going too" — responds
@@ -77,6 +79,10 @@ void main() {
   late List<Map<String, dynamic>> dispatches;
   late List<Map<String, dynamic>> audit;
 
+  /// GET /incidents/{id}/roll-call (backend v1.12.55); null answers 404,
+  /// as a server without it does.
+  Map<String, dynamic>? rollCall;
+
   // The maps' tile cache asks for a cache folder; tests have no plugin.
   setUpAll(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -96,6 +102,8 @@ void main() {
     posted = [];
     dispatches = [];
     audit = [];
+    rollCall = null;
+    HelpAlertCard.actedOn.clear();
     incidents = {
       'a1': area('a1', 'Area 1.2', 'reported'),
       'a2': area('a2', 'Area 2.1', 'reported', reports: 2, band: 'low'),
@@ -181,6 +189,11 @@ void main() {
         ]);
       }
       if (path == '/audit-logs') return json(audit);
+      if (path.endsWith('/roll-call')) {
+        return rollCall == null
+            ? http.Response('{"detail":"Not Found"}', 404)
+            : json(rollCall!);
+      }
       if (path.startsWith('/incidents/')) {
         return json(incidents[path.split('/')[2]] ?? {});
       }
@@ -412,6 +425,142 @@ void main() {
       await tester.ensureVisible(target);
       await settle(tester);
     }
+
+    // Figma C11d (backend v1.12.55; 16 Dec 2026: "Coordinator and units on
+    // scene"): a resident near the fire who answered "I need help" comes
+    // first, their number masked until its eye is tapped.
+    testWidgets('a resident who needs help comes first (Figma C11d)', (
+      tester,
+    ) async {
+      final dialed = <Uri>[];
+      final dial = HelpAlertCard.dial;
+      addTearDown(() => HelpAlertCard.dial = dial);
+      HelpAlertCard.dial = (uri) async {
+        dialed.add(uri);
+        return true;
+      };
+      dispatches = [
+        {'id': 'd0', 'responder_id': me['id'], 'status': 'active'},
+      ];
+      rollCall = {
+        'safe': 12,
+        'need_help': 1,
+        'not_in_area': 4,
+        'updated_at': ago(1),
+        'help_visible': true,
+        'help': [
+          {
+            'user_id': 'u9',
+            'name': 'Maria',
+            'phone': '+639171230142',
+            'lat': 14.5382,
+            'lng': 121.0018,
+            'raised_at': ago(2),
+          },
+        ],
+        'fire_out_votes': 0,
+        'fire_out_window_minutes': 10,
+      };
+      await openLive(tester);
+
+      expect(find.textContaining('NEED HELP ·'), findsOneWidget);
+      expect(find.text('Resident needs help'), findsOneWidget);
+      expect(
+        find.textContaining('north-east of the fire · F. Victor Street'),
+        findsOneWidget,
+      );
+      // Above "N units responding", as Figma has it.
+      expect(
+        tester.getTopLeft(find.text('Resident needs help')).dy,
+        lessThan(tester.getTopLeft(find.text('1 UNIT RESPONDING')).dy),
+      );
+      // Masked until the eye is tapped; one tap hides it again.
+      expect(find.text('•••• ••• 0142'), findsOneWidget);
+      expect(find.text('0917 123 0142'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('help-contact-eye')));
+      await settle(tester);
+      expect(find.text('0917 123 0142'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('help-contact-eye')));
+      await settle(tester);
+      expect(find.text('•••• ••• 0142'), findsOneWidget);
+      // They are on the map too.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is MapMarker && w.kind == MapMarkerKind.help,
+        ),
+        findsOneWidget,
+      );
+      // Call dials the number as the server has it; the card is then calm.
+      await tester.tap(find.text('CALL'));
+      await settle(tester);
+      expect(dialed.single, Uri(scheme: 'tel', path: '+639171230142'));
+      expect(find.textContaining('NEED HELP ·'), findsNothing);
+      expect(find.textContaining('SEEN '), findsOneWidget);
+
+      await tester.tap(find.text('SHOW ON MAP'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+
+      // The roll call under the progress rail (Figma C11c), read as one item.
+      await scrollSheetTo(tester, find.text('SAFETY ROLL CALL · 100 M'));
+      await tester.ensureVisible(find.byType(SafetyRollCallStrip));
+      await settle(tester);
+      expect(find.bySemanticsLabel(RegExp(r'\b12 Safe\b')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\b1 Need help\b')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'\b4 Not in area\b')),
+        findsOneWidget,
+      );
+
+      await done(tester);
+    });
+
+    testWidgets('residents saying it looks out: a signal above Mark fire out '
+        '(Figma C11c)', (tester) async {
+      incidents['a3'] = area('a3', 'Area 3.1', 'arrived');
+      dispatches = [
+        {'id': 'd0', 'responder_id': me['id'], 'status': 'active'},
+      ];
+      rollCall = {
+        'safe': 3,
+        'need_help': 0,
+        'not_in_area': 0,
+        'updated_at': ago(1),
+        'help_visible': true,
+        'help': [],
+        'fire_out_votes': 3,
+        'fire_out_window_minutes': 10,
+        'fire_out_last_at': ago(1),
+      };
+      await openLive(tester);
+      await scrollSheetTo(tester, find.text('MARK FIRE OUT'));
+      expect(find.text('Citizens report fire out'), findsOneWidget);
+      expect(
+        find.text(
+          '3 residents within 100 m in the last 10 min. Only you can mark '
+          'fire out.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.text('Citizens report fire out')).dy,
+        lessThan(tester.getTopLeft(find.text('MARK FIRE OUT')).dy),
+      );
+      await done(tester);
+    });
+
+    testWidgets('a server without the roll call: nothing new on LIVE', (
+      tester,
+    ) async {
+      dispatches = [
+        {'id': 'd0', 'responder_id': me['id'], 'status': 'active'},
+      ];
+      await openLive(tester);
+      expect(find.text('1 UNIT RESPONDING'), findsOneWidget);
+      expect(find.text('Resident needs help'), findsNothing);
+      expect(find.text('SAFETY ROLL CALL · 100 M'), findsNothing);
+      await done(tester);
+    });
 
     testWidgets('Reject this Area opens the reject sheet, and rejects', (
       tester,

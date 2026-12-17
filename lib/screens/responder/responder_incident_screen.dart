@@ -10,6 +10,7 @@ import '../../location/place_names.dart';
 import '../../location/responder_tracker.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
+import '../../models/field_ops.dart' show HelpRequest, RollCallView, helpWhere;
 import '../../models/fleet_unit.dart';
 import '../../navigation/routing_service.dart';
 import '../../theme.dart';
@@ -18,10 +19,13 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/field_ops.dart' show HelpAlertCard, SafetyRollCallStrip;
+import '../../widgets/map_marker.dart' show MapMarkerKind;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
 import '../coordinator/area_decision_screen.dart' show openRouteToArea;
 import '../coordinator/report_detail_screen.dart';
+import '../directions_screen.dart' show openRouteToPlace;
 import 'responder_status.dart';
 import '../../widgets/loading.dart';
 import '../../i18n/i18n.dart';
@@ -102,6 +106,13 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   final Map<String, FleetUnit> _fleetByName = {};
   final Map<String, String> _fireCodeIds = {};
   final Map<String, String> _fireCodeNames = {};
+
+  /// What residents near the fire answered (backend v1.12.55): null until
+  /// read, and on a server without it.
+  RollCallView? _rollCall;
+
+  /// The street each resident who asked for help is on, once looked up.
+  final Map<String, String> _helpStreets = {};
 
   String? _etaText;
   DateTime? _lastEta;
@@ -187,8 +198,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       final results = await Future.wait([
         _api.getIncident(widget.incidentId),
         _api.getDispatches(widget.incidentId),
+        _api.getRollCall(widget.incidentId).catchError((_) => null),
       ]);
       final incident = results[0] as Map<String, dynamic>;
+      final roll = results[2] as Map<String, dynamic>?;
       final dispatches = (results[1] as List).cast<Map<String, dynamic>>();
       Map<String, dynamic>? mine;
       for (final d in dispatches) {
@@ -202,12 +215,14 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         _incident = incident;
         _dispatches = dispatches;
         _myDispatch = mine;
+        _rollCall = roll == null ? null : RollCallView(roll);
         _loading = false;
         _error = null;
       });
       _syncStreaming();
       _computeEta();
       _maybeAskFireType();
+      _lookUpHelpStreets();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -220,6 +235,65 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         }
       });
     }
+  }
+
+  /// Who asked for help: only the units going are sent them, and only
+  /// while the fire is live.
+  List<HelpRequest> get _help =>
+      kAfterFireOut.contains(_status) || _status == 'rejected'
+      ? const []
+      : _rollCall?.help ?? const [];
+
+  /// The street of each resident who asked for help, for their card.
+  void _lookUpHelpStreets() {
+    for (final h in _help) {
+      final at = h.at;
+      if (at == null || _helpStreets.containsKey(h.key)) continue;
+      _helpStreets[h.key] = '';
+      PlaceNames.of(at.latitude, at.longitude).then((place) {
+        if (mounted) setState(() => _helpStreets[h.key] = place.street ?? '');
+      }, onError: (_) {});
+    }
+  }
+
+  /// A resident near the fire who answered "I need help" (16 Dec 2026: the
+  /// units going see it, as the Coordinator does).
+  Widget _helpCard(AreaView area, HelpRequest h) {
+    final seen = HelpAlertCard.actedOn[h.key];
+    final phone = h.phone;
+    final at = h.at;
+    final raised = h.raisedAt;
+    return HelpAlertCard(
+      key: ValueKey('help-${h.key}'),
+      raisedAt: raised == null ? '' : clockText(raised),
+      where: helpWhere(fire: area.centre, at: at, street: _helpStreets[h.key]),
+      contact: phone,
+      onCall: phone == null
+          ? null
+          : () {
+              _actedOn(h);
+              HelpAlertCard.callResident(context, phone);
+            },
+      // Directions to them, on the map.
+      onShowOnMap: at == null
+          ? null
+          : () {
+              _actedOn(h);
+              openRouteToPlace(
+                context,
+                lat: at.latitude,
+                lng: at.longitude,
+                name: t('Resident needs help'),
+                kind: MapMarkerKind.help,
+              );
+            },
+      seenAt: seen == null ? null : clockText(seen),
+    );
+  }
+
+  void _actedOn(HelpRequest h) {
+    if (HelpAlertCard.actedOn.containsKey(h.key)) return;
+    setState(() => HelpAlertCard.actedOn[h.key] = DateTime.now());
   }
 
   /// "What's burning?" has been asked on this screen: it opens by itself
@@ -860,6 +934,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         ),
         _list([
           AlarmStatusBanner(area.alarm, staff: true, compact: true),
+          for (final h in _help) ...[
+            _helpCard(area, h),
+            const SizedBox(height: 16),
+          ],
           if (_status == 'rejected')
             InlineAlert(
               tone: AlertTone.danger,
@@ -871,6 +949,19 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             )
           else
             LifecycleRail(status: _status),
+          // What residents near the fire answered (Figma C11c).
+          if (_rollCall case final roll?
+              when roll.any && !over && _status != 'rejected') ...[
+            const SizedBox(height: 16),
+            SafetyRollCallStrip(
+              title: t('Safety roll call · 100 m'),
+              rollCall: roll.counts,
+              updated: switch (roll.updatedAt) {
+                final at? => t('Updated {time}', {'time': clockText(at)}),
+                null => null,
+              },
+            ),
+          ],
           // On scene: what is burning, asked until answered.
           if (area.onScene &&
               area.asksFireType &&

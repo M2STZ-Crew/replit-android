@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/i18n/i18n.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/design.dart';
 import 'package:replit/widgets/email_link_sheet.dart';
 
 /// Confirming the email with a link (7 November: "instead of OTP, they will
@@ -121,8 +122,9 @@ void main() {
     await settle(tester);
   }
 
-  TextButton button(WidgetTester tester, String label) => tester.widget(
-    find.ancestor(of: find.text(label), matching: find.byType(TextButton)),
+  // Figma CIT-24's Secondary button, in capitals like every AppButton.
+  AppButton button(WidgetTester tester, String label) => tester.widget(
+    find.ancestor(of: find.text(label), matching: find.byType(AppButton)),
   );
 
   test('a Gmail address is one Gmail holds', () {
@@ -151,7 +153,7 @@ void main() {
         find.text('Not in your inbox? Look in Spam or Promotions.'),
         findsOneWidget,
       );
-      expect(find.text('Send again in 60 s'), findsOneWidget);
+      expect(find.text('SEND AGAIN IN 60 S'), findsOneWidget);
     });
 
     testWidgets('Open Gmail opens Gmail', (tester) async {
@@ -194,11 +196,11 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      expect(button(tester, 'Send again in 60 s').onPressed, isNull);
+      expect(button(tester, 'SEND AGAIN IN 60 S').onPressed, isNull);
       await tester.pump(const Duration(seconds: 60));
-      await tap(tester, find.text('Send the link again'));
+      await tap(tester, find.text('SEND THE LINK AGAIN'));
       expect(requests(), hasLength(2));
-      expect(find.text('Send again in 60 s'), findsOneWidget);
+      expect(find.text('SEND AGAIN IN 60 S'), findsOneWidget);
     });
 
     testWidgets('back from Gmail with the link opened: confirmed, and '
@@ -316,7 +318,7 @@ void main() {
       await open(tester, sendNow: false);
       await tap(tester, find.text('SEND THE LINK'));
       expect(find.text('CHECK YOUR EMAIL'), findsOneWidget);
-      expect(find.text('Send again in 42 s'), findsOneWidget);
+      expect(find.text('SEND AGAIN IN 42 S'), findsOneWidget);
       expect(find.textContaining('We just sent a link'), findsNothing);
     });
 
@@ -337,7 +339,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(button(tester, 'Send the link again').onPressed, isNull);
+      expect(button(tester, 'SEND THE LINK AGAIN').onPressed, isNull);
     });
 
     testWidgets('an account on a temporary address is told why it cannot '

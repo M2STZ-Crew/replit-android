@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../models/verification_state.dart';
 import '../theme.dart';
+import 'app_icons.dart';
 import 'design.dart';
 import 'sheet_grip.dart';
 
@@ -342,13 +342,15 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
     return switch (_step) {
       _Step.ask => AppButton(
         t('Send the link'),
+        run: true,
         busy: _busy,
         onPressed: _busy ? null : _send,
       ),
-      _Step.sending => AppButton(open, busy: true),
-      _Step.sent => AppButton(open, onPressed: _openInbox),
+      _Step.sending => AppButton(open, run: true, busy: true),
+      _Step.sent => AppButton(open, run: true, onPressed: _openInbox),
       _Step.confirmed => AppButton(
         t('Continue'),
+        run: true,
         onPressed: widget.onContinue ?? () => Navigator.of(context).pop(true),
       ),
     };
@@ -356,104 +358,84 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     final canResend = !_busy && !_spent && _resendIn <= 0;
-    // A full screen (the email gate) holds one thing to do, so it is one
-    // centred block, read down the middle (27 Nov 2026: "it is not
-    // centered"); a sheet reads from the left, under its grip.
-    final centered = !widget.handle;
-    final align = centered ? TextAlign.center : TextAlign.start;
-    final badge = Text(
-      '+10%',
-      style: context.type.cardTitleSm.copyWith(
-        color: _step == _Step.confirmed ? context.pal.ok : context.pal.accent,
-      ),
-    );
+    final confirmed = _step == _Step.confirmed;
+    // Figma CIT-24: the mail on a coral plate, the heading and the line
+    // under it from the left, then the one thing to do. (27 Nov 2026 asked
+    // for a centred block; the updated frame reads from the left.)
     final content = <Widget>[
-      if (centered)
-        // The title and its +10% side by side, under each other at a large
-        // font.
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 4,
-          children: [
-            Text(_title, textAlign: align, style: context.type.screenTitle),
-            badge,
-          ],
-        )
-      else
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: Text(_title, style: context.type.screenTitle)),
-            const SizedBox(width: 12),
-            badge,
-          ],
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: confirmed
+                ? pal.ok.withValues(alpha: 0.16)
+                : pal.selectedFill,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Icon(
+            confirmed ? AppIcons.checkCircle : AppIcons.mail,
+            size: 28,
+            color: confirmed ? pal.ok : pal.accent,
+          ),
         ),
-      const SizedBox(height: 8),
-      Text(_body, textAlign: align, style: context.type.body),
-      if (_step == _Step.sent) ...[
-        const SizedBox(height: 8),
-        Text(
-          t('Not in your inbox? Look in Spam or Promotions.'),
-          textAlign: align,
-          style: context.type.caption,
+      ),
+      const SizedBox(height: 20),
+      Semantics(
+        header: true,
+        child: Text(
+          _title,
+          style: widget.handle
+              ? context.type.screenTitle
+              : context.type.heading1,
         ),
-      ],
+      ),
+      const SizedBox(height: 10),
+      Text(_body, style: context.type.body.copyWith(color: pal.textSoft)),
       if (_error != null) ...[
         const SizedBox(height: 10),
+        Text(_error!, style: TextStyle(color: pal.live, fontSize: 13)),
+      ],
+      const SizedBox(height: 24),
+      _button(),
+      if (_step == _Step.sent) ...[
+        const SizedBox(height: 12),
         Text(
-          _error!,
-          textAlign: align,
-          style: TextStyle(color: context.pal.live, fontSize: 13),
+          t('Not in your inbox? Look in Spam or Promotions.'),
+          textAlign: TextAlign.center,
+          style: context.type.bodySm,
+        ),
+        const SizedBox(height: 12),
+        // Off while it counts down (Figma's 38 %), on again after.
+        AppButton.secondary(
+          _resendIn > 0
+              ? t('Send again in {s} s', {'s': _resendIn})
+              : t('Send the link again'),
+          run: true,
+          onPressed: canResend ? _send : null,
         ),
       ],
-      const SizedBox(height: 18),
-      _button(),
-      if (_step != _Step.confirmed) ...[
-        const SizedBox(height: 6),
-        // A Wrap, not a Row: at a large font the two do not fit side by
-        // side, and "Later" drops under "Send again" instead of off-screen.
-        Wrap(
-          alignment: centered
-              ? WrapAlignment.center
-              : WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (_step == _Step.sent)
-              TextButton(
-                onPressed: canResend ? _send : null,
-                child: Text(
-                  _resendIn > 0
-                      ? t('Send again in {s} s', {'s': _resendIn})
-                      : t('Send the link again'),
-                  style: TextStyle(
-                    color: canResend ? context.pal.accent : context.pal.muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            // Confirming is required: no Later, only a way back to fix a
-            // mistyped address (the account made with it goes in a day).
-            if (widget.onStartOver != null)
-              TextButton(
-                key: const ValueKey('email-start-over'),
-                onPressed: widget.onStartOver,
-                child: Text(
+      if (!confirmed) ...[
+        const SizedBox(height: 8),
+        // Confirming is required: no Later, only a way back to fix a
+        // mistyped address (the account made with it goes in a day).
+        Center(
+          child: widget.onStartOver != null
+              ? TextLink(
                   t('Wrong email? Start over'),
-                  style: TextStyle(color: context.pal.muted),
-                ),
-              )
-            else
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(
+                  key: const ValueKey('email-start-over'),
+                  padding: 12,
+                  onTap: widget.onStartOver!,
+                )
+              : TextLink(
                   t('Later'),
-                  style: TextStyle(color: context.pal.muted),
+                  color: pal.muted,
+                  padding: 12,
+                  onTap: () => Navigator.of(context).pop(false),
                 ),
-              ),
-          ],
         ),
       ],
     ];
@@ -463,25 +445,14 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
         children: content,
       );
     }
-    // Inside a page (the email gate): no drawer to close. The block sits in
-    // the middle of the space it is given, and scrolls only when it does not
+    // Inside a page (the email gate): no drawer to close. The block starts
+    // 66 under the status bar, as in the frame, and scrolls when it does not
     // fit (a large font, a short phone).
-    const padding = EdgeInsets.fromLTRB(24, 10, 24, 20);
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        padding: padding,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: box.maxHeight.isFinite
-                ? math.max(0, box.maxHeight - padding.vertical)
-                : 0,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: content,
-          ),
-        ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 66, 24, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: content,
       ),
     );
   }

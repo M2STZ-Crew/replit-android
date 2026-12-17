@@ -312,8 +312,62 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   bool get isLight => brightness == Brightness.light;
 
+  /// color/surface/subtle: a step off the card it sits on — the plate
+  /// behind a leading icon, a settings picker's option.
+  Color get surfaceSubtle =>
+      isLight ? const Color(0xFFF0EEEB) : const Color(0xFF1A1A1A);
+
+  /// color/status/success-solid: a done step's tick plate (Figma Progress
+  /// step), under a text/primary tick.
+  Color get successSolid =>
+      isLight ? const Color(0xFF22C55E) : AppColors.markerShelterSurface;
+
   /// The accent as a wash behind an icon or a selected chip.
   Color get accentTint => accentInk.withValues(alpha: 0.15);
+
+  /// color/border/strong: the steps still to come on an incident's
+  /// progress rail and a confidence score's empty track (Figma CIT-05).
+  Color get borderStrong =>
+      isLight ? const Color(0xFF5C5752) : const Color(0xFF979797);
+
+  /// color/surface/glass: a fact chip under an incident's title, the ground
+  /// showing through (Figma CIT-05).
+  Color get surfaceGlass =>
+      isLight ? const Color(0xD6FFFFFF) : const Color(0x80131313);
+
+  /// color/status/live as a fill: the light theme's solid status chip, under
+  /// white (Figma CIT-05 · Light). Dark keeps the tone itself.
+  Color get liveSolid =>
+      isLight ? const Color(0xFFE84C47) : const Color(0xFFFF544E);
+
+  /// color/action/selected: the fill of a selected tab or chip — coral at
+  /// 16 % in both themes.
+  Color get selectedFill => AppColors.gradientStart.withValues(alpha: 0.16);
+
+  /// color/border/selected: its 1.5 px edge — coral on dark, the brand's
+  /// solid #B56648 on light.
+  Color get selectedEdge =>
+      isLight ? AppColors.markerIncident : AppColors.gradientStart;
+
+  /// color/map/tint-incident: the wash inside a fire's ring, and behind the
+  /// Guides tab's "Start here" card (Figma CIT-12) — coral at 10 % on dark,
+  /// a deeper orange at 16 % on light.
+  Color get incidentTint =>
+      isLight ? const Color(0x29D2560A) : const Color(0x1AFF9066);
+
+  /// color/progress/track: the empty part of a loader (Figma CIT-01).
+  Color get progressTrack =>
+      isLight ? const Color(0xFFECEAE6) : const Color(0xFF4A4A4A);
+
+  /// The coral's solid plate under a white glyph: brand/primary-deep on dark,
+  /// color/tile/accent on light (CIT-12's "Start here" icon, CIT-13's step
+  /// numbers).
+  Color get accentPlate => isLight ? accent : AppColors.wellFire;
+
+  /// What sits on [accentPlate]: white on light (color/icon/on-tile), the
+  /// coral's palest tint on dark (primary/orange-50).
+  Color get onAccentPlate =>
+      isLight ? Colors.white : const Color(0xFFFFF4F0);
 
   /// A hairline drawn over a photo or a map, where the ground is unknown.
   Color get outline =>
@@ -403,6 +457,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'coastguard' => coastguard,
     _ => muted,
   };
+
+  /// Figma Agency plate: the plate under an agency's white glyph — its
+  /// deep 900 well on dark, its solid tile on light (color/tile/*, the same
+  /// colours as [forAgency] there).
+  Color plateFor(String? agency) {
+    final tone = forAgency(agency);
+    return isLight ? tone : wellFor(tone);
+  }
 
   /// Kept for the v1 screens: the grey an unfilled field's text used.
   Color get darkText => placeholder;

@@ -7,15 +7,19 @@ import 'package:latlong2/latlong.dart';
 
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
+import '../../location/place_names.dart';
 import '../../location/responder_tracker.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../models/coordinator_powers.dart';
+import '../../models/field_ops.dart' show HelpRequest, RollCallView, helpWhere;
 import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/field_ops.dart'
+    show FireOutSignalCard, HelpAlertCard, SafetyRollCallStrip;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/map_marker.dart';
@@ -189,6 +193,19 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       DraggableScrollableController();
   Timer? _poll;
 
+  /// The map, so Show on map can bring a resident who needs help into view.
+  final MapController _mapController = MapController();
+
+  /// What residents near the fire answered (backend v1.12.55): null until
+  /// read, and on a server without it.
+  RollCallView? _rollCall;
+
+  /// The street each resident who asked for help is on, once looked up.
+  final Map<String, String> _helpStreets = {};
+
+  /// Who asked for help: only the team going is sent them.
+  List<HelpRequest> get _help => _rollCall?.help ?? const [];
+
   AreaView? _area;
   List<Map<String, dynamic>> _dispatches = const [];
   List<Map<String, dynamic>> _locations = const [];
@@ -262,6 +279,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     _follow.dispose();
     _cover.dispose();
     _sheetSize.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -274,10 +292,13 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
             .getResponderLocations(widget.areaId)
             .catchError((_) => <dynamic>[]),
         _alarmAsks().catchError((_) => <dynamic>[]),
+        _api.getRollCall(widget.areaId).catchError((_) => null),
       ]);
       if (!mounted) return;
+      final roll = results[4] as Map<String, dynamic>?;
       setState(() {
         _area = AreaView(results[0] as Map<String, dynamic>);
+        _rollCall = roll == null ? null : RollCallView(roll);
         _dispatches = (results[1] as List).cast<Map<String, dynamic>>();
         _locations = (results[2] as List).cast<Map<String, dynamic>>();
         _asks = [
@@ -288,8 +309,80 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       });
       _syncSharing();
       _maybeAskFireType();
+      _lookUpHelpStreets();
     } catch (_) {
       // Keep the last good picture; the next poll tries again.
+    }
+  }
+
+  /// The street of each resident who asked for help, for their card.
+  void _lookUpHelpStreets() {
+    for (final h in _help) {
+      final at = h.at;
+      if (at == null || _helpStreets.containsKey(h.key)) continue;
+      _helpStreets[h.key] = '';
+      PlaceNames.of(at.latitude, at.longitude).then((place) {
+        if (mounted) setState(() => _helpStreets[h.key] = place.street ?? '');
+      }, onError: (_) {});
+    }
+  }
+
+  /// C11d: one resident who asked for help.
+  Widget _helpCard(AreaView area, HelpRequest h) {
+    final seen = HelpAlertCard.actedOn[h.key];
+    final phone = h.phone;
+    final at = h.at;
+    final raised = h.raisedAt;
+    return HelpAlertCard(
+      key: ValueKey('help-${h.key}'),
+      raisedAt: raised == null ? '' : clockText(raised),
+      where: helpWhere(fire: area.centre, at: at, street: _helpStreets[h.key]),
+      contact: phone,
+      onCall: phone == null
+          ? null
+          : () {
+              _actedOn(h);
+              HelpAlertCard.callResident(context, phone);
+            },
+      onShowOnMap: at == null ? null : () => _showHelpOnMap(area, h, at),
+      seenAt: seen == null ? null : clockText(seen),
+    );
+  }
+
+  void _actedOn(HelpRequest h) {
+    if (HelpAlertCard.actedOn.containsKey(h.key)) return;
+    setState(() => HelpAlertCard.actedOn[h.key] = DateTime.now());
+  }
+
+  /// Show on map: the sheet lowers, and the map frames the resident and the
+  /// fire.
+  void _showHelpOnMap(AreaView area, HelpRequest h, LatLng at) {
+    _actedOn(h);
+    _follow.release();
+    if (_sheetSize.isAttached) {
+      _sheetSize.animateTo(
+        _sheetMin,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    final fire = area.centre;
+    final size = MediaQuery.sizeOf(context);
+    try {
+      _mapController.fitCamera(
+        CameraFit.coordinates(
+          coordinates: [at, ?fire],
+          padding: EdgeInsets.fromLTRB(
+            48,
+            MediaQuery.paddingOf(context).top + 72,
+            48,
+            size.height * _sheetMin + 48,
+          ),
+          maxZoom: 18,
+        ),
+      );
+    } catch (_) {
+      // No map on screen yet: nothing to move.
     }
   }
 
@@ -753,6 +846,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       geo.offset(centre, kAreaRadiusMetres * 6, 135),
     );
     return FlutterMap(
+      mapController: _mapController,
       options: MapOptions(
         initialCenter: centre,
         initialZoom: 15.5,
@@ -791,6 +885,18 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                   width: MapMarker.target,
                   height: MapMarker.target,
                   child: MapMarker(kind: MapMarkerKind.unit, label: u.name),
+                ),
+            // Residents who asked for help (backend v1.12.55).
+            for (final h in _help)
+              if (h.at case final at?)
+                Marker(
+                  point: at,
+                  width: MapMarker.target,
+                  height: MapMarker.target,
+                  child: MapMarker(
+                    kind: MapMarkerKind.help,
+                    label: t('Resident needs help'),
+                  ),
                 ),
             // Last, so a truck parked at the fire never hides it.
             Marker(
@@ -890,6 +996,12 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                         ),
                       ],
                     ),
+                    // A resident near the fire who needs help comes
+                    // first (Figma C11d): where they are, how to call.
+                    for (final h in _help) ...[
+                      const SizedBox(height: 12),
+                      _helpCard(area, h),
+                    ],
                     const SizedBox(height: 12),
                     Semantics(
                       header: true,
@@ -917,6 +1029,20 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                     const SizedBox(height: 12),
                     LifecycleRail(status: area.status),
                     const SizedBox(height: 12),
+                    // What residents near the fire answered (Figma C11c).
+                    if (_rollCall case final roll? when roll.any) ...[
+                      SafetyRollCallStrip(
+                        title: t('Safety roll call · 100 m'),
+                        rollCall: roll.counts,
+                        updated: switch (roll.updatedAt) {
+                          final at? => t('Updated {time}', {
+                            'time': clockText(at),
+                          }),
+                          null => null,
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     // On scene: what is burning, asked until answered.
                     if (area.onScene && area.asksFireType) ...[
                       FireTypeRow(
@@ -995,6 +1121,20 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                         onPressed: _route,
                       ),
                       const SizedBox(height: 10),
+                    ],
+                    // Residents within 100 m say it looks out (Figma
+                    // C11c): a signal for whoever marks fire out.
+                    if (_powers.marksFireOut &&
+                        _orgGoing &&
+                        area.onScene &&
+                        (_rollCall?.fireOutVotes ?? 0) > 0) ...[
+                      FireOutSignalCard(
+                        votes: _rollCall!.fireOutVotes,
+                        window: t('within 100 m in the last {minutes} min', {
+                          'minutes': _rollCall!.fireOutWindowMinutes,
+                        }),
+                      ),
+                      const SizedBox(height: 12),
                     ],
                     if (_powers.marksFireOut && _orgGoing)
                       AppButton.secondary(

@@ -3,13 +3,19 @@
 /// arrival, the decline report, on-scene requests, the neighbourhood safety
 /// answers, citizen fire-out votes, the CIAR's state and water levels.
 ///
-/// None of these is sent anywhere by this file. The API the app talks to is
-/// still the v12 one: `POST /incidents/{id}/arrived` takes no body, there is
-/// no decline, admin-request, safety-response, fire-out-vote, water-level or
-/// CIAR endpoint (PRD v13 §17.3). The widgets built on these models take a
-/// callback for every act, so whoever wires an endpoint owns the call and its
-/// result; see docs/FRONTEND_INTEGRATION_HANDOFF.md.
+/// None of these is sent anywhere by this file. The safety roll call and the
+/// fire-out vote have endpoints since backend v1.12.55 (ApiClient
+/// respondToAlert, getRollCall, voteFireOut); there is still no decline,
+/// admin-request, water-level or CIAR endpoint (PRD v13 §17.3). The widgets
+/// built on these models take a callback for every act, so whoever wires an
+/// endpoint owns the call and its result; see
+/// docs/FRONTEND_INTEGRATION_HANDOFF.md.
 library;
+
+import 'package:latlong2/latlong.dart';
+
+import '../i18n/i18n.dart';
+import '../location/live_position.dart';
 
 /// What is burning (PRD v13 §4.5.3). The wire values are the PRD's
 /// `fire_type` enum (§6.2).
@@ -163,7 +169,7 @@ enum Urgency {
 enum BackupAgency {
   firefighter('Firefighter', 'Fire Volunteer and BFP Admins', 'fire_volunteer'),
   medical('Medical', 'Medical Admins', 'medical'),
-  police('Police', 'PNP Pasay Admin', 'police'),
+  police('Police', 'PNP Admins', 'police'),
   barangayTanod('Barangay Tanod', 'Barangay Admins', 'barangay');
 
   const BackupAgency(this.label, this.recipients, this.agency);
@@ -280,4 +286,113 @@ abstract final class WaterLevel {
 
   /// 5–25 % is low.
   static bool low(int pct) => pct > 0 && pct <= 25;
+}
+
+/// One resident near a fire who answered "I need help" (backend v1.12.55,
+/// `GET /incidents/{id}/roll-call`): who, how to reach them, where and when.
+/// Only the team going to the fire is sent these.
+class HelpRequest {
+  const HelpRequest(this.raw);
+
+  final Map<String, dynamic> raw;
+
+  String get userId => raw['user_id'] as String? ?? '';
+
+  String get name => (raw['name'] as String?)?.trim() ?? '';
+
+  /// Their mobile number; null when they have none on file.
+  String? get phone {
+    final p = (raw['phone'] as String?)?.trim();
+    return p == null || p.isEmpty ? null : p;
+  }
+
+  /// Where they were when they answered; null when their phone sent none.
+  LatLng? get at {
+    final lat = (raw['lat'] as num?)?.toDouble();
+    final lng = (raw['lng'] as num?)?.toDouble();
+    return lat == null || lng == null ? null : LatLng(lat, lng);
+  }
+
+  DateTime? get raisedAt =>
+      DateTime.tryParse(raw['raised_at'] as String? ?? '')?.toLocal();
+
+  /// The same while this answer stands; asking again makes a new one.
+  String get key => '$userId@${raw['raised_at']}';
+}
+
+/// A fire's safety roll call as the team sees it (backend v1.12.55): how
+/// residents near it answered, who needs help, and the "Fire looks out"
+/// votes of the last minutes.
+class RollCallView {
+  const RollCallView(this.raw);
+
+  final Map<String, dynamic> raw;
+
+  static int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+
+  SafetyRollCall get counts => SafetyRollCall(
+    safe: _int(raw['safe']),
+    needHelp: _int(raw['need_help']),
+    notInArea: _int(raw['not_in_area']),
+  );
+
+  /// Somebody has answered.
+  bool get any {
+    final c = counts;
+    return c.safe + c.needHelp + c.notInArea > 0;
+  }
+
+  /// When the last answer came in.
+  DateTime? get updatedAt =>
+      DateTime.tryParse(raw['updated_at'] as String? ?? '')?.toLocal();
+
+  /// Who asked for help: sent only to the team going to the fire.
+  List<HelpRequest> get help => raw['help_visible'] == true
+      ? [
+          for (final h in (raw['help'] as List? ?? const []))
+            if (h is Map<String, dynamic>) HelpRequest(h),
+        ]
+      : const [];
+
+  /// Residents within 100 m who said the fire looks out, in the window.
+  int get fireOutVotes => _int(raw['fire_out_votes']);
+
+  int get fireOutWindowMinutes {
+    final m = _int(raw['fire_out_window_minutes']);
+    return m > 0 ? m : 10;
+  }
+}
+
+/// One of the eight compass points, for "62 m north-east of the fire".
+String compassWord(double bearing) =>
+    switch ((((bearing % 360) + 360) % 360 / 45).round() % 8) {
+      0 => t('north'),
+      1 => t('north-east'),
+      2 => t('east'),
+      3 => t('south-east'),
+      4 => t('south'),
+      5 => t('south-west'),
+      6 => t('west'),
+      _ => t('north-west'),
+    };
+
+/// Where a resident who asked for help is, from the fire: "62 m north-east
+/// of the fire · Leveriza Street" (04 · Help alert).
+String helpWhere({LatLng? fire, LatLng? at, String? street}) {
+  if (at == null) return t('Location not shared. Call them to find them.');
+  final parts = <String>[];
+  if (fire != null) {
+    const geo = Distance();
+    final metres = geo.as(LengthUnit.Meter, fire, at);
+    parts.add(
+      metres < 10
+          ? t('At the fire')
+          : t('{distance} {direction} of the fire', {
+              'distance': formatDistance(metres),
+              'direction': compassWord(geo.bearing(fire, at)),
+            }),
+    );
+  }
+  if (street != null && street.isNotEmpty) parts.add(street);
+  return parts.isEmpty ? t('Location shared') : parts.join(' · ');
 }

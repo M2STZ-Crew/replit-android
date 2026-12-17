@@ -83,37 +83,55 @@ void main() {
       ContactMask.reset();
     });
 
-    testWidgets('masked at first; the eye shows them, and hides them again', (
-      tester,
-    ) async {
+    testWidgets('masked at first; each eye shows its own detail, and hides '
+        'it again (Figma CIT-14, contact masking 1-3)', (tester) async {
       await pump(tester);
       expect(find.text('m.••••@gmail.com'), findsOneWidget);
       expect(find.text('09•• ••• ••67'), findsOneWidget);
       expect(find.text('m.reyes@gmail.com'), findsNothing);
-      expect(find.bySemanticsLabel('Show email and mobile'), findsOneWidget);
+      expect(find.bySemanticsLabel('Show email'), findsOneWidget);
+      expect(find.bySemanticsLabel('Show mobile number'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('contact-mask-toggle')));
+      // The email's eye shows the email; the mobile number stays masked.
+      await tester.tap(find.byKey(const ValueKey('contact-mask-email')));
       await tester.pump();
       expect(find.text('m.reyes@gmail.com'), findsOneWidget);
-      expect(find.text('+639171234567'), findsOneWidget);
-      expect(find.bySemanticsLabel('Hide email and mobile'), findsOneWidget);
+      expect(find.text('09•• ••• ••67'), findsOneWidget);
+      expect(find.bySemanticsLabel('Hide email'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('contact-mask-toggle')));
+      await tester.tap(find.byKey(const ValueKey('contact-mask-mobile')));
+      await tester.pump();
+      expect(find.text('+639171234567'), findsOneWidget);
+      expect(find.bySemanticsLabel('Hide mobile number'), findsOneWidget);
+
+      // Masked again, one at a time.
+      await tester.tap(find.byKey(const ValueKey('contact-mask-email')));
       await tester.pump();
       expect(find.text('m.••••@gmail.com'), findsOneWidget);
+      expect(find.text('+639171234567'), findsOneWidget);
     });
 
-    testWidgets('the choice is kept on the phone', (tester) async {
+    testWidgets('each choice is kept on the phone', (tester) async {
       await pump(tester);
-      await tester.tap(find.byKey(const ValueKey('contact-mask-toggle')));
+      await tester.tap(find.byKey(const ValueKey('contact-mask-email')));
       await tester.pump();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('contact_hidden_v1'), isFalse);
+      expect(prefs.getBool('contact_email_hidden_v1'), isFalse);
+      expect(prefs.getBool('contact_mobile_hidden_v1'), isNull);
 
-      // The next launch reads it back.
+      // The next launch reads them back.
       ContactMask.reset();
       await ContactMask.load();
-      expect(ContactMask.hidden.value, isFalse);
+      expect(ContactMask.emailHidden.value, isFalse);
+      expect(ContactMask.mobileHidden.value, isTrue);
+    });
+
+    test('the one choice from before carries over to both', () async {
+      SharedPreferences.setMockInitialValues({'contact_hidden_v1': false});
+      ContactMask.reset();
+      await ContactMask.load();
+      expect(ContactMask.emailHidden.value, isFalse);
+      expect(ContactMask.mobileHidden.value, isFalse);
     });
   });
 }

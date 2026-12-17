@@ -16,16 +16,16 @@ import 'design.dart';
 import 'staff_shell.dart' show StaffAccount;
 import '../i18n/i18n.dart';
 
-/// The five slots of the REPLIT-OVERHAUL tab bar: Map, Hotlines, SOS, Guides,
-/// Profile. SOS is not a tab label but a raised coral disc in the middle slot —
+/// The five slots of the Citizen tab bar: Map, Hotlines, SOS, Guides,
+/// Profile. SOS is not a tab but the inline coral pill in the middle slot —
 /// the one control that must be findable without looking.
 ///
-/// Profile moved onto the bar in the overhaul (v2 kept it behind the header
-/// avatar). The avatars stay in the headers and now switch to this tab.
+/// Since the 8 Dec 2026 redesign (REPLIT (MAIN) 04 · Nav bar) the tabs show
+/// icons only; each tab's name stays as its accessible name. The avatars in
+/// the headers switch to Profile.
 ///
-/// The glyphs are the design's filled icons (map, phone, document, person —
-/// REPLIT (MAIN) 04 · Nav bar, pass 3), drawn from the app's icon font rather
-/// than tinted bitmaps.
+/// The glyphs are the design's filled icons (map, phone, document, person),
+/// drawn from the app's icon font rather than tinted bitmaps.
 enum AppTab {
   map('Map', AppIcons.map),
   hotlines('Hotlines', AppIcons.call),
@@ -57,19 +57,22 @@ typedef NavBarItem = ({
   VoidCallback onTap,
 });
 
-/// The bar itself, without the tabs it carries: a 64px row on the ground
-/// colour under a raised disc, rounded at the top and hairlined.
+/// The bar itself, without the tabs it carries: a 64px row of evenly spaced
+/// slots on the ground colour, rounded at the top and hairlined, over the
+/// phone's own gesture area (REPLIT (MAIN) 04 · Nav bar, redesigned 8 Dec
+/// 2026: a full-width bar with the centre control inline, no raised disc).
 ///
 /// Three roles have one — Map/SOS for a resident, Duty/RUN for a responder,
 /// Queue/LIVE for a coordinator — and they are the same object with different
-/// slots, so it lives in one place rather than three. The disc is one too:
-/// SOS, LIVE and RUN share its size, place, ring, gradient, glow, label and
-/// press, and differ only in the word and where it goes.
+/// slots, so it lives in one place rather than three. The centre control is
+/// one too: SOS, LIVE and RUN share its 72 × 44 pill, gradient, glow, label
+/// and press, and differ only in the word and where it goes.
 ///
-/// Selection follows the Nav tab component (04, pass 3): the selected tab
-/// sits in a 56 × 32 pill with a coral edge and gets a bright glyph and a bold
-/// label; the others are grey, never outlines. When the disc's own screen is
-/// showing, no tab is selected and the disc wears a white ring instead.
+/// Selection follows the Nav tab component: the selected tab sits in a
+/// 56 × 32 pill with a coral edge and gets a bright glyph; the others are
+/// grey. Tabs show icons only; each tab's name is its accessible name. When
+/// the centre control's own screen is showing, no tab is selected and the
+/// pill wears a white edge and ring instead.
 class NavBarShell extends StatelessWidget {
   const NavBarShell({
     super.key,
@@ -80,124 +83,116 @@ class NavBarShell extends StatelessWidget {
     this.discLabel,
     this.discSlot = 2,
     this.discTarget,
+    this.attention = false,
   });
 
   final List<NavBarItem> items;
 
-  /// The word on the raised disc: SOS, RUN, LIVE.
+  /// The word on the centre pill: SOS, RUN, LIVE.
   final String disc;
   final bool discActive;
   final VoidCallback onDisc;
 
-  /// What a screen reader calls the disc — its full act ("SOS — hold to
-  /// report"). Defaults to [disc].
+  /// What a screen reader calls the centre control — its full act ("SOS —
+  /// hold to report"). Defaults to [disc].
   final String? discLabel;
 
-  /// Which slot the disc covers.
+  /// Which slot the centre control takes.
   final int discSlot;
 
-  /// The name the LIT tutorial lights the disc by ([PracticeTarget]), if
-  /// it does.
+  /// The name the LIT tutorial lights the centre control by
+  /// ([PracticeTarget]), if it does.
   final String? discTarget;
 
-  /// How far the disc rises above the bar. The widget is this much taller
-  /// than the visible bar; the strip above is transparent and lets taps
-  /// through. Screens that draw under it (a map) set `extendBody`.
-  static const double overhang = 36;
+  /// Whether the centre pill breathes a soft ring (Nav centre control,
+  /// State=Attention): the resident's SOS while another tab is showing.
+  /// Coordinator and Responder keep theirs still.
+  final bool attention;
 
   /// Height of the tab row, excluding the safe-area inset below it.
   static const double tabs = 64;
 
-  /// The 4 px the design keeps above the tab row.
-  static const double _top = 4;
+  /// The centre control: a 72 × 44 pill, radius 22.
+  static const Size pill = Size(72, 44);
 
-  Widget _discLit(Widget disc) {
+  Widget _lit(Widget control) {
     final id = discTarget;
-    return id == null ? disc : PracticeTarget(id: id, round: true, child: disc);
+    return id == null
+        ? control
+        : PracticeTarget(id: id, round: true, child: control);
   }
 
-  /// A slot's share of the row, so the disc's slot stays under the disc,
-  /// which sits at the centre: equal shares when as many tabs flank it on
-  /// each side, and the shorter side's tabs wider when not (the
-  /// coordinator's Queue, Map, LIVE, Profile since v1.12.56).
+  /// A tab's share of the row, so the centre control stays at the centre:
+  /// equal shares when as many tabs flank it on each side, and the shorter
+  /// side's tabs wider when not.
   int _flex(int i) {
     final left = discSlot;
     final right = items.length - discSlot - 1;
     if (left == right || left <= 0 || right <= 0) return 1;
-    if (i < discSlot) return right;
-    if (i > discSlot) return left;
-    return left < right ? left : right;
+    return i < discSlot ? right : left;
   }
 
   @override
   Widget build(BuildContext context) {
-    // The design's bar is 102px: a 4px lip and a 64px tab row over the 34px
-    // iOS home indicator. On a real handset the gesture bar sits under it, so
-    // the safe-area inset is added rather than baked in.
+    // The design's bar is 98px: a 64px tab row over the 34px iOS home
+    // indicator. On a real handset the gesture bar sits under it, so the
+    // safe-area inset is added rather than baked in.
     final inset = MediaQuery.viewPaddingOf(context).bottom;
     final below = inset > 0 ? inset : 10.0;
 
-    return SizedBox(
-      height: overhang + _top + tabs + below,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: _top + tabs + below,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.pal.background,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadius.sheet),
-                ),
-                border: Border(top: BorderSide(color: context.pal.line)),
-              ),
-              // Edge to edge on a tablet; its tabs keep the column's width,
-              // centred under the disc (v1.12.43).
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.pal.background,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+        border: Border(top: BorderSide(color: context.pal.line)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: below),
+        // Edge to edge on a tablet; its slots keep the column's width,
+        // centred (v1.12.43).
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: ResponsiveFrame.maxWidth,
+            ),
+            child: SizedBox(
+              height: tabs,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(8, _top, 8, below),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: ResponsiveFrame.maxWidth,
-                    ),
-                    child: Row(
-                      children: [
-                        for (final (i, item) in items.indexed)
-                          Expanded(
-                            flex: _flex(i),
-                            child: i == discSlot
-                                // The disc owns this slot; it sits above the row.
-                                ? const SizedBox.shrink()
-                                : _NavItem(
-                                    item: item,
-                                    position: i + 1,
-                                    of: items.length,
-                                  ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    for (final (i, item) in items.indexed)
+                      if (i == discSlot)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: _lit(
+                            _CentreControl(
+                              label: disc,
+                              semantics: discLabel ?? disc,
+                              active: discActive,
+                              attention: attention && !discActive,
+                              onTap: onDisc,
+                            ),
                           ),
-                      ],
-                    ),
-                  ),
+                        )
+                      else
+                        Expanded(
+                          flex: _flex(i),
+                          child: _NavItem(
+                            item: item,
+                            position: i + 1,
+                            of: items.length,
+                          ),
+                        ),
+                  ],
                 ),
               ),
             ),
           ),
-          Positioned(
-            top: 0,
-            child: _discLit(
-              _Disc(
-                label: disc,
-                semantics: discLabel ?? disc,
-                active: discActive,
-                onTap: onDisc,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -215,9 +210,6 @@ class AppNavBar extends StatelessWidget {
   const AppNavBar({super.key, required this.active});
 
   final AppTab active;
-
-  /// How far the SOS disc rises above the bar — see [NavBarShell.overhang].
-  static const double overhang = NavBarShell.overhang;
 
   /// Switch to [tab] from anywhere — the header avatars use this for Profile.
   static void switchTo(BuildContext context, AppTab tab) {
@@ -255,7 +247,7 @@ class AppNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // In the LIT tutorial, Back on the map and the SOS screen is the
-    // tutorial's, and SOS is the disc Lit lights first.
+    // tutorial's, and SOS is the control Lit lights first.
     return PracticeBack(child: _bar(context));
   }
 
@@ -266,6 +258,9 @@ class AppNavBar extends StatelessWidget {
       discActive: active == AppTab.sos,
       onDisc: () => _go(context, AppTab.sos),
       discTarget: LitTargets.sosDisc,
+      // Citizen SOS attention (11 Dec 2026): on Map, Hotlines, Guides and
+      // Profile the SOS pill breathes; on its own screen it does not.
+      attention: active != AppTab.sos,
       items: [
         for (final tab in AppTab.values)
           (
@@ -296,8 +291,8 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = item.selected;
     // Bright on the pill, grey elsewhere — a filled glyph in both states, so
-    // selection never rests on colour alone: the pill's edge and the label's
-    // weight say it too.
+    // selection never rests on colour alone: the pill and its edge say it
+    // too.
     final color = on ? context.pal.onBackground : context.pal.label;
     final fade = Motion.of(context).fade;
     return Semantics(
@@ -318,42 +313,128 @@ class _NavItem extends StatelessWidget {
         highlightColor: context.pal.pressed,
         splashColor: context.pal.pressed,
         child: SizedBox(
-          height: NavBarShell.tabs,
-          // Scaled down rather than clipped: a tab bar is a fixed height, so
-          // at a large system font scale the label has to shrink to fit
-          // instead of overflowing its cell.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  key: on ? const ValueKey('nav-pill') : null,
-                  duration: fade,
-                  curve: Motion.standard,
-                  width: 56,
-                  height: 32,
-                  decoration: BoxDecoration(
+          height: NavBarShell.tabs - 8,
+          child: Center(
+            // Scaled down rather than clipped on a very narrow phone.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AnimatedContainer(
+                key: on ? const ValueKey('nav-pill') : null,
+                duration: fade,
+                curve: Motion.standard,
+                width: 56,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: on ? context.pal.selectedFill : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
                     color: on
-                        ? context.pal.accent.withValues(alpha: 0.16)
+                        ? context.pal.selectedEdge
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: on ? context.pal.accent : Colors.transparent,
-                      width: 1.5,
+                    width: 1.5,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Icon(item.icon, size: 24, color: color),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The centre control (Nav centre control): a 72 × 44 pill, radius 22, the
+/// coral gradient top to bottom with the SOS glow, its word in Type/Button
+/// large. On its own screen it gains a 3px white edge and a 2px white ring
+/// 8px outside it (88 × 60), so its permanent emphasis never reads as
+/// selected by itself. SOS, LIVE and RUN are this one pill.
+class _CentreControl extends StatelessWidget {
+  const _CentreControl({
+    required this.label,
+    required this.semantics,
+    required this.active,
+    required this.attention,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semantics;
+  final bool active;
+  final bool attention;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // color/text/primary: the white edge and ring of the active state.
+    final edge = context.pal.onBackground;
+    const size = NavBarShell.pill;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: semantics,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Pressable(
+          child: SizedBox.fromSize(
+            size: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                // The rings sit outside the pill's box, so the bar's layout
+                // is the same whichever screen is showing.
+                if (attention) const Positioned.fill(child: _AttentionRing()),
+                Positioned(
+                  left: -8,
+                  top: -8,
+                  right: -8,
+                  bottom: -8,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      key: const ValueKey('nav-disc-ring'),
+                      opacity: active ? 1 : 0,
+                      duration: Motion.of(context).fade,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(color: edge, width: 2),
+                        ),
+                      ),
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(item.icon, size: 24, color: color),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  item.label,
-                  maxLines: 1,
-                  style: on
-                      ? context.type.labelSm.copyWith(color: color)
-                      : context.type.caption.copyWith(color: color),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: AppColors.accentGradient,
+                    borderRadius: BorderRadius.circular(22),
+                    border: active ? Border.all(color: edge, width: 3) : null,
+                    // Effect/Glow · SOS: #FF9066 at 30%, 14 blur, both themes.
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.gradientStart.withValues(alpha: 0.3),
+                        blurRadius: 14,
+                      ),
+                    ],
+                  ),
+                  child: SizedBox.fromSize(
+                    size: size,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        // Type/Button large on the gradient, which both
+                        // themes share — so the dark-brown ink, not a
+                        // palette's.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label, style: AppText.actionRun),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -364,94 +445,103 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// The raised disc: 72px, the coral gradient top to bottom, edged in a 6px
-/// ground stroke that cuts the notch in the bar, with the SOS disc's coral
-/// glow. On its own screen the disc gains a 2px white ring 6px outside it.
-/// SOS, LIVE and RUN are this one disc: the glow that marks the centre
-/// control is the resident's SOS's, and every role's centre control wears it
-/// so the three bars read as one family.
-class _Disc extends StatelessWidget {
-  const _Disc({
-    required this.label,
-    required this.semantics,
-    required this.active,
-    required this.onTap,
-  });
+/// The resident's SOS attention ring (Nav centre control, State=Attention,
+/// 11 Dec 2026): a soft coral ring outside the pill that breathes slowly.
+/// Rest — 4px out, 1.5px, 30% — holds 1.2s, eases out to the peak — 7px out,
+/// 2px, 65% — over 1.2s and back over 1.2s: about 3.6s a cycle, never more
+/// than one change a second. The pill itself never changes, so its label
+/// stays readable and nothing flashes. Under reduced motion the ring holds
+/// still at 55%.
+class _AttentionRing extends StatefulWidget {
+  const _AttentionRing();
 
-  final String label;
-  final String semantics;
-  final bool active;
-  final VoidCallback onTap;
+  /// One breath: rest, swell, ease back.
+  static const Duration period = Duration(milliseconds: 3600);
 
-  static const double _size = 72;
-  static const double _ring = 84;
+  /// How far the ring has swelled at [t] of a breath: 0 at rest, 1 at the
+  /// peak.
+  static double swell(double t) {
+    if (t < 1 / 3) return 0;
+    if (t < 2 / 3) return Curves.easeInOut.transform((t - 1 / 3) * 3);
+    return Curves.easeInOut.transform(1 - (t - 2 / 3) * 3);
+  }
+
+  @override
+  State<_AttentionRing> createState() => _AttentionRingState();
+}
+
+class _AttentionRingState extends State<_AttentionRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _AttentionRing.period,
+  );
+  bool _still = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = Motion.of(context).reduced;
+    if (_still) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: active,
-      label: semantics,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Pressable(
-          child: SizedBox(
-            width: _size,
-            height: _size,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                // The ring sits outside the disc's box, so the bar's layout
-                // is the same whichever screen is showing.
-                Positioned(
-                  left: (_size - _ring) / 2,
-                  top: (_size - _ring) / 2,
-                  width: _ring,
-                  height: _ring,
-                  child: AnimatedOpacity(
-                    key: const ValueKey('nav-disc-ring'),
-                    opacity: active ? 1 : 0,
-                    duration: Motion.of(context).fade,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: context.pal.onBackground,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                  ),
+    // color/icon/accent.
+    final color = context.pal.accent;
+    if (_still) return _ring(color, out: 4, width: 1.5, opacity: 0.55);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final s = _AttentionRing.swell(_c.value);
+        return _ring(
+          color,
+          out: 4 + 3 * s,
+          width: 1.5 + 0.5 * s,
+          opacity: 0.30 + 0.35 * s,
+        );
+      },
+    );
+  }
+
+  Widget _ring(
+    Color color, {
+    required double out,
+    required double width,
+    required double opacity,
+  }) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -out,
+          top: -out,
+          right: -out,
+          bottom: -out,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('nav-attention-ring'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22 + out),
+                border: Border.all(
+                  color: color.withValues(alpha: opacity),
+                  width: width,
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: AppColors.accentGradient,
-                    border: Border.all(color: context.pal.background, width: 6),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.pal.accent.withValues(alpha: 0.3),
-                        blurRadius: 14,
-                      ),
-                    ],
-                  ),
-                  child: SizedBox.square(
-                    dimension: _size,
-                    child: Center(
-                      // Type/Button large on the gradient, which both themes
-                      // share — so the dark-brown ink, not a palette's.
-                      child: Text(label, style: AppText.actionRun),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

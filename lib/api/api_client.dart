@@ -423,11 +423,19 @@ class ApiClient {
   }
 
   /// Respond to a 100 m neighborhood alert: POST /notifications/respond.
-  /// [response] is 'report' (confirm a fire nearby), 'ignore' (dismiss) or
-  /// 'safe' (the resident says they are safe). Throws [ApiException] when the
-  /// server did not record it — then the alerts for this Area keep coming, and
-  /// the screen must not say otherwise.
-  Future<void> respondToAlert(String areaId, String response) async {
+  /// [response] is 'report' (confirm a fire nearby), 'ignore' (dismiss),
+  /// 'safe', 'need_help' or 'not_in_area' (the resident's own answer to "Are
+  /// you safe?"). "I need help" carries where the phone is, when it knows, so
+  /// the responding team can find them. Throws [ApiException] when the
+  /// server did not record it — then the alerts for this Area keep coming,
+  /// and the screen must not say otherwise.
+  Future<void> respondToAlert(
+    String areaId,
+    String response, {
+    double? lat,
+    double? lng,
+    double? accuracyM,
+  }) async {
     final http.Response resp;
     try {
       resp = await _client.post(
@@ -436,7 +444,13 @@ class ApiClient {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ${Session.instance.accessToken ?? ''}',
         },
-        body: jsonEncode({'area_id': areaId, 'response': response}),
+        body: jsonEncode({
+          'area_id': areaId,
+          'response': response,
+          if (lat != null && lng != null) ...{'lat': lat, 'lng': lng},
+          if (lat != null && lng != null && accuracyM != null)
+            'accuracy_m': accuracyM,
+        }),
       );
     } catch (_) {
       throw ApiException(0, t('Could not reach the server.'));
@@ -897,7 +911,10 @@ class ApiClient {
       headers: _auth,
     );
     if (resp.statusCode >= 400) {
-      throw ApiException(resp.statusCode, t('Failed to load alarm escalations.'));
+      throw ApiException(
+        resp.statusCode,
+        t('Failed to load alarm escalations.'),
+      );
     }
     return jsonDecode(resp.body) as List<dynamic>;
   }
@@ -979,6 +996,55 @@ class ApiClient {
       throw ApiException(resp.statusCode, t('Failed to load dispatches.'));
     }
     return jsonDecode(resp.body) as List<dynamic>;
+  }
+
+  /// What residents within 100 m said: GET /incidents/{id}/roll-call
+  /// (backend v1.12.55). The counts and the fire-out votes for any staff who
+  /// can see the incident; who asked for help, where and their number only
+  /// for the team going (`help_visible`). An older server answers 404: the
+  /// screen then shows no roll call.
+  Future<Map<String, dynamic>?> getRollCall(String id) async {
+    final resp = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$id/roll-call'),
+      headers: _auth,
+    );
+    if (resp.statusCode == 404) return null;
+    return _decode(resp);
+  }
+
+  /// Whether this resident may say the fire looks out: GET
+  /// /areas/{id}/fire-out-vote (backend v1.12.55, Figma CIT-22). Null from
+  /// an older server, which has no vote.
+  Future<Map<String, dynamic>?> getFireOutVote(String areaId) async {
+    final resp = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/areas/$areaId/fire-out-vote'),
+      headers: _auth,
+    );
+    if (resp.statusCode == 404) return null;
+    return _decode(resp);
+  }
+
+  /// Say the fire looks out, from where the phone is: POST
+  /// /areas/{id}/fire-out-vote. The server checks the phone is within 100 m
+  /// and responders are on scene; a refusal's `code` is `too_far` or
+  /// `not_on_scene`. One vote each: voting again changes nothing.
+  Future<Map<String, dynamic>> voteFireOut(
+    String areaId, {
+    required double lat,
+    required double lng,
+    double? accuracyM,
+  }) async {
+    final http.Response resp;
+    try {
+      resp = await _client.post(
+        Uri.parse('${ApiConfig.baseUrl}/areas/$areaId/fire-out-vote'),
+        headers: _jsonAuth,
+        body: jsonEncode({'lat': lat, 'lng': lng, 'accuracy_m': ?accuracyM}),
+      );
+    } catch (_) {
+      throw ApiException(0, t('Could not reach the server.'));
+    }
+    return _decode(resp);
   }
 
   /// Latest location per responder: GET /incidents/{id}/responders/locations.
@@ -1607,11 +1673,11 @@ class ApiClient {
         // v1.12.28): nobody of it signs in until it is restored.
         'organization_suspended' => t(
           "Your organization's RepLiT access is suspended. Ask the central "
-          'hub (Barangay 76) why, and when it will be restored.',
+          'hub why, and when it will be restored.',
         ),
         'organization_revoked' => t(
           'Your organization has been removed from RepLiT. Ask the central '
-          'hub (Barangay 76) if you think this is a mistake.',
+          'hub if you think this is a mistake.',
         ),
         // Paused or removed after prank reports (backend v1.12.41).
         ReportingStanding.errorCode => ReportingStanding.refusal(

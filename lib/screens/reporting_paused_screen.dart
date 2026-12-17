@@ -90,27 +90,38 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
     return Scaffold(
       backgroundColor: context.pal.background,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DetailHeader(
-              eyebrow: t('Reporting'),
-              title: _title(standing),
-              onBack: () => Navigator.of(context).maybePop(),
-            ),
-            Expanded(
-              child: standing == null && _loading
-                  ? const LoadingView()
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                      children: _content(standing),
-                    ),
-            ),
-          ],
-        ),
+        child: standing == null && _loading
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ..._header(standing),
+                    const Expanded(child: LoadingView()),
+                  ],
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
+                children: [..._header(standing), ..._content(standing)],
+              ),
       ),
     );
   }
+
+  /// Figma CIT-23: Back with the eyebrow beside it, the title under both.
+  List<Widget> _header(ReportingStanding? s) => [
+    Row(
+      children: [
+        const BackWell(),
+        const SizedBox(width: 16),
+        Expanded(child: Eyebrow(t('Reporting'), color: context.pal.accent)),
+      ],
+    ),
+    const SizedBox(height: 20),
+    Text(_title(s).toUpperCase(), style: context.type.heading1),
+    const SizedBox(height: 20),
+  ];
 
   List<Widget> _content(ReportingStanding? s) {
     final pal = context.pal;
@@ -120,9 +131,7 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       if (s == null)
         InlineAlert(
           tone: AlertTone.warning,
-          body: t(
-            'Could not check right now. In an emergency, call 911.',
-          ),
+          body: t('Could not check right now. In an emergency, call 911.'),
         )
       else
         Panel(
@@ -131,9 +140,12 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_headline(s), style: context.type.rowTitleLg),
+              Text(_headline(s), style: context.type.listTitle),
               const SizedBox(height: 6),
-              Text(_explain(s), style: context.type.body),
+              Text(
+                _explain(s),
+                style: context.type.body.copyWith(color: pal.textSoft),
+              ),
             ],
           ),
         ),
@@ -148,7 +160,7 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(AppIcons.phoneInTalk, color: pal.live),
+            Icon(AppIcons.call, color: pal.live),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -156,11 +168,12 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
                 children: [
                   Text(
                     t('Emergency now? Call 911'),
-                    style: context.type.rowTitleLg,
+                    style: context.type.listTitle,
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     t('You still get fire alerts.'),
-                    style: context.type.bodySm,
+                    style: context.type.bodySm.copyWith(color: pal.textSoft),
                   ),
                 ],
               ),
@@ -170,13 +183,13 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       ),
       if (latest != null) ...[
         const SizedBox(height: 24),
-        SectionHeader(t('Why')),
+        Eyebrow(t('Why'), color: pal.muted),
         const SizedBox(height: 8),
         _strikeCard(latest),
         ..._appealPart(latest),
       ],
       const SizedBox(height: 24),
-      SectionHeader(t('How strikes work')),
+      Eyebrow(t('How strikes work'), color: pal.muted),
       const SizedBox(height: 8),
       for (final step in const [1, 2, 3, 4])
         Padding(
@@ -184,6 +197,7 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
           child: Text(
             strikeStepText(step),
             style: context.type.body.copyWith(
+              color: pal.textSoft,
               fontWeight: s != null && s.step == step ? FontWeight.w700 : null,
             ),
           ),
@@ -203,7 +217,7 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       ),
       if (s != null && s.strikes.length > 1) ...[
         const SizedBox(height: 24),
-        SectionHeader(t('Earlier strikes')),
+        Eyebrow(t('Earlier strikes'), color: pal.muted),
         const SizedBox(height: 8),
         for (final strike in s.strikes.skip(1))
           Padding(
@@ -270,14 +284,20 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('“${strike.reason}”', style: context.type.body),
-          const SizedBox(height: 8),
+          Text(
+            '“${strike.reason}”',
+            style: context.type.body.copyWith(color: context.pal.onBackground),
+          ),
+          const SizedBox(height: 6),
           Text(
             '${strikeStepText(strike.step)} · ${untilText(strike.givenAt)}',
-            style: context.type.bodySm,
+            style: context.type.bodySm.copyWith(color: context.pal.textSoft),
           ),
-          const SizedBox(height: 4),
-          Text(status, style: context.type.caption),
+          const SizedBox(height: 6),
+          Text(
+            status,
+            style: context.type.caption.copyWith(color: context.pal.label),
+          ),
         ],
       ),
     );
@@ -318,8 +338,10 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
     }
   }
 
+  /// Figma CIT-23: a Large secondary button (56, Type/Button large).
   Widget _appealButton(StrikeView strike) => AppButton.secondary(
     t('Appeal this strike'),
+    run: true,
     onPressed: () => _appeal(strike),
   );
 }
@@ -331,7 +353,10 @@ Future<void> showStrikeLesson(
   required ApiClient api,
   String? strikeId,
 }) async {
-  await showFrameSheet<void>(context, builder: (_) => const StrikeLessonSheet());
+  await showFrameSheet<void>(
+    context,
+    builder: (_) => const StrikeLessonSheet(),
+  );
   if (strikeId == null) return;
   try {
     await api.strikeLessonSeen(strikeId);

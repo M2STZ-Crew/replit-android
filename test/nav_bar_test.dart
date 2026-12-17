@@ -96,7 +96,10 @@ void main() {
     expect(ring.opacity, 1);
 
     await pumpBar(tester, AppTab.map);
-    await tester.pumpAndSettle();
+    // On Map the SOS pill breathes for good, so wait out the fade only.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(
       tester
           .widget<AnimatedOpacity>(find.byKey(const ValueKey('nav-disc-ring')))

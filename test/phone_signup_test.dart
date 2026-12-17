@@ -129,25 +129,23 @@ void main() {
 
   List<String> paths() => [for (final c in calls) c.$1];
 
-  // 7 November: first name, last name and email are required; the mobile
-  // number is optional while SMS is unavailable.
+  // 7 November: first name, last name and email are required. While SMS is
+  // unavailable the number waits for Edit Profile (Figma CIT-03, v1.12.70).
   group('sign up, email first', () {
-    testWidgets('first and last name, then the email, then the optional '
-        'mobile number', (tester) async {
+    testWidgets('first and last name side by side, then the email and the '
+        'password; no mobile number', (tester) async {
       await pump(tester, RegisterScreen(api: api()));
       double top(Finder f) => tester.getTopLeft(f).dy;
-      expect(top(labeled('First name')), lessThan(top(labeled('Last name'))));
+      double left(Finder f) => tester.getTopLeft(f).dx;
+      expect(top(labeled('First name')), top(labeled('Last name')));
+      expect(left(labeled('First name')), lessThan(left(labeled('Last name'))));
       expect(top(labeled('Last name')), lessThan(top(field('you@email.com'))));
       expect(
         top(field('you@email.com')),
-        lessThan(top(field('09XX XXX XXXX'))),
+        lessThan(top(field('At least 8 characters'))),
       );
-      expect(find.text('Mobile number (optional)'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(field('09XX XXX XXXX')).enabled,
-        isNot(false),
-      );
-      expect(find.text('Checking it by SMS is coming soon.'), findsOneWidget);
+      expect(field('09XX XXX XXXX'), findsNothing);
+      expect(find.textContaining('Mobile number'), findsNothing);
     });
 
     testWidgets('the account is made with the email, and a link to confirm '
@@ -155,8 +153,8 @@ void main() {
       await pump(tester, RegisterScreen(api: api()));
       expect(
         find.text(
-          'You sign in with your email. We will email you a link to confirm '
-          'it.',
+          'Just the basics for now. Your number and ID can wait — reports '
+          'work either way.',
         ),
         findsOneWidget,
       );
@@ -184,14 +182,13 @@ void main() {
       );
     });
 
-    testWidgets('a mobile number may be given, and no code is texted', (
-      tester,
-    ) async {
+    testWidgets('no code is texted, and the email opened in Gmail goes on '
+        'in', (tester) async {
       await pump(tester, RegisterScreen(api: api()));
-      await fillSignup(tester);
+      await fillSignup(tester, mobile: null);
       await tap(tester, find.text('CREATE ACCOUNT'));
       expect(paths(), ['/auth/signup', '/verification/email/request']);
-      expect(calls.first.$2['mobile'], '0917 123 4567');
+      expect(calls.first.$2.containsKey('mobile'), isFalse);
       expect(find.text('ENTER THE CODE'), findsNothing);
       // Opened in Gmail: the sheet sees it, and Continue goes on in.
       routes['/verification/status'] = (_) => json(200, {
@@ -239,17 +236,6 @@ void main() {
       expect(paths(), ['/auth/signup']);
       expect(find.text('CHECK YOUR EMAIL'), findsNothing);
       expect(find.byType(RoleGate), findsNothing);
-    });
-
-    testWidgets('a number given has to be a PH mobile', (tester) async {
-      await pump(tester, RegisterScreen(api: api()));
-      await fillSignup(tester, mobile: '12345');
-      await tap(tester, find.text('CREATE ACCOUNT'));
-      expect(
-        find.text('Enter your mobile number, like 0917 123 4567.'),
-        findsOneWidget,
-      );
-      expect(calls, isEmpty);
     });
 
     for (final (missing, first, last, message) in [
@@ -357,16 +343,16 @@ void main() {
   });
 
   group('sign in', () {
-    // "New to the barangay app?" named the wrong place; the link reads in
-    // capitals, in either language.
-    testWidgets('the way to sign up: "New to the app? CREATE ACCOUNT"', (
+    // "New to the barangay app?" named the wrong place. The links are
+    // Figma CIT-02's sentence-case Text buttons, in either language.
+    testWidgets('the way to sign up: "New to the app? Create account"', (
       tester,
     ) async {
       addTearDown(LanguageChoice.reset);
       await pump(tester, LoginScreen(api: api()));
       expect(find.text('New to the app?'), findsOneWidget);
       expect(find.textContaining('barangay'), findsNothing);
-      await tap(tester, find.text('CREATE ACCOUNT'));
+      await tap(tester, find.text('Create account'));
       expect(find.byType(RegisterScreen), findsOneWidget);
 
       // A fresh screen: the one above still has Register open on top.
@@ -374,13 +360,15 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await pump(tester, LoginScreen(api: api()));
       expect(find.text('Bago ka sa app?'), findsOneWidget);
-      expect(find.text('GUMAWA NG ACCOUNT'), findsOneWidget);
-      expect(find.text('Gusto mo bang maging affiliate?'), findsOneWidget);
-      expect(find.text('MAGPAREHISTRO DITO'), findsOneWidget);
+      expect(find.text('Gumawa ng account'), findsOneWidget);
+      expect(
+        find.text('Gusto mo bang maging affiliate? Magparehistro dito'),
+        findsOneWidget,
+      );
     });
 
     // 8 November: an organisation applies to join in the Admin console.
-    testWidgets('"Want to be an affiliate? REGISTER HERE" opens the '
+    testWidgets('"Want to be an affiliate? Register here" opens the '
         'affiliation form', (tester) async {
       final opened = <Uri>[];
       await pump(
@@ -393,18 +381,15 @@ void main() {
           },
         ),
       );
-      expect(find.text('Want to be an affiliate?'), findsOneWidget);
-      await tap(tester, find.text('REGISTER HERE'));
-      expect(opened, [
-        Uri.parse('https://reportwhatslit.vercel.app/register'),
-      ]);
+      await tap(tester, find.text('Want to be an affiliate? Register here'));
+      expect(opened, [Uri.parse('https://reportwhatslit.vercel.app/register')]);
     });
 
     testWidgets('no browser to open it: it says where the form is', (
       tester,
     ) async {
       await pump(tester, LoginScreen(api: api(), openLink: (_) async => false));
-      await tap(tester, find.text('REGISTER HERE'));
+      await tap(tester, find.text('Want to be an affiliate? Register here'));
       expect(
         find.text(
           'Could not open the page. Visit '
@@ -430,14 +415,15 @@ void main() {
       expect(find.byType(RoleGate), findsOneWidget);
     });
 
-    testWidgets('the mobile number is greyed out, "Coming soon"', (
+    // Figma CIT-02 has only "Forgot password?" under the password: no
+    // greyed-out mobile number until SMS is settled.
+    testWidgets('no mobile number to choose until SMS is settled', (
       tester,
     ) async {
       await pump(tester, LoginScreen(api: api()));
-      expect(find.text('Use mobile number'), findsOneWidget);
-      expect(find.text('Coming soon'), findsOneWidget);
-      await tester.tap(find.text('Use mobile number'));
-      await tester.pump();
+      expect(find.text('Use mobile number'), findsNothing);
+      expect(find.text('Coming soon'), findsNothing);
+      expect(find.text('Forgot password?'), findsOneWidget);
       expect(find.text('Email address'), findsOneWidget);
       expect(find.text('Mobile number'), findsNothing);
     });

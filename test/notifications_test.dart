@@ -135,6 +135,8 @@ void main() {
         'alarm_request',
         // BFP raised it (v1.12.60).
         'alarm_raised',
+        // A resident near the fire answered "I need help" (v1.12.70).
+        'help_requested',
       });
       expect(fireAlertTypes.contains('incident_update'), isFalse);
     });

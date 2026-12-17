@@ -220,7 +220,9 @@ class _SosReportScreenState extends State<SosReportScreen> {
       // again, why, and 911 — not a toast.
       if (e.code == ReportingStanding.errorCode && mounted) {
         await Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => ReportingPausedScreen(api: _api)),
+          MaterialPageRoute<void>(
+            builder: (_) => ReportingPausedScreen(api: _api),
+          ),
         );
         return;
       }
@@ -303,11 +305,9 @@ class _SosReportScreenState extends State<SosReportScreen> {
         ),
       );
       navigator.popUntil((route) => route.isFirst);
-      await NotificationRouter(api: _api).openStaffIncident(
-        navigator,
-        areaId,
-        me!,
-      );
+      await NotificationRouter(
+        api: _api,
+      ).openStaffIncident(navigator, areaId, me!);
       return;
     }
     final createdRaw = data['created_at'] as String?;
@@ -378,54 +378,48 @@ class _SosReportScreenState extends State<SosReportScreen> {
             double ease(double short, double tall) =>
                 short + (tall - short) * roomy;
             return FitPage(
-              padding: EdgeInsets.fromLTRB(24, ease(8, 16), 24, ease(14, 30)),
-              gap: ease(14, 32),
+              padding: EdgeInsets.fromLTRB(24, ease(6, 26), 24, ease(12, 30)),
+              gap: ease(10, 32),
               flexMin: 88,
-              flexMax: 214,
+              flexMax: 180,
+              // On the shortest phones the preview gives way before the page
+              // scrolls: the photo is already taken, a tap retakes it.
+              flexFloor: 72,
               keepFlex: true,
               top: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      BackWell(
-                        onTap: _submitting
-                            ? () {}
-                            : () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: 16),
-                      Flexible(
-                        child: PracticeTarget(
-                          id: LitTargets.location,
-                          child: PracticeTarget(
-                            id: LitTargets.form,
-                            child: _locationChip(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: ease(12, 28)),
-                  if (_staffLine() case final staff?) ...[
-                    // C23 / R20: a Coordinator or Responder reporting.
-                    Text(t('REPORT A FIRE'), style: context.type.heading1),
-                    const SizedBox(height: 8),
-                    Text(staff, style: context.type.body),
-                    SizedBox(height: ease(12, 24)),
-                  ] else ...[
-                    Text(
-                      t('WHAT ARE WE SENDING?'),
-                      style: context.type.heading1,
+                  // Figma CIT-07: the back button alone; where the report
+                  // is from sits over Send.
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: BackWell(
+                      onTap: _submitting
+                          ? () {}
+                          : () => Navigator.of(context).pop(),
                     ),
-                    SizedBox(height: ease(14, 32)),
-                  ],
+                  ),
+                  SizedBox(height: ease(8, 20)),
+                  Text(t('REPORT A FIRE'), style: context.type.heading1),
+                  SizedBox(height: ease(6, 10)),
+                  Text(
+                    // C23 / R20: a Coordinator or Responder reporting.
+                    _staffLine() ??
+                        t(
+                          'Fire is always included. Add any other help you need.',
+                        ),
+                    style: context.type.bodySm.copyWith(
+                      color: context.pal.textSoft,
+                    ),
+                  ),
+                  SizedBox(height: ease(10, 20)),
                   Eyebrow(t('Who should respond'), color: context.pal.muted),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   PracticeTarget(
                     id: LitTargets.form,
                     child: _agencyGrid(roomy),
                   ),
-                  SizedBox(height: ease(14, 28)),
+                  SizedBox(height: ease(10, 24)),
                   Row(
                     children: [
                       Expanded(
@@ -437,34 +431,42 @@ class _SosReportScreenState extends State<SosReportScreen> {
                       Eyebrow(t('Required'), color: context.pal.accent),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                 ],
               ),
               flex: PracticeTarget(id: LitTargets.form, child: _viewfinder()),
               bottom: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Its own height: with a floor, FitPage offers the bottom
+                // part a most, not a size.
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(height: ease(12, 24)),
-                  Eyebrow(t('Anything else'), color: context.pal.muted),
-                  const SizedBox(height: 10),
+                  SizedBox(height: ease(10, 26)),
+                  Text(
+                    t('Anything else'),
+                    style: context.type.label.copyWith(
+                      color: context.pal.textSoft,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   TextField(
                     inputFormatters: const [NoEmojiFormatter()],
                     controller: _notes,
                     minLines: 1,
                     maxLines: 4,
-                    style: context.type.bodySm.copyWith(
-                      color: context.pal.onBackground,
-                    ),
+                    style: context.type.input,
                     decoration: InputDecoration(
                       hintText: t('Optional — what responders should know'),
-                      hintStyle: context.type.bodySm.copyWith(
-                        color: context.pal.label.withValues(alpha: 0.45),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
+                      hintStyle: context.type.input.copyWith(
+                        color: context.pal.muted,
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  PracticeTarget(
+                    id: LitTargets.location,
+                    // One line on a short phone, where every line counts.
+                    child: _locationLine(lines: roomy < 0.5 ? 1 : 2),
                   ),
                 ],
               ),
@@ -493,11 +495,11 @@ class _SosReportScreenState extends State<SosReportScreen> {
                           : chosen == 0
                           ? t('Choose who to call')
                           : t('Send report'),
-                      height: 54,
+                      run: true,
                       busy: _submitting,
                       onPressed: _practice
                           ? _practiceSend
-                          : _submitting || chosen == 0
+                          : _submitting || chosen == 0 || _photo.isEmpty
                           ? null
                           : _requestHelp,
                     ),
@@ -511,37 +513,36 @@ class _SosReportScreenState extends State<SosReportScreen> {
     );
   }
 
-  /// Whether the fix is in hand. (The frame's "Location already sent" would
-  /// be untrue: the location goes with the report, on "Send report".)
-  Widget _locationChip() {
-    final fixed = _position != null;
-    final tone = fixed ? context.pal.ok : context.pal.warn;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 24),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        border: Border.all(color: tone.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  /// Where the report is from (Figma CIT-07): "Location locked ·
+  /// Geotagged, F. Victor Street, Barangay 76" — or that it is still being
+  /// found. (The old frame's "Location already sent" would be untrue: the
+  /// location goes with the report, on "Send report".)
+  Widget _locationLine({int lines = 2}) {
+    final pos = _position;
+    if (pos == null) {
+      return Row(
         children: [
-          if (fixed)
-            Icon(AppIcons.check, size: 12, color: context.pal.ok)
-          else
-            LiveDot(color: context.pal.warn, size: 6),
-          const SizedBox(width: 7),
-          Flexible(
+          LiveDot(color: context.pal.warn, size: 6),
+          const SizedBox(width: 8),
+          Expanded(
             child: Text(
-              fixed ? t('LOCATION LOCKED') : t('FINDING YOUR LOCATION'),
-              maxLines: 1,
+              t('Finding your location…'),
+              maxLines: lines,
               overflow: TextOverflow.ellipsis,
-              style: context.type.tag.copyWith(color: tone),
+              style: context.type.bodySm.copyWith(color: context.pal.warn),
             ),
           ),
         ],
-      ),
+      );
+    }
+    final place =
+        _address ??
+        '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+    return Text(
+      t('Location locked · Geotagged, {place}', {'place': place}),
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+      style: context.type.bodySm.copyWith(color: context.pal.textSoft),
     );
   }
 
@@ -595,84 +596,76 @@ class _SosReportScreenState extends State<SosReportScreen> {
                   }
                 },
           child: Container(
-            constraints: BoxConstraints(minHeight: 56 + 12 * roomy),
-            padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 8 + 2 * roomy,
-            ),
+            constraints: BoxConstraints(minHeight: 48 + 12 * roomy),
+            padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
             decoration: BoxDecoration(
-              color: on
-                  ? context.pal.forAgency(a.key).withValues(alpha: 0.16)
-                  : context.pal.glass,
+              // Figma Agency card: color/action/selected and the selected
+              // edge when chosen, whichever the agency.
+              color: on ? context.pal.selectedFill : context.pal.surface,
               borderRadius: shape,
               border: Border.all(
-                color: on ? context.pal.forAgency(a.key) : context.pal.line,
+                color: on ? context.pal.selectedEdge : context.pal.line,
                 width: on ? 1.5 : 1,
               ),
             ),
             child: Row(
               children: [
                 Container(
-                  width: 34,
-                  height: 34,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
-                    // DAWI "07 REPORT": the agency's deep 900 well.
-                    color: context.pal.wellFor(context.pal.forAgency(a.key)),
-                    borderRadius: BorderRadius.circular(AppRadius.chip),
+                    color: context.pal.plateFor(a.key),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   alignment: Alignment.center,
-                  child: Image.asset(a.glyph, width: 19, height: 19),
+                  child: Image.asset(a.glyph, width: 18, height: 18),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       t(a.label).toUpperCase(),
-                      style: context.type.cardTitleSm.copyWith(
-                        color: on
-                            ? context.pal.onBackground
-                            : context.pal.textSoft,
-                      ),
+                      style: context.type.cardTitleSm,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (locked)
-                  // A lock where the others have their tick: chosen, and
-                  // not a choice.
-                  Icon(
-                    AppIcons.lock,
-                    key: const ValueKey('agency-locked'),
-                    size: 16,
-                    color: context.pal.forAgency(a.key),
-                  )
-                else
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: on
-                            ? context.pal.forAgency(a.key)
-                            : context.pal.muted,
-                        width: 1.5,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: on
-                        ? Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: context.pal.forAgency(a.key),
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : null,
-                  ),
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: locked
+                      // A lock where the others have their check: chosen,
+                      // and not a choice.
+                      ? Icon(
+                          AppIcons.lock,
+                          key: const ValueKey('agency-locked'),
+                          size: 16,
+                          color: context.pal.selectedEdge,
+                        )
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: on
+                                ? AppColors.markerIncident
+                                : context.pal.inputBg,
+                            borderRadius: BorderRadius.circular(4),
+                            border: on
+                                ? null
+                                : Border.all(
+                                    color: context.pal.lineStrong,
+                                    width: 1.5,
+                                  ),
+                          ),
+                          child: on
+                              ? const Icon(
+                                  AppIcons.check,
+                                  size: 16,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                ),
               ],
             ),
           ),
@@ -685,79 +678,70 @@ class _SosReportScreenState extends State<SosReportScreen> {
         : card;
   }
 
-  /// The photo in the frame's viewfinder: coral brackets, the geotag, and a
-  /// tap to take it again.
+  /// The viewfinder (Figma CIT-07): the photo in coral brackets, and a tap
+  /// to take it again — or "Tap to capture" until there is one.
   Widget _viewfinder() {
-    final pos = _position;
-    final tag = pos == null
-        ? t('Pinpointing your location…')
-        : t('Geotagged, {place}', {
-            'place':
-                _address ??
-                '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}',
-          });
+    final has = _photo.isNotEmpty;
     return Semantics(
       button: true,
-      label: t('Photo of the scene. Tap to take it again.'),
+      label: has
+          ? t('Photo of the scene. Tap to take it again.')
+          : t('Photo of the scene. Tap to capture.'),
       child: GestureDetector(
         onTap: _submitting ? null : _retake,
-        // As tall as the page leaves it: 214 in the frame.
+        // As tall as the page leaves it: 180 in the frame.
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: context.pal.canvas,
+            color: context.pal.background,
             borderRadius: BorderRadius.circular(AppRadius.panel),
-            border: Border.all(
-              color: context.pal.accent.withValues(alpha: 0.45),
-            ),
+            border: Border.all(color: context.pal.line),
           ),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.memory(Uint8List.fromList(_photo), fit: BoxFit.cover),
-              // Keeps the chips legible over a bright photo.
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x000B0B0B), Color(0xB30B0B0B)],
-                    stops: [0.5, 1],
+              if (has) ...[
+                Image.memory(Uint8List.fromList(_photo), fit: BoxFit.cover),
+                // Keeps the chip legible over a bright photo.
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x000B0B0B), Color(0xB30B0B0B)],
+                      stops: [0.5, 1],
+                    ),
                   ),
                 ),
-              ),
-              CustomPaint(painter: _BracketPainter(context.pal.accentInk)),
-              Positioned(
-                left: 17,
-                right: 17,
-                bottom: 19,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: _FrameChip(
-                        leading: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: context.pal.live,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        text: tag,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _FrameChip(
-                      leading: Icon(
+              ] else
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
                         AppIcons.photoCamera,
-                        size: 12,
-                        color: context.pal.onBackground,
+                        size: 34,
+                        color: context.pal.label,
                       ),
-                      text: t('Retake'),
-                    ),
-                  ],
+                      const SizedBox(height: 10),
+                      Eyebrow(t('Tap to capture'), color: context.pal.muted),
+                    ],
+                  ),
                 ),
-              ),
+              CustomPaint(painter: _BracketPainter(context.pal.selectedEdge)),
+              if (has)
+                Positioned(
+                  right: 17,
+                  bottom: 19,
+                  child: _FrameChip(
+                    leading: Icon(
+                      AppIcons.photoCamera,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                    text: t('Retake'),
+                  ),
+                ),
             ],
           ),
         ),
@@ -792,7 +776,7 @@ class _FrameChip extends StatelessWidget {
               text.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.type.tag.copyWith(color: context.pal.onBackground),
+              style: context.type.tag.copyWith(color: Colors.white),
             ),
           ),
         ],

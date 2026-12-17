@@ -18,9 +18,13 @@ void main() {
   _emailGateCentred();
 }
 
-/// "Confirm your email" as a full screen (27 Nov 2026: "it is not centered").
+/// "Confirm your email" as a full screen. 27 Nov 2026 asked for it centred
+/// ("it is not centered"); Figma CIT-24 (v1.12.70) now sets it near the top,
+/// read from the left, with "Wrong email? Start over" down the middle.
 void _emailGateCentred() {
-  testWidgets('Confirm your email sits in the middle, centred', (tester) async {
+  testWidgets('Confirm your email reads from the left, near the top', (
+    tester,
+  ) async {
     await loadAppFont();
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
@@ -38,23 +42,17 @@ void _emailGateCentred() {
 
     const mid = 402 / 2;
     final title = tester.getRect(find.text('CONFIRM YOUR EMAIL'));
-    final badge = tester.getRect(find.text('+10%'));
     final startOver = tester.getRect(
       find.byKey(const ValueKey('email-start-over')),
     );
     final button = tester.getRect(find.text('SEND THE LINK'));
-    // Across: the title with its +10%, the button's label and "Wrong
-    // email? Start over" all down the middle, like Log out below them.
-    expect(((title.left + badge.right) / 2 - mid).abs(), lessThan(1.5));
+    expect(title.left, 24);
+    expect(find.text('+10%'), findsNothing);
     expect((button.center.dx - mid).abs(), lessThan(1.5));
     expect((startOver.center.dx - mid).abs(), lessThan(1.5));
 
-    // Down: as much room above the block as below it, in the space above
-    // the hotline (the page's own padding is 10 above and 20 below).
+    // The mail plate 66 under the top of the page, then 20 to the title.
     final area = tester.getRect(find.byType(EmailLinkSheet));
-    final above = title.top - (area.top + 10);
-    final below = (area.bottom - 20) - startOver.bottom;
-    expect(above, greaterThan(100));
-    expect((above - below).abs(), lessThan(3));
+    expect(title.top - area.top, 66 + 56 + 20);
   });
 }

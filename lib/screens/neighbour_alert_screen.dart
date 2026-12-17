@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -15,13 +14,8 @@ import '../models/field_ops.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/field_ops.dart';
-import '../widgets/fire_ripple.dart';
-import '../widgets/map_layers.dart';
-import '../widgets/map_tiles.dart';
 import '../widgets/report_gate.dart';
-import '../widgets/you_are_here.dart';
-import '../widgets/app_icons.dart';
-import '../widgets/loading.dart';
+import '../widgets/proximity_map.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
@@ -32,19 +26,21 @@ import '../widgets/alarm_status_banner.dart';
 /// NEIGHBORHOOD_RADIUS_M (app/workers/neighborhood.py; PRD v14 §4.2).
 const double kNeighbourAlertMetres = 100;
 
-/// "11 Corroborate" from the REPLIT-OVERHAUL Figma: the 100 m neighbourhood
-/// alert (PRD v13 cut it from 50 m), as a screen rather than v2's dialog.
+/// Figma CIT-10, the 100 m neighbourhood alert: a "Nearby alert" badge, a map
+/// of the fire's 100 m with you on it, and the Safety prompt card — "Do you
+/// see it too?" (Report, Ignore) and "Are you safe?".
 ///
-/// "Yes" is a real report (v10 §2.2): it opens the same photo step as SOS,
-/// with the GPS fix already started when this screen opened. "No, and stop
-/// asking" is exactly what POST /notifications/respond `ignore` does — it
-/// stops further alerts for this area. The alert the server sends is a fire
-/// alert ("Alerto sa Sunog"), so the screen says "a fire".
+/// Report is a real report (v10 §2.2): it opens the same photo step as SOS,
+/// with the GPS fix already started when this screen opened. Ignore is
+/// exactly what POST /notifications/respond `ignore` does — it stops further
+/// alerts for this area. The alert the server sends is a fire alert ("Alerto
+/// sa Sunog"), so the screen says "a fire".
 ///
-/// "I am safe" (PRD v14 §4.2, §4.11) sits below: a resident the alert reached
-/// says so, while the fire is live, and the server keeps it. It is shown only
-/// when the server says this resident may answer, and it is never assumed:
-/// nothing but that tap records it.
+/// "Are you safe?" (PRD v14 §4.2, §4.11) offers what the server says this
+/// resident may answer: "I am safe" from a server that takes only that, and
+/// "I need help" and "Not in the area" once it takes them too. Nothing but
+/// the resident's own tap records an answer, and once one is recorded the
+/// card says what it did (Figma CIT-10B, 10C, 10D) over "Back to map".
 class NeighbourAlertScreen extends StatefulWidget {
   const NeighbourAlertScreen({super.key, required this.areaId, this.api});
 
@@ -56,16 +52,14 @@ class NeighbourAlertScreen extends StatefulWidget {
 }
 
 class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
-  final MapFollow _follow = MapFollow();
-
   late final ApiClient _api = widget.api ?? ApiClient();
   final SosLocation _location = SosLocation.instance;
 
   Map<String, dynamic>? _area;
   String? _street;
 
-  /// The server said this resident may say they are safe.
-  bool _maySaySafe = false;
+  /// The answers the server says this resident may give now.
+  List<SafetyAnswer> _choices = const [];
   SafetyAnswer? _answer;
   DateTime? _answeredAt;
   SafetyAnswer? _sendingAnswer;
@@ -78,7 +72,8 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     super.initState();
     _location.position.addListener(_rebuild);
     // Whichever way they answer, knowing where they are helps: the distance
-    // below, and a head start on the fix if the answer is "yes".
+    // and the map, a head start on the fix if they report, and where to
+    // find them if they need help.
     _location.warmUp();
     _load();
     _loadAnswer();
@@ -87,7 +82,6 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
   @override
   void dispose() {
     _location.position.removeListener(_rebuild);
-    _follow.dispose();
     super.dispose();
   }
 
@@ -117,30 +111,56 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     }
   }
 
-  /// What this resident has said about this fire. With no reply the question
-  /// stays hidden: a button the server may refuse is worse than none, and the
-  /// hotlines and "Yes, I can see it" do not depend on it.
+  /// What this resident has said about this fire, and what they may say. With
+  /// no reply "Are you safe?" stays hidden: a button the server may refuse
+  /// is worse than none, and Report and the hotlines do not depend on it.
+  ///
+  /// `choices` names the answers a server takes (backend v1.12.55); an
+  /// older one says only whether "I am safe" is open (`can_say_safe`).
   Future<void> _loadAnswer() async {
     try {
       final state = await _api.getAlertAnswer(widget.areaId);
       if (!mounted) return;
-      final safe = state['response'] == SafetyAnswer.safe.wire;
+      final said = _answerFor(state['response']);
+      final offered = state['choices'];
       setState(() {
-        _maySaySafe = state['can_say_safe'] == true;
-        _answer = safe ? SafetyAnswer.safe : null;
-        _answeredAt = safe ? parseTime(state['responded_at']) : null;
+        _choices = offered is List
+            ? [
+                for (final a in SafetyAnswer.values)
+                  if (offered.contains(a.wire)) a,
+              ]
+            : [if (state['can_say_safe'] == true) SafetyAnswer.safe];
+        _answer = said;
+        _answeredAt = said == null ? null : parseTime(state['responded_at']);
       });
     } catch (_) {}
   }
 
-  Future<void> _saySafe(SafetyAnswer answer) async {
+  static SafetyAnswer? _answerFor(Object? wire) {
+    for (final a in SafetyAnswer.values) {
+      if (a.wire == wire) return a;
+    }
+    return null;
+  }
+
+  Future<void> _say(SafetyAnswer answer) async {
     if (_sendingAnswer != null) return;
     setState(() {
       _sendingAnswer = answer;
       _answerError = null;
     });
+    // "I need help" tells the responding team where to come: the fix this
+    // screen has been warming up, or none, and the server uses the last one
+    // the phone sent.
+    final at = answer == SafetyAnswer.needHelp ? _me : null;
     try {
-      await _api.respondToAlert(widget.areaId, answer.wire);
+      await _api.respondToAlert(
+        widget.areaId,
+        answer.wire,
+        lat: at?.latitude,
+        lng: at?.longitude,
+        accuracyM: at?.accuracy,
+      );
       if (!mounted) return;
       setState(() {
         _answer = answer;
@@ -190,39 +210,59 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     );
   }
 
-  String get _sentence {
-    final at = DateTime.tryParse('${_area?['reported_at']}')?.toLocal();
-    final metres = kNeighbourAlertMetres.round();
-    final street = _street;
-    if (street == null) {
-      return at == null
-          ? t('Someone within {m} metres reported a fire near you.', {
-              'm': metres,
-            })
-          : t('Someone within {m} metres reported a fire near you {ago}.', {
-              'm': metres,
-              'ago': _ago(at),
-            });
-    }
-    return at == null
-        ? t('Someone within {m} metres reported a fire on {street}.', {
-            'm': metres,
-            'street': street,
-          })
-        : t('Someone within {m} metres reported a fire on {street} {ago}.', {
-            'm': metres,
-            'street': street,
-            'ago': _ago(at),
-          });
+  /// "Near F. Victor Street · 80 m from you": the card's eyebrow, in the
+  /// accent ink on both grounds (6 November list; Figma CIT-10).
+  String get _where {
+    final away = _metresAway;
+    final name = fireName(_area?['designation'] as String?);
+    final parts = [
+      if (name.isNotEmpty) name,
+      if (away != null)
+        t('{distance} from you', {
+          'distance': away < 1000
+              ? '${away.round()} m'
+              : '${(away / 1000).toStringAsFixed(1)} km',
+        }),
+    ];
+    return parts.isEmpty ? t('Nearby') : parts.join(' · ');
   }
 
-  static String _ago(DateTime at) {
-    final m = DateTime.now().difference(at).inMinutes;
-    if (m < 1) return t('just now');
-    if (m == 1) return t('a minute ago');
-    if (m < 60) return t('{n} minutes ago', {'n': m});
-    final h = m ~/ 60;
-    return h == 1 ? t('an hour ago') : t('{n} hours ago', {'n': h});
+  /// "F. Victor Street" from "Near F. Victor Street corner Tramo Street", or
+  /// the phone's own street lookup.
+  String? get _streetName {
+    var name = ((_area?['designation'] as String?) ?? '').trim();
+    if (!name.startsWith('Near ')) return _street;
+    name = name.substring(5);
+    final corner = name.indexOf(' corner ');
+    if (corner > 0) name = name.substring(0, corner);
+    return name.isEmpty ? _street : name;
+  }
+
+  /// "F. Victor Street, Barangay 76 · 9:41 PM": where, from the server's
+  /// place line (the eyebrow already says "near"), and when it was reported.
+  String get _place {
+    var line = ((_area?['place_line'] as String?) ?? '').trim();
+    if (line.startsWith('Near ')) line = line.substring(5);
+    line = line.isEmpty ? (_street ?? '') : fireName(line);
+    final at = DateTime.tryParse('${_area?['reported_at']}')?.toLocal();
+    return [
+      if (line.isNotEmpty) line,
+      if (at != null) clockText(at),
+    ].join(' · ');
+  }
+
+  String get _footnote {
+    final street = _streetName;
+    return street == null
+        ? t(
+            'Ignore stops alerts for this fire. Report opens the camera so '
+            'your photo and location join this fire.',
+          )
+        : t(
+            'Ignore stops alerts for this fire. Report opens the camera so '
+            'your photo and location join the fire near {street}.',
+            {'street': street},
+          );
   }
 
   void _yes() {
@@ -271,241 +311,93 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
   @override
   Widget build(BuildContext context) => FullBleed(child: _fullScreen(context));
 
-  /// The screen, filling a tablet (v1.12.43: maps full, the rest
-  /// centred).
   Widget _fullScreen(BuildContext context) {
+    final pal = context.pal;
+    final asking = _choices.isNotEmpty || _answer != null;
     return Scaffold(
-      backgroundColor: context.pal.background,
+      backgroundColor: pal.background,
       body: SafeArea(
         child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+          padding: const EdgeInsets.fromLTRB(24, 36, 24, 30),
+          gap: 24,
           content: [
-            Align(alignment: Alignment.centerLeft, child: _alertChip()),
-            const SizedBox(height: 24),
-            ..._whereLine(),
-            Text(t('DO YOU SEE IT TOO?'), style: context.type.display),
-            const SizedBox(height: 14),
-            AlarmStatusBanner(
-              AlarmStatus.of(_area),
-              compact: true,
-              showNone: false,
-              spacing: 14,
-            ),
-            Text(_sentence, style: context.type.body),
-            const SizedBox(height: 26),
+            _badges(),
+            const SizedBox(height: 16),
             _proximityMap(),
-            const SizedBox(height: 26),
-            Panel(
-              radius: AppRadius.card,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(AppIcons.info, size: 18, color: context.pal.accent),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      t(
-                        'Confirming takes you through the same photo step, so '
-                        'your answer becomes a real report — not just a tap.',
-                      ),
-                      style: context.type.caption.copyWith(
-                        color: context.pal.label,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 16),
+            SafetyPromptCard(
+              eyebrow: _where,
+              // Near *you*: the server finds neighbours by where their phone
+              // last was, not by a home address.
+              title: t('Fire reported near you'),
+              place: _place,
+              onReport: _yes,
+              onIgnore: _no,
+              ignoring: _sending,
+              onSafety: asking ? _say : null,
+              choices: _choices,
+              answer: _answer,
+              answeredAt: _answeredAt == null
+                  ? null
+                  : clockText(_answeredAt!),
+              pendingAnswer: _sendingAnswer,
+              safetyError: _answerError,
+              onCall911: _call911,
             ),
-            if (_maySaySafe || _answer != null) ...[
-              const SizedBox(height: 26),
-              SafetyQuestion(
-                choices: const [SafetyAnswer.safe],
-                onAnswer: _saySafe,
-                answer: _answer,
-                answeredAt: _answeredAt == null
-                    ? null
-                    : clockText(_answeredAt!),
-                pendingAnswer: _sendingAnswer,
-                error: _answerError,
-              ),
-              if (_answer == null)
-                TextLink(t('Need help now? Call 911'), onTap: _call911),
-            ],
-          ],
-          footer: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppButton(t('Yes, I can see it'), height: 54, onPressed: _yes),
-              const SizedBox(height: 12),
-              // Saying they are safe already stopped the alerts.
-              if (_answer != null)
-                AppButton.secondary(
-                  t('Close'),
-                  height: 48,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                )
-              else
-                AppButton.secondary(
-                  t('No, and stop asking about this'),
-                  height: 48,
-                  busy: _sending,
-                  onPressed: _sending ? null : _no,
+            // A server that does not take "I need help" yet: 911 is the way.
+            if (_answer == null &&
+                _choices.isNotEmpty &&
+                !_choices.contains(SafetyAnswer.needHelp))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextLink(
+                  t('Need help now? Call 911'),
+                  onTap: _call911,
                 ),
-            ],
-          ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              _footnote,
+              style: context.type.caption.copyWith(color: pal.label),
+            ),
+          ],
+          // Answered, the card says what happened; this takes them on.
+          footer: _answer == null
+              ? const SizedBox.shrink()
+              : AppButton.secondary(
+                  t('Back to map'),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
         ),
       ),
     );
   }
 
-  /// "AREA 1.2 · 200 M FROM YOU" over the title, in the accent ink, as the
-  /// Figma's nearby alert (10, 10B) has it on both grounds. It was a dark
-  /// chip on the map, which the light ground left dark on dark.
-  List<Widget> _whereLine() {
-    final away = _metresAway;
-    final area = fireName(_area?['designation'] as String?);
-    final parts = [
-      if (area.isNotEmpty) area.toUpperCase(),
-      if (away != null)
-        t('{distance} FROM YOU', {
-          'distance': away < 1000
-              ? '${away.round()} M'
-              : '${(away / 1000).toStringAsFixed(1)} KM',
-        }),
-    ];
-    if (parts.isEmpty) return const [];
-    return [
-      Text(
-        parts.join(' · '),
-        style: context.type.tag.copyWith(
-          color: context.pal.accentInk,
-          letterSpacing: 0.8,
-        ),
-      ),
-      const SizedBox(height: 8),
-    ];
-  }
-
-  Widget _alertChip() {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 28),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: context.pal.live.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        border: Border.all(color: context.pal.live.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  /// "Nearby alert", and BFP's alarm level beside it once there is one
+  /// (22 Nov 2026: the alarm status is seen everywhere).
+  Widget _badges() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const LiveDot(size: 7),
-          const SizedBox(width: 8),
-          // Flexible: at 320 wide and a large font it ran 16 px off.
-          Flexible(
-            child: Text(
-              t('NEARBY FIRE ALERT'),
-              style: context.type.tag.copyWith(color: context.pal.live),
-            ),
-          ),
+          StatusBadge(t('Nearby alert'), tone: context.pal.accent),
+          AlarmBadge(AlarmStatus.of(_area)),
         ],
       ),
     );
   }
 
-  /// The reported area, the 100 m its neighbours are asked from, and you.
+  /// The fire's 100 m, the fire and you (Figma CIT-10).
   Widget _proximityMap() {
-    final c = _centre;
     final me = _me;
-    // Shorter with "Are you safe?" below it, so "Yes" and "No" stay on a
-    // phone's screen. The 100 m circle still fits.
-    return Container(
-      height: _maySaySafe || _answer != null ? 150 : 226,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: context.pal.background,
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        border: Border.all(color: context.pal.line),
-      ),
-      child: c == null
-          ? LoadingView(
-              label: t('Loading the map'),
-              mark: false,
-              scrollable: false,
-            )
-          : Stack(
-              children: [
-                FlutterMap(
-                  options: MapOptions(
-                    initialCenter: c,
-                    // ~2 m a pixel: the 100 m circle is ~95 px across.
-                    initialZoom: 16.1,
-                    backgroundColor: context.pal.background,
-                    interactionOptions: kMapGestures,
-                    onMapEvent: _follow.onMapEvent,
-                  ),
-                  children: [
-                    MapTiles.layer(light: context.pal.isLight),
-                    CircleLayer(
-                      circles: [
-                        MapAreas.incidentRadius(
-                          context.pal,
-                          c,
-                          metres: kNeighbourAlertMetres,
-                        ),
-                      ],
-                    ),
-                    FireRipple(centres: [c]),
-                    MarkerLayer(
-                      rotate: true,
-                      markers: [
-                        Marker(
-                          point: c,
-                          width: 22,
-                          height: 22,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: context.pal.live,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: context.pal.surfaceSolid,
-                                width: 3,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (me != null)
-                          Marker(
-                            point: LatLng(me.latitude, me.longitude),
-                            width: 16,
-                            height: 16,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: context.pal.accent,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: context.pal.surfaceSolid,
-                                  width: 2.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    YouAreHereLayer(follow: _follow),
-                    MapLocationButtons(
-                      follow: _follow,
-                      alignment: Alignment.bottomRight,
-                      padding: const EdgeInsets.all(8),
-                    ),
-                    MapTiles.attribution(
-                      alignment: AttributionAlignment.bottomRight,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    return ProximityMap(
+      fire: _centre,
+      you: me == null ? null : LatLng(me.latitude, me.longitude),
+      metres: kNeighbourAlertMetres,
+      label: _streetName ?? t('Incident'),
     );
   }
 }

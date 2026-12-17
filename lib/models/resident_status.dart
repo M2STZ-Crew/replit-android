@@ -48,4 +48,9 @@ Color residentTone(String status, AppPalette pal) => switch (status) {
 
 /// Finished, one way or another: nothing is coming and nothing can be added.
 bool residentOver(String status) =>
-    const {'fire_out', 'rejected', 'merged'}.contains(status);
+    const {'fire_out', 'rejected', 'declined', 'merged'}.contains(status);
+
+/// Closed with no fire: not confirmed, or declined on scene (Figma CIT-09B,
+/// "Report closed · no emergency found").
+bool residentNoFire(String status) =>
+    const {'rejected', 'declined'}.contains(status);

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../api/session.dart';
 import '../theme.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import 'i18n.dart';
 
@@ -105,6 +107,74 @@ class _Segment extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Settings' Language row (Figma CIT-14): the language in use on the right,
+/// and a tap opens the picker (CIT-14L). The same row as Theme's.
+///
+/// The plate draws Figma's open book (Material Symbols "menu_book", in the
+/// icon font since v1.12.70).
+class LanguageRow extends StatelessWidget {
+  const LanguageRow({super.key, this.api});
+
+  final ApiClient? api;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: LanguageChoice.current,
+      builder: (context, chosen, _) => ListRow(
+        key: const ValueKey('language-row'),
+        leading: const IconPlate(AppIcons.menuBook),
+        title: t('Language'),
+        subtitle: t('Your alerts come in the same language'),
+        trailing: RowValue(chosen.label),
+        onTap: () => showLanguagePicker(context, api: api),
+      ),
+    );
+  }
+}
+
+Future<void> showLanguagePicker(BuildContext context, {ApiClient? api}) =>
+    showFrameSheet<void>(context, builder: (_) => LanguageSheet(api: api));
+
+/// The language picker (Figma CIT-14L): English or Tagalog, the chosen one
+/// ticked. Picking one closes it.
+class LanguageSheet extends StatelessWidget {
+  const LanguageSheet({super.key, this.api});
+
+  final ApiClient? api;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: LanguageChoice.current,
+      builder: (context, chosen, _) => SheetFrame(
+        children: [
+          Semantics(
+            header: true,
+            child: Text(t('LANGUAGE'), style: context.type.title),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            t('Changes the words on every screen.'),
+            style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+          ),
+          for (final language in AppLanguage.values) ...[
+            const SizedBox(height: 12),
+            SettingOption(
+              title: language.label,
+              selected: language == chosen,
+              onTap: () async {
+                await LanguageSwitch.choose(language, api: api);
+                if (context.mounted) Navigator.of(context).maybePop();
+              },
+            ),
+          ],
+        ],
       ),
     );
   }

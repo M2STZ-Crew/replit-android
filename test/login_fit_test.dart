@@ -74,15 +74,15 @@ void main() {
     expect(position.maxScrollExtent, 0);
     expect(title(tester), 16 + 48);
 
-    // Plenty of room: the title sits 120 down, as in the frame, and the
+    // Plenty of room: the title sits 138 down, as in Figma CIT-02, and the
     // footer at the foot of the screen.
     const tall = 2000.0;
     position = await open(tester, const Size(402, tall));
     expect(position.maxScrollExtent, 0);
-    expect(title(tester), 120);
+    expect(title(tester), 138);
     expect(
-      tester.getBottomLeft(find.text('REGISTER HERE')).dy,
-      inInclusiveRange(tall - 28 - 24, tall - 28),
+      tester.getBottomLeft(find.text(_affiliate)).dy,
+      inInclusiveRange(tall - 26 - 30, tall - 26),
     );
   });
 
@@ -93,10 +93,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(position.maxScrollExtent, greaterThan(0));
     await tester.scrollUntilVisible(
-      find.text('REGISTER HERE'),
+      find.text(_affiliate),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('REGISTER HERE'), findsOneWidget);
+    expect(find.text(_affiliate), findsOneWidget);
   });
 }
+
+const _affiliate = 'Want to be an affiliate? Register here';

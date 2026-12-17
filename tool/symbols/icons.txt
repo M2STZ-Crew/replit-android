@@ -135,3 +135,7 @@ fire_extinguisher
 front_hand
 send
 trending_up
+
+# Citizen redesign (v1.12.70): the alarm level badge and banner, the Language row
+sensors
+menu_book

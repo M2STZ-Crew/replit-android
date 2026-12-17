@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../theme_choice.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
-import 'field_ops.dart';
+import 'design.dart';
 
 /// Settings' Theme row: what is picked, and the picker under it (Figma 14T,
 /// "SETTINGS · THEME PICKER (overlay)"), with System added on 12 November
@@ -24,8 +24,8 @@ class ThemeRow extends StatelessWidget {
         subtitle: pick == ThemePick.system
             ? t('Follows your phone, light or dark')
             : t('Light or dark screens'),
+        // Figma CIT-14: the value on the right, no chevron.
         trailing: RowValue(t(pick.label)),
-        chevron: true,
         onTap: () => showThemePicker(context),
       ),
     );
@@ -44,20 +44,21 @@ class ThemeSheet extends StatelessWidget {
     return ValueListenableBuilder<ThemePick>(
       valueListenable: ThemeChoice.pick,
       builder: (context, picked, _) => SheetFrame(
+        // Figma CIT-14T: the title, the line under it, then each option, 12
+        // apart.
         children: [
           Semantics(
             header: true,
-            child: Text(t('THEME'), style: context.type.heading2),
+            child: Text(t('THEME'), style: context.type.title),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Text(
             t('Light or dark screens. The map keeps its own style.'),
-            style: context.type.body,
+            style: context.type.bodySm.copyWith(color: context.pal.textSoft),
           ),
-          const SizedBox(height: 16),
           for (final pick in ThemePick.values) ...[
-            if (pick != ThemePick.values.first) const SizedBox(height: 8),
-            ChoiceRow(
+            const SizedBox(height: 12),
+            SettingOption(
               title: t(pick.label),
               meta: pick == ThemePick.system
                   ? t('Follows your phone, light or dark')

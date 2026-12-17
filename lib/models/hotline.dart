@@ -11,7 +11,7 @@ enum HotlineCategory {
   fire('Fire'),
   medical('Medical'),
   police('Police'),
-  pasay('Pasay');
+  pasay('My city');
 
   const HotlineCategory(this.label);
 
@@ -106,7 +106,7 @@ List<Hotline> kHotlines = [
         'Philippines. Call this for immediate police, fire, or medical response.',
     displayNumber: '911',
     dialNumber: '911',
-    icon: AppIcons.e911Emergency,
+    icon: AppIcons.call,
     tone: HotlineTone.emergency,
     category: HotlineCategory.all,
     featured: true,
@@ -143,7 +143,7 @@ List<Hotline> kHotlines = [
         'operations for incidents within the city.',
     displayNumber: '(02) 8833-8534',
     dialNumber: '0288338534',
-    icon: AppIcons.healthAndSafety,
+    icon: AppIcons.accountBalance,
     tone: HotlineTone.barangay,
     category: HotlineCategory.pasay,
   ),

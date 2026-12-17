@@ -12,13 +12,19 @@ import '../widgets/app_icons.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/live_position.dart';
 import '../location/sos_location.dart';
+import '../models/area_view.dart';
+import '../models/field_ops.dart';
 import '../models/resident_status.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/map_layers.dart';
+import '../widgets/map_marker.dart';
 import '../widgets/map_tiles.dart';
 import '../widgets/report_gate.dart';
+import 'guide_screen.dart';
 import 'live_update_screen.dart';
+import '../widgets/coordinator_kit.dart';
+import '../widgets/proximity_map.dart';
 import '../widgets/fire_type_row.dart';
 import '../widgets/you_are_here.dart';
 import '../widgets/loading.dart';
@@ -92,6 +98,12 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
 
   /// A fresh fix, taken as the screen opens.
   final SosLocation _fresh = SosLocation.instance;
+
+  /// GET /areas/{id}/fire-out-vote (backend v1.12.55): whether this resident
+  /// may say the fire looks out, and when they did. Asked only while
+  /// responders are on scene; null from an older server.
+  Map<String, dynamic>? _vote;
+  bool _voting = false;
 
   @override
   void initState() {
@@ -180,10 +192,25 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
         _error = null;
       });
       if (!_geocoded) _lookUpPlace();
+      unawaited(_loadVote());
     } catch (_) {
       if (mounted && _area == null) {
         setState(() => _error = 'Could not load this area. Check your signal.');
       }
+    }
+  }
+
+  /// The vote is only for a fire with responders on scene (Figma CIT-22).
+  Future<void> _loadVote() async {
+    if (_status != 'arrived') {
+      if (_vote != null && mounted) setState(() => _vote = null);
+      return;
+    }
+    try {
+      final vote = await _api.getFireOutVote(widget.areaId);
+      if (mounted) setState(() => _vote = vote);
+    } catch (_) {
+      // No signal: the screen keeps what it had.
     }
   }
 
@@ -229,6 +256,20 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     }
   }
 
+  /// The title (Figma CIT-05): the geocoder's street, else the street the
+  /// fire is named after — "Near F. Victor Street" and "F. Victor Street
+  /// corner Taft Avenue" both give "F. Victor Street".
+  String get _title {
+    final street = _street;
+    if (street != null) return street;
+    var name = ((_area?['designation'] as String?) ?? widget.designation ?? '')
+        .trim();
+    if (name.startsWith('Near ')) name = name.substring(5);
+    final corner = name.indexOf(' corner ');
+    if (corner > 0) name = name.substring(0, corner);
+    return name.isEmpty || name.startsWith('Area ') ? t('Incident') : name;
+  }
+
   /// "Near F. Victor Street, Barangay 76 Zone 10, Pasay" (backend v1.12.45).
   String? get _placeLine {
     final line = (_area?['place_line'] as String?)?.trim();
@@ -260,6 +301,29 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
 
   int get _reports => (_area?['report_count'] as num?)?.toInt() ?? 0;
 
+  /// The server's own radius for the vote, 100 m (backend v1.12.55).
+  double get _voteMetres =>
+      (_vote?['radius_m'] as num?)?.toDouble() ?? kNearFireMetres;
+
+  /// This resident already said the fire looks out (Figma CIT-22B).
+  bool get _voted => _status == 'arrived' && _vote?['voted_at'] != null;
+
+  /// Responders are on scene and the resident is within 100 m: they may say
+  /// the fire looks out (Figma CIT-22). The server checks the distance again.
+  bool get _mayVote {
+    final away = _metresAway;
+    return _status == 'arrived' &&
+        _vote?['open'] == true &&
+        !_voted &&
+        away != null &&
+        away <= _voteMetres;
+  }
+
+  bool get _onScene => _mayVote || _voted;
+
+  static DateTime? _at(Object? iso) =>
+      iso is String ? DateTime.tryParse(iso)?.toLocal() : null;
+
   static String _distance(double m) => formatDistance(m);
 
   static String _meaning(String status) => switch (status) {
@@ -279,6 +343,55 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     SosLocation.instance.warmUp();
     // "Reporting paused" instead, when the phone knows it is (v1.12.52).
     openReportCamera(context);
+  }
+
+  void _openGuides() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const GuideScreen()));
+  }
+
+  /// "Fire looks out" (Figma CIT-22): sent from where the phone is now.
+  Future<void> _voteFireOut() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final here = _here;
+    if (here == null) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            t('Turn on location so RepLiT can check you are near the fire.'),
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _voting = true);
+    try {
+      final vote = await _api.voteFireOut(
+        widget.areaId,
+        lat: here.latitude,
+        lng: here.longitude,
+        accuracyM: LivePosition.instance.accuracy,
+      );
+      if (mounted) setState(() => _vote = vote);
+    } on ApiException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(switch (e.code) {
+            'too_far' => t(
+              'You are more than 100 m from the fire, so your vote was not sent.',
+            ),
+            'not_on_scene' => t(
+              'Responders are no longer on scene, so your vote was not sent.',
+            ),
+            _ => e.message,
+          }),
+        ),
+      );
+      if (e.code == 'not_on_scene') unawaited(_load());
+    } finally {
+      if (mounted) setState(() => _voting = false);
+    }
   }
 
   void _followMine() {
@@ -310,14 +423,19 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       backgroundColor: context.pal.background,
       body: SafeArea(
         child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 30),
+          padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
           content: [
             Row(
               children: [
                 const BackWell(),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Eyebrow(designation, color: context.pal.accent),
+                  child: Eyebrow(
+                    _onScene
+                        ? '$designation · ${residentWord('arrived')}'
+                        : designation,
+                    color: context.pal.accent,
+                  ),
                 ),
               ],
             ),
@@ -329,10 +447,12 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
                       padding: const EdgeInsets.only(top: 40),
                       child: Text(_error!, style: context.type.body),
                     )
+            else if (_onScene)
+              ..._onSceneDetails()
             else
               ..._details(),
           ],
-          footer: _footer(),
+          footer: _onScene ? _onSceneFooter() : _footer(),
         ),
       ),
     );
@@ -342,14 +462,11 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     final away = _metresAway;
     final tone = residentTone(_status, context.pal);
     return [
-      Text(
-        (_street ?? t('Incident')).toUpperCase(),
-        style: context.type.heading1,
-      ),
+      Text(_title.toUpperCase(), style: context.type.heading1),
       const SizedBox(height: 6),
       // The server's full place (v1.12.45): street, barangay, district,
       // city; else what the phone's geocoder said.
-      Text(_placeLine ?? _place ?? t('Pasay City'), style: context.type.body),
+      Text(_placeLine ?? _place ?? t('Metro Manila'), style: context.type.body),
       const SizedBox(height: 18),
       // Close enough to be in danger: what to do, before anything else.
       if (_near) ...[
@@ -383,6 +500,137 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       const SizedBox(height: 20),
       _progress(),
     ];
+  }
+
+  /// Figma CIT-22, and CIT-22B once this resident has voted: responders are
+  /// on scene and the resident is within 100 m of the fire.
+  List<Widget> _onSceneDetails() {
+    final away = _metresAway;
+    final soft = context.type.bodySm.copyWith(color: context.pal.textSoft);
+    return [
+      Text(_title.toUpperCase(), style: context.type.heading1),
+      const SizedBox(height: 6),
+      Text(
+        away == null
+            ? t('Fire Incident')
+            : '${t('Fire Incident')} | ${_distance(away).toUpperCase()}',
+        style: context.type.body,
+      ),
+      const SizedBox(height: 18),
+      ProximityMap(
+        fire: _centre,
+        you: _here,
+        metres: _voteMetres,
+        label: _title,
+        height: 240,
+        radius: AppRadius.panel,
+      ),
+      const SizedBox(height: 16),
+      _onSceneCard(),
+      const SizedBox(height: 8),
+      if (!_voted) ...[
+        ListRow(
+          title: t('Read fire safety guides'),
+          chevron: true,
+          onTap: _openGuides,
+        ),
+        const SizedBox(height: 16),
+      ],
+      LifecycleRail(status: (_area?['status'] as String?) ?? 'arrived'),
+      if (_voted) ...[
+        const SizedBox(height: 16),
+        _voteSent(),
+      ] else ...[
+        const SizedBox(height: 8),
+        Text(
+          t('You are within 100 m of the fire near {street}.', {
+            'street': _title,
+          }),
+          style: soft,
+        ),
+        const SizedBox(height: 14),
+        Text(
+          t(
+            'Only tap if you can see the fire is out. The Captain still decides.',
+          ),
+          style: soft,
+        ),
+      ],
+    ];
+  }
+
+  /// "Responders are on scene" and when they arrived, with what is burning
+  /// once the first fire team on scene has said.
+  Widget _onSceneCard() {
+    final arrived = _at(_vote?['arrived_at']);
+    final fire = FireType.fromWire(_area?['fire_type']);
+    final facts = [
+      if (arrived != null) t('Arrived {time}', {'time': clockText(arrived)}),
+      if (fire != null) t('fire type: {type}', {'type': t(fire.label)}),
+    ].join(' · ');
+    return Panel(
+      padding: const EdgeInsets.all(18),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t('Responders are on scene').toUpperCase(),
+                style: context.type.cardTitle.copyWith(height: 16 / 14),
+              ),
+              if (facts.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(facts, style: context.type.detail),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Figma CIT-22B: the vote went in, and how many nearby said the same in
+  /// the server's window.
+  Widget _voteSent() {
+    final at = _at(_vote?['voted_at']);
+    final n = (_vote?['votes'] as num?)?.toInt() ?? 0;
+    final captain = t(
+      'The Captain marks fire out once it is confirmed on scene.',
+    );
+    final body = switch (n) {
+      <= 0 => captain,
+      1 => '${t('1 resident nearby says the fire looks out.')} $captain',
+      _ =>
+        '${t('{n} residents nearby say the fire looks out.', {'n': n})} $captain',
+    };
+    return InlineAlert(
+      key: const ValueKey('fire-out-vote-sent'),
+      tone: AlertTone.success,
+      icon: AppIcons.check,
+      title: at == null
+          ? t('Sent — thank you')
+          : t('Sent {time} — thank you', {'time': clockText(at)}),
+      body: body,
+    );
+  }
+
+  Widget _onSceneFooter() {
+    if (_voted) {
+      return AppButton.secondary(
+        t('Back to map'),
+        onPressed: () => Navigator.of(context).maybePop(),
+      );
+    }
+    return AppButton(
+      t('Fire looks out'),
+      run: true,
+      busy: _voting,
+      onPressed: _voting ? null : _voteFireOut,
+    );
   }
 
   /// The area's centre and the 50 m it gathers reports from.
@@ -422,18 +670,9 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
             markers: [
               Marker(
                 point: c,
-                width: 18,
-                height: 18,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: context.pal.live,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: context.pal.surfaceSolid,
-                      width: 3,
-                    ),
-                  ),
-                ),
+                width: MapMarker.target,
+                height: MapMarker.target,
+                child: MapMarker(kind: MapMarkerKind.incident, label: _title),
               ),
             ],
           ),
@@ -486,8 +725,8 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: i < filled
-                        ? context.pal.accent
-                        : context.pal.lineStrong,
+                        ? AppColors.gradientStart
+                        : context.pal.borderStrong,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -537,8 +776,8 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
                     height: 4,
                     decoration: BoxDecoration(
                       color: i <= at
-                          ? context.pal.accent
-                          : context.pal.lineStrong,
+                          ? AppColors.gradientStart
+                          : context.pal.borderStrong,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -550,7 +789,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
         const SizedBox(height: 12),
         Text(residentWord(_status).toUpperCase(), style: context.type.subtitle),
         const SizedBox(height: 5),
-        Text(_meaning(_status), style: context.type.detail),
+        Text(
+          _meaning(_status),
+          style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+        ),
       ],
     );
   }
@@ -674,20 +916,32 @@ class _Fact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     final t = tone;
+    // Figma CIT-05: dark draws the status in its tone at 16 % inside 45 %;
+    // light fills the chip with it, under white (color/alarm/on-raised).
+    final solid = t == null || !pal.isLight
+        ? null
+        : t == pal.live
+        ? pal.liveSolid
+        : t;
     return Container(
       constraints: const BoxConstraints(minHeight: 28),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: t == null ? context.pal.glass : t.withValues(alpha: 0.16),
+        color: t == null
+            ? pal.surfaceGlass
+            : solid ?? t.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(AppRadius.chip),
         border: Border.all(
-          color: t == null ? context.pal.line : t.withValues(alpha: 0.45),
+          color: t == null ? pal.line : solid ?? t.withValues(alpha: 0.45),
         ),
       ),
       child: Text(
         text.toUpperCase(),
-        style: context.type.tag.copyWith(color: t ?? context.pal.textSoft),
+        style: context.type.tag.copyWith(
+          color: solid != null ? Colors.white : t ?? pal.textSoft,
+        ),
       ),
     );
   }
@@ -707,31 +961,44 @@ class _Score extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
+          // The figure at the right edge (Figma CIT-05), whatever the name
+          // leaves of its half.
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
+            Flexible(
               child: Text(
                 label,
                 style: context.type.label.copyWith(color: context.pal.textSoft),
               ),
             ),
             const SizedBox(width: 12),
-            Flexible(
+            Expanded(
               child: Text(
                 value,
                 textAlign: TextAlign.right,
-                style: context.type.caption,
+                style: context.type.caption.copyWith(color: context.pal.label),
               ),
             ),
           ],
         ),
         const SizedBox(height: 7),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(2),
-          child: LinearProgressIndicator(
-            value: fraction.clamp(0, 1),
-            minHeight: 4,
-            backgroundColor: context.pal.lineStrong,
-            color: context.pal.accent,
+        Container(
+          height: 4,
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: context.pal.borderStrong,
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: FractionallySizedBox(
+            widthFactor: fraction.clamp(0.0, 1.0).toDouble(),
+            heightFactor: 1,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.gradientStart,
+                borderRadius: BorderRadius.all(Radius.circular(2)),
+              ),
+            ),
           ),
         ),
       ],

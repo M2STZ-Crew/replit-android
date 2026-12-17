@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/field_ops.dart';
+import '../privacy/contact_mask.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
@@ -131,6 +133,7 @@ class ChoiceRow extends StatelessWidget {
     this.tint,
     this.leading,
     this.multiple = false,
+    this.tile = false,
   });
 
   final String title;
@@ -139,6 +142,9 @@ class ChoiceRow extends StatelessWidget {
   /// The Icon plate's glyph; with [tint] it takes the tone's plate and edge.
   final IconData? icon;
   final Color? tint;
+
+  /// The plate as a solid tile on the light ground ([IconPlate.tile]).
+  final bool tile;
 
   /// A leading widget in place of the Icon plate (an Agency plate).
   final Widget? leading;
@@ -154,7 +160,8 @@ class ChoiceRow extends StatelessWidget {
     final enabled = onTap != null;
     final shape = BorderRadius.circular(AppRadius.control);
     final lead =
-        leading ?? (icon == null ? null : IconPlate(icon!, tint: tint));
+        leading ??
+        (icon == null ? null : IconPlate(icon!, tint: tint, tile: tile));
     return Semantics(
       button: true,
       enabled: enabled,
@@ -389,16 +396,15 @@ class _SafetyResult extends StatelessWidget {
         pal.ok,
         AppIcons.healthAndSafety,
         t('You’re marked safe · {at}', {'at': at}),
-        t('Recorded for this fire. You won’t be alerted about it again.'),
+        t('Counted in this fire’s safety roll call.'),
       ),
+      // The Coordinator and the units on scene see it (decided 14 Dec
+      // 2026), so the words name the team, not the Captain alone.
       SafetyAnswer.needHelp => (
         pal.live,
         AppIcons.frontHand,
         t('Help requested · {at}', {'at': at}),
-        t(
-          'The responding Captain now sees your location and phone '
-          'number. In danger right now? Call 911.',
-        ),
+        t('The responding team now sees your location and phone number.'),
       ),
       SafetyAnswer.notInArea => (
         null,
@@ -420,7 +426,7 @@ class _SafetyResult extends StatelessWidget {
         ),
         child: Row(
           children: [
-            IconPlate(icon, tint: tone),
+            IconPlate(icon, tint: tone, tile: true),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -464,6 +470,8 @@ class SafetyPromptCard extends StatelessWidget {
     this.answeredAt,
     this.pendingAnswer,
     this.safetyError,
+    this.choices = SafetyAnswer.values,
+    this.onCall911,
   });
 
   /// "Area 1.2 · 80 m from you".
@@ -491,6 +499,12 @@ class SafetyPromptCard extends StatelessWidget {
 
   /// Why the last answer did not save; the choices stay open to try again.
   final String? safetyError;
+
+  /// The answers on offer: only those the server takes ([SafetyQuestion]).
+  final List<SafetyAnswer> choices;
+
+  /// Dials 911 from a "Help requested" result.
+  final VoidCallback? onCall911;
 
   @override
   Widget build(BuildContext context) {
@@ -559,10 +573,12 @@ class SafetyPromptCard extends StatelessWidget {
             const SizedBox(height: 14),
             SafetyQuestion(
               onAnswer: onSafety!,
+              choices: choices,
               answer: answer,
               answeredAt: answeredAt,
               pendingAnswer: pendingAnswer,
               error: safetyError,
+              onCall911: onCall911,
             ),
           ],
         ],
@@ -586,10 +602,14 @@ class SafetyQuestion extends StatelessWidget {
     this.answeredAt,
     this.pendingAnswer,
     this.error,
+    this.onCall911,
   });
 
   final ValueChanged<SafetyAnswer> onAnswer;
   final List<SafetyAnswer> choices;
+
+  /// Dials 911 under a "Help requested" result.
+  final VoidCallback? onCall911;
 
   /// The answer the server has recorded, and when ("9:43").
   final SafetyAnswer? answer;
@@ -605,19 +625,19 @@ class SafetyQuestion extends StatelessWidget {
     (
       SafetyAnswer.safe,
       'I am safe',
-      'Tell responders you are out of danger',
+      'Counts you in the roll call',
       AppIcons.healthAndSafety,
     ),
     (
       SafetyAnswer.needHelp,
       'I need help',
-      'The responding Captain sees where you are',
+      'The responding team sees where you are',
       AppIcons.frontHand,
     ),
     (
       SafetyAnswer.notInArea,
       'Not in the area',
-      'No more alerts for this incident',
+      'Recorded for this fire. You won’t be alerted about it again.',
       AppIcons.locationOff,
     ),
   ];
@@ -636,9 +656,17 @@ class SafetyQuestion extends StatelessWidget {
           style: context.type.label.copyWith(color: pal.textSoft),
         ),
         const SizedBox(height: 8),
-        if (answer != null)
-          _SafetyResult(answer: answer!, at: answeredAt ?? '')
-        else ...[
+        if (answer != null) ...[
+          _SafetyResult(answer: answer!, at: answeredAt ?? ''),
+          if (answer == SafetyAnswer.needHelp && onCall911 != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextLink(
+                t('In danger right now? Call 911'),
+                onTap: onCall911!,
+              ),
+            ),
+        ] else ...[
           for (final (i, (value, label, meta, icon)) in rows.indexed) ...[
             if (i > 0) const SizedBox(height: 8),
             ChoiceRow(
@@ -651,6 +679,7 @@ class SafetyQuestion extends StatelessWidget {
                 SafetyAnswer.notInArea => null,
               },
               selected: pendingAnswer == value,
+              tile: true,
               onTap: sending ? null : () => onAnswer(value),
             ),
           ],
@@ -770,10 +799,15 @@ class SafetyRollCallStrip extends StatelessWidget {
   }
 }
 
-/// A resident's "I need help" on the responding Coordinator's screen (04 ·
-/// Help alert; PRD v13 §4.2, §9.4): where they are and how to reach them,
-/// with Call and Show on map. New until the Coordinator has seen it.
-class HelpAlertCard extends StatelessWidget {
+/// A resident's "I need help" on the screens of the team going to the fire
+/// (04 · Help alert; PRD v13 §4.2, §9.4): where they are and how to reach
+/// them, with Call and Show on map. 16 December 2026: the Coordinator and
+/// the units going see it ("Coordinator and units on scene"); no other
+/// resident ever does. New until this person has acted on it.
+///
+/// The number is masked until its eye is tapped (04 · Contact value
+/// (inline)): one tap shows it, one hides it, and Call works either way.
+class HelpAlertCard extends StatefulWidget {
   const HelpAlertCard({
     super.key,
     required this.raisedAt,
@@ -787,19 +821,56 @@ class HelpAlertCard extends StatelessWidget {
   /// "9:43 PM".
   final String raisedAt;
 
-  /// "62 m north-east of Area 1.2 · Leveriza Street".
+  /// "62 m north-east of the fire · Leveriza Street".
   final String where;
-  final String contact;
+
+  /// Their mobile number as the server sends it; null when they have none.
+  final String? contact;
   final VoidCallback? onCall;
   final VoidCallback? onShowOnMap;
 
-  /// When this Coordinator saw it; null while it is new.
+  /// When this person acted on it; null while it is new.
   final String? seenAt;
+
+  /// When this phone's user acted on each "I need help" (Call or Show on
+  /// map), by [HelpRequest.key], for this run of the app: the card is calm
+  /// on every screen after that.
+  static final Map<String, DateTime> actedOn = {};
+
+  /// Opens the phone app; tests replace it.
+  static Future<bool> Function(Uri uri) dial = launchUrl;
+
+  /// Calls [phone], or says it could not.
+  static Future<void> callResident(BuildContext context, String phone) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var ok = false;
+    try {
+      ok = await dial(Uri(scheme: 'tel', path: phone));
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(t('Could not open the phone app.'))),
+      );
+    }
+  }
+
+  @override
+  State<HelpAlertCard> createState() => _HelpAlertCardState();
+}
+
+class _HelpAlertCardState extends State<HelpAlertCard> {
+  /// The number shows in full.
+  bool _shown = false;
+
+  void _toggle() => setState(() => _shown = !_shown);
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final fresh = seenAt == null;
+    final fresh = widget.seenAt == null;
+    final contact = widget.contact;
     return Semantics(
       container: true,
       liveRegion: fresh,
@@ -816,7 +887,8 @@ class HelpAlertCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                IconPlate(AppIcons.frontHand, tint: pal.live),
+                // Figma's light Help alert: the solid red tile.
+                IconPlate(AppIcons.frontHand, tint: pal.live, tile: true),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -825,9 +897,9 @@ class HelpAlertCard extends StatelessWidget {
                       Eyebrow(
                         fresh
                             ? t('Need help · {raisedAt}', {
-                                'raisedAt': raisedAt,
+                                'raisedAt': widget.raisedAt,
                               })
-                            : t('Seen {seenAt}', {'seenAt': seenAt}),
+                            : t('Seen {seenAt}', {'seenAt': widget.seenAt}),
                         color: fresh ? pal.live : pal.label,
                       ),
                       const SizedBox(height: 2),
@@ -837,7 +909,7 @@ class HelpAlertCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        where,
+                        widget.where,
                         style: context.type.detail.copyWith(
                           color: pal.textSoft,
                         ),
@@ -847,30 +919,79 @@ class HelpAlertCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text(
-                  t('Contact'),
-                  style: context.type.detail.copyWith(color: pal.label),
-                ),
-                const Spacer(),
-                Text(
-                  contact,
-                  style: context.type.rowValue.copyWith(
-                    color: pal.onBackground,
+            // The eye answers taps over 44 px where Figma draws 32: 6 px
+            // above and below keep its 12 px gaps.
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  Text(
+                    t('Contact'),
+                    style: context.type.detail.copyWith(color: pal.label),
                   ),
-                ),
-              ],
+                  const Spacer(),
+                  if (contact == null)
+                    Text(
+                      t('No number on file'),
+                      style: context.type.bodySm.copyWith(color: pal.label),
+                    )
+                  else
+                    InkWell(
+                      key: const ValueKey('help-contact-eye'),
+                      onTap: _toggle,
+                      excludeFromSemantics: true,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            label: _shown
+                                ? ContactMask.spaced(contact)
+                                : t('Number ending in {last}', {
+                                    'last': ContactMask.lastFour(
+                                      contact,
+                                    ).split(' ').last,
+                                  }),
+                            excludeSemantics: true,
+                            child: Text(
+                              _shown
+                                  ? ContactMask.spaced(contact)
+                                  : ContactMask.lastFour(contact),
+                              style: context.type.bodySm.copyWith(
+                                color: pal.onBackground,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Semantics(
+                            button: true,
+                            label: _shown ? t('Hide number') : t('Show number'),
+                            onTap: _toggle,
+                            excludeSemantics: true,
+                            child: Icon(
+                              _shown
+                                  ? AppIcons.visibilityOff
+                                  : AppIcons.visibility,
+                              size: 18,
+                              color: pal.onBackground,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
                   child: AppButton.secondary(
                     t('Call'),
                     icon: AppIcons.call,
-                    onPressed: onCall,
+                    onPressed: widget.onCall,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -878,7 +999,7 @@ class HelpAlertCard extends StatelessWidget {
                   child: AppButton.secondary(
                     t('Show on map'),
                     icon: AppIcons.locationOn,
-                    onPressed: onShowOnMap,
+                    onPressed: widget.onShowOnMap,
                   ),
                 ),
               ],
@@ -886,8 +1007,8 @@ class HelpAlertCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               t(
-                'Visible to the responding Captain only — never to other '
-                'residents.',
+                'Visible to the responding Coordinator and units only — '
+                'never to other residents.',
               ),
               style: context.type.caption.copyWith(color: pal.label),
             ),
@@ -1638,7 +1759,7 @@ class _RequestSheetState extends State<RequestSheet> {
       ),
       FieldRequestType.escalation => (
         t('Request alarm escalation'),
-        t('Your Admin sends this to BFP Pasay. Only BFP sets the alarm level.'),
+        t('Your Admin sends this to the BFP. Only BFP sets the alarm level.'),
         t('Send escalation request'),
       ),
     };

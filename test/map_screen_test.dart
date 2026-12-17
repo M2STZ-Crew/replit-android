@@ -343,10 +343,7 @@ void main() {
       await pump(tester);
       expect(tester.takeException(), isNull);
 
-      expect(
-        find.text('Checking what is happening around you…'),
-        findsOneWidget,
-      );
+      expect(_checking(), findsOneWidget);
       expect(find.text('Area 1.2'), findsNothing);
       expect(find.text('Area 9.1'), findsNothing);
       expect(find.text('Evacuation site open'), findsNothing);
@@ -360,10 +357,7 @@ void main() {
     ) async {
       areasGate = Completer<void>();
       await pump(tester);
-      expect(
-        find.text('Checking what is happening around you…'),
-        findsOneWidget,
-      );
+      expect(_checking(), findsOneWidget);
       expect(find.text('Area 1.2'), findsNothing);
 
       areasGate!.complete();
@@ -371,7 +365,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(tester.takeException(), isNull);
-      expect(find.text('Checking what is happening around you…'), findsNothing);
+      expect(_checking(), findsNothing);
       expect(find.text('Area 1.2'), findsOneWidget);
       expect(find.text('Area 9.1'), findsNothing, reason: 'about 5 km away');
     });
@@ -385,10 +379,7 @@ void main() {
       await pump(tester);
       expect(tester.takeException(), isNull);
 
-      expect(
-        find.text('Nothing active within 1.5 km. That is the good outcome.'),
-        findsOneWidget,
-      );
+      expect(find.text('NO INCIDENTS RIGHT NOW'), findsOneWidget);
       expect(find.text('Area 9.1'), findsNothing);
       expect(find.text('Evacuation site open'), findsOneWidget);
     });
@@ -430,13 +421,13 @@ void main() {
       await pump(tester);
       expect(tester.takeException(), isNull);
 
+      expect(find.text("Couldn't load this list"), findsOneWidget);
       expect(
-        find.text(
-          'Active areas could not be loaded. The map tries again every 15 seconds.',
-        ),
+        find.text('Check your connection, then try again.'),
         findsOneWidget,
       );
-      expect(find.textContaining('That is the good outcome'), findsNothing);
+      expect(find.byKey(const ValueKey('map-areas-retry')), findsOneWidget);
+      expect(find.text('NO INCIDENTS RIGHT NOW'), findsNothing);
     });
   });
 
@@ -461,12 +452,12 @@ void main() {
       expect(optionsOf(tester).initialZoom, greaterThan(15));
       expect(find.text('LOCATING YOU'), findsOneWidget);
       // Not a made-up place: the card and the sheet show their shape.
-      expect(find.text('Showing Pasay City until a fix arrives'), findsNothing);
-      expect(find.byType(SkeletonShimmer), findsNWidgets(2));
       expect(
-        find.text('Checking what is happening around you…'),
-        findsOneWidget,
+        find.text('Showing Metro Manila until a fix arrives'),
+        findsNothing,
       );
+      expect(find.byType(SkeletonShimmer), findsNWidgets(2));
+      expect(_checking(), findsOneWidget);
     });
 
     testWidgets('the last street names a fix on the same spot at once', (
@@ -484,11 +475,14 @@ void main() {
       expect(find.byType(SkeletonShimmer), findsNothing);
     });
 
-    testWidgets('a phone that never had a fix starts on Pasay', (tester) async {
+    // 17 Dec 2026: "replit is now in metro manila".
+    testWidgets('a phone that never had a fix starts on all of Metro Manila', (
+      tester,
+    ) async {
       GeolocatorPlatform.instance = _WaitingGeo();
       await pump(tester);
-      expect(optionsOf(tester).initialCenter, const LatLng(14.5378, 121.0014));
-      expect(optionsOf(tester).initialZoom, 13);
+      expect(optionsOf(tester).initialCenter, const LatLng(14.5800, 121.0300));
+      expect(optionsOf(tester).initialZoom, 11);
       expect(find.text('LOCATING YOU'), findsOneWidget);
     });
 
@@ -524,3 +518,11 @@ void main() {
     });
   });
 }
+
+/// Figma CIT-04 Loading shows no words; the skeleton tells a screen reader
+/// that the map is checking.
+Finder _checking() => find.byWidgetPredicate(
+  (w) =>
+      w is SkeletonShimmer &&
+      w.label == 'Checking what is happening around you…',
+);

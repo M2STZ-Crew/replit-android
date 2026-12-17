@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
+import '../widgets/coordinator_kit.dart' show AlertTone, InlineAlert;
 import '../widgets/design.dart';
 import '../widgets/report_gate.dart';
 import 'camera_capture_screen.dart';
@@ -21,17 +22,15 @@ import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 
-/// "07 SOS" from the REPLIT-OVERHAUL Figma — the screen behind the SOS disc.
+/// "CIT-06 — SOS · hold to report" from REPLIT (MAIN) — the screen behind the
+/// SOS pill.
 ///
-/// The three-second hold is deliberate friction — a single tap on a big button
+/// The two-second hold is deliberate friction — a single tap on a big button
 /// in a pocket would flood dispatchers with false alarms. The design wraps that
-/// in reassurance rather than alarm: "You're covered", a calm status pill, and
-/// one hard line about false alerts at the bottom.
-///
-/// Two departures from the frame, both for honesty (§2.7.1). Its subtitle says
-/// the location goes "immediately — details come after"; the server takes no
-/// report without a photo, so the line says the photo comes first. And its
-/// pill is fixed text; this one reports the real location and signal state.
+/// in reassurance rather than alarm: "Ready to report", a calm status badge,
+/// the promise that nothing is sent until Send, and one hard line about false
+/// alerts at the bottom. The frame's badge is fixed text; this one reports
+/// the real location and signal state.
 
 /// How long the SOS button is held to start a report (12 Nov 2026: "changed
 /// the 3-seconds hold to 2-seconds hold of SOS button. 3-seconds are too
@@ -203,31 +202,46 @@ class _HomeScreenState extends State<HomeScreen>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _statusPill(),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Text(
-                    t("YOU'RE COVERED"),
+                    t('READY TO REPORT'),
                     textAlign: TextAlign.center,
                     style: context.type.heading2,
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: 290,
-                    child: Text(
-                      t(
-                        'Hold the SOS button, take one photo, and responders get '
-                        'your exact location with it.',
+                  const SizedBox(height: 12),
+                  Text(
+                    t(
+                      'Hold the dial for 2 seconds to start your report. '
+                      'Nothing is sent until you tap Send.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: context.type.body,
+                  ),
+                  const SizedBox(height: 20),
+                  // CIT-06 / SOS hold control, 354 × 340: the 320px dial
+                  // stage, its readout tucked 16px into the halo's lower
+                  // edge. On a phone narrower than the column it scales down
+                  // rather than clip.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 354,
+                      height: 340,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          _sosDial(),
+                          Positioned(
+                            top: 304,
+                            left: 0,
+                            right: 0,
+                            child: _holdLabel(),
+                          ),
+                        ],
                       ),
-                      textAlign: TextAlign.center,
-                      style: context.type.body,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  // The glow is 320px; on a 360dp-wide phone that is wider
-                  // than the column, so the dial scales down rather than clip.
-                  FittedBox(fit: BoxFit.scaleDown, child: _sosDial()),
-                  const SizedBox(height: 4),
-                  _holdLabel(),
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 16),
                   _cautionCard(),
                 ],
               ),
@@ -241,7 +255,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// What the phone can actually do right now, in one line.
   Widget _statusPill() {
     final offline = ReportQueue.instance.offline.value;
-    final (Color dot, String text, VoidCallback? onTap) = switch (_locationOk) {
+    final (Color tone, String text, VoidCallback? onTap) = switch (_locationOk) {
       false => (
         context.pal.live,
         t('Location off — tap to turn on'),
@@ -255,34 +269,7 @@ class _HomeScreenState extends State<HomeScreen>
       true => (context.pal.ok, t('Connected, location on'), null),
       null => (context.pal.ok, 'Connected', null),
     };
-    final pill = Container(
-      constraints: const BoxConstraints(minHeight: 26),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: context.pal.glass,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        border: Border.all(color: context.pal.line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              text.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.type.eyebrow.copyWith(color: context.pal.label),
-            ),
-          ),
-        ],
-      ),
-    );
+    final pill = StatusBadge(text, tone: tone);
     if (onTap == null) return pill;
     return Semantics(
       button: true,
@@ -325,42 +312,68 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
-              // The ring is what the LIT tutorial lights to hold.
+              // The 6px hold ring, 236px across: the selected tint as its
+              // track, the selected edge as it fills. The ring is what the
+              // LIT tutorial lights to hold.
               PracticeTarget(
                 id: LitTargets.sosDial,
                 round: true,
                 child: SizedBox(
-                  width: 230,
-                  height: 230,
+                  width: 236,
+                  height: 236,
                   child: AnimatedBuilder(
                     animation: _hold,
                     builder: (context, _) => CircularProgressIndicator(
                       value: _hold.value,
-                      strokeWidth: 3,
+                      strokeWidth: 6,
                       strokeCap: StrokeCap.round,
-                      backgroundColor: context.pal.lineStrong,
-                      valueColor: AlwaysStoppedAnimation(context.pal.accent),
+                      backgroundColor: context.pal.selectedFill,
+                      valueColor: AlwaysStoppedAnimation(
+                        context.pal.selectedEdge,
+                      ),
                     ),
                   ),
                 ),
               ),
+              // The raised face: surface with a soft white sheen from the
+              // top, a 2px rim in the selected edge, and a two-part shadow.
               Container(
                 width: 200,
                 height: 200,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
+                  color: context.pal.surface,
                   gradient: LinearGradient(
-                    begin: Alignment(-0.35, -1),
-                    end: Alignment(0.35, 1),
-                    stops: [0.116, 0.891],
-                    colors: [context.pal.surface, context.pal.surfaceSolid],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color.alphaBlend(
+                        Colors.white.withValues(alpha: 0.09),
+                        context.pal.surface,
+                      ),
+                      context.pal.surface,
+                    ],
                   ),
-                  border: Border.all(color: context.pal.lineStrong),
+                  border: Border.all(color: context.pal.selectedEdge, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x24000000),
+                      offset: Offset(0, 2),
+                      blurRadius: 4,
+                    ),
+                    BoxShadow(
+                      color: Color(0x3D000000),
+                      offset: Offset(0, 10),
+                      blurRadius: 24,
+                      spreadRadius: -6,
+                    ),
+                  ],
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Image.asset(Art.mark, width: 64, height: 64),
+                    // The flame-and-pin mark, 45.7 × 64.
+                    Image.asset(Art.logoMark, width: 45.7, height: 64),
                     const SizedBox(height: 10),
                     Text(t('SOS'), style: context.type.dial),
                   ],
@@ -382,19 +395,26 @@ class _HomeScreenState extends State<HomeScreen>
             : _hold.value < 1
             ? t('Keep holding')
             : t('Release');
+        // Hold readout: 12px Regular in the accent, over the 106 × 4 hold
+        // bar (the selected tint, filling in the selected edge).
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              label.toUpperCase(),
+              label,
               textAlign: TextAlign.center,
-              style: context.type.eyebrow.copyWith(color: context.pal.accent),
+              style: AppText.caption.copyWith(
+                fontSize: 12,
+                height: 15 / 12,
+                color: context.pal.accent,
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             Container(
               width: 106,
-              height: 3,
+              height: 4,
               decoration: BoxDecoration(
-                color: context.pal.lineStrong,
+                color: context.pal.selectedFill,
                 borderRadius: BorderRadius.circular(2),
               ),
               alignment: Alignment.centerLeft,
@@ -402,7 +422,7 @@ class _HomeScreenState extends State<HomeScreen>
                 widthFactor: _hold.value,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: context.pal.accent,
+                    color: context.pal.selectedEdge,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -414,25 +434,14 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Inline alert, Danger, no title.
   Widget _cautionCard() {
-    return Panel(
-      radius: AppRadius.card,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(AppIcons.warning, size: 20, color: context.pal.live),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              t(
-                'Only for real emergencies. Every false alert takes a truck away '
-                'from someone who needs it.',
-              ),
-              style: context.type.detail.copyWith(color: context.pal.textSoft),
-            ),
-          ),
-        ],
+    return InlineAlert(
+      tone: AlertTone.danger,
+      icon: AppIcons.warning,
+      body: t(
+        'Only for real emergencies. Every false alert takes a truck away '
+        'from someone who needs it.',
       ),
     );
   }

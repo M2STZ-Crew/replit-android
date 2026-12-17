@@ -221,7 +221,7 @@ void main() {
           scale: scale,
         );
         expect(tester.takeException(), isNull);
-        expect(find.text('WHAT ARE WE SENDING?'), findsOneWidget);
+        expect(find.text('REPORT A FIRE'), findsOneWidget);
         for (final agency in ['FIRE', 'MEDICAL', 'POLICE', 'BARANGAY']) {
           expect(find.text(agency), findsOneWidget);
         }
@@ -254,9 +254,10 @@ void main() {
       await tester.tap(find.text('FIRE'));
       await tester.pump();
       expect(tester.getSemantics(fire), isSemantics(isChecked: true));
+      // The page's own line (Figma CIT-07) and the note the tap shows.
       expect(
         find.text('Fire is always included. Add any other help you need.'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
 
       // Medical is still a choice on top of it.
@@ -287,7 +288,7 @@ void main() {
 
       await pump(tester, SosReportScreen(photoBytes: kPixel, api: api));
       // The frame's "Location already sent" is not claimed while it is not.
-      expect(find.text('FINDING YOUR LOCATION'), findsOneWidget);
+      expect(find.text('Finding your location…'), findsOneWidget);
       expect(find.textContaining('ALREADY SENT'), findsNothing);
 
       await tester.tap(find.text('SEND REPORT'));
@@ -392,17 +393,21 @@ void main() {
       testWidgets('asks, with the distance, at ${scale}x', (tester) async {
         await open(tester, scale: scale);
         expect(tester.takeException(), isNull);
-        expect(find.text('NEARBY FIRE ALERT'), findsOneWidget);
-        expect(find.text('DO YOU SEE IT TOO?'), findsOneWidget);
-        expect(find.textContaining('reported a fire'), findsOneWidget);
-        expect(find.textContaining('2 minutes ago'), findsOneWidget);
+        // Figma CIT-10: the badge, the card's question and its two acts.
+        expect(find.text('Nearby alert'), findsOneWidget);
+        expect(find.text('Fire reported near you'), findsOneWidget);
+        expect(find.text('Do you see it too?'), findsOneWidget);
         // ~177 m between the fix and the area's centre.
         expect(
           find.textContaining(RegExp(r'^AREA 1\.2 · 1\d\d M FROM YOU$')),
           findsOneWidget,
         );
-        expect(find.text('YES, I CAN SEE IT'), findsOneWidget);
-        expect(find.text('NO, AND STOP ASKING ABOUT THIS'), findsOneWidget);
+        expect(find.text('REPORT'), findsOneWidget);
+        expect(find.text('IGNORE'), findsOneWidget);
+        expect(
+          find.textContaining('Report opens the camera'),
+          findsOneWidget,
+        );
       });
     }
 
@@ -417,13 +422,13 @@ void main() {
         expect(line, findsOneWidget);
         expect(
           tester.getTopLeft(line).dy,
-          lessThan(tester.getTopLeft(find.text('DO YOU SEE IT TOO?')).dy),
+          lessThan(tester.getTopLeft(find.text('Fire reported near you')).dy),
         );
         final ink = tester.widget<Text>(line).style!.color!;
         expect(ink, pal.accentInk);
-        // Large-text contrast at the least, against the ground it sits on.
+        // Text contrast against the card it sits on.
         double lum(Color c) => c.computeLuminance();
-        final a = lum(ink), b = lum(pal.background);
+        final a = lum(ink), b = lum(pal.surface);
         final ratio =
             (a > b ? a + 0.05 : b + 0.05) / (a > b ? b + 0.05 : a + 0.05);
         expect(ratio, greaterThan(4.5));
@@ -472,9 +477,10 @@ void main() {
           findsNothing,
           reason: 'nothing to resend',
         );
-        expect(find.text('NO, AND STOP ASKING ABOUT THIS'), findsNothing);
-        expect(find.text('CLOSE'), findsOneWidget);
-        expect(find.text('YES, I CAN SEE IT'), findsOneWidget);
+        // Figma CIT-10B: the card keeps Report and Ignore, over Back to map.
+        expect(find.text('BACK TO MAP'), findsOneWidget);
+        expect(find.text('REPORT'), findsOneWidget);
+        expect(find.text('Need help now? Call 911'), findsNothing);
       });
 
       testWidgets('a failed answer says so, and can be tried again', (
@@ -516,7 +522,88 @@ void main() {
         };
         await open(tester);
         expect(find.text('Are you safe?'), findsNothing);
-        expect(find.text('YES, I CAN SEE IT'), findsOneWidget);
+        expect(find.text('REPORT'), findsOneWidget);
+        expect(find.text('BACK TO MAP'), findsNothing);
+      });
+    });
+
+    group('a server that takes all three answers (Figma CIT-10)', () {
+      setUp(() {
+        answer = {
+          'response': null,
+          'responded_at': null,
+          'can_say_safe': true,
+          'choices': ['safe', 'need_help', 'not_in_area'],
+        };
+      });
+
+      List<Map<String, dynamic>> posted() => [
+        for (final r in seen)
+          if (r.method == 'POST')
+            (jsonDecode(r.body) as Map).cast<String, dynamic>(),
+      ];
+
+      Future<void> tapAnswer(WidgetTester tester, String label) async {
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      testWidgets('offers all three, and 911 is in the answer', (
+        tester,
+      ) async {
+        await open(tester);
+        expect(find.text('I am safe'), findsOneWidget);
+        expect(find.text('I need help'), findsOneWidget);
+        expect(find.text('Not in the area'), findsOneWidget);
+        expect(find.text('Need help now? Call 911'), findsNothing);
+        expect(posted(), isEmpty, reason: 'being alerted says nothing');
+      });
+
+      testWidgets('"I need help" sends where the phone is', (tester) async {
+        await open(tester);
+        await tapAnswer(tester, 'I need help');
+        final body = posted().single;
+        expect(body['response'], 'need_help');
+        expect(body['area_id'], 'a1');
+        expect(body['lat'], closeTo(14.5378, 1e-6));
+        expect(body['lng'], closeTo(121.0014, 1e-6));
+        expect(find.textContaining('Help requested'), findsOneWidget);
+        expect(
+          find.textContaining('The responding team now sees'),
+          findsOneWidget,
+        );
+        expect(find.text('In danger right now? Call 911'), findsOneWidget);
+        expect(find.text('BACK TO MAP'), findsOneWidget);
+      });
+
+      testWidgets('"Not in the area" sends no location, and Back to map '
+          'closes', (tester) async {
+        await open(tester);
+        await tapAnswer(tester, 'Not in the area');
+        final body = posted().single;
+        expect(body['response'], 'not_in_area');
+        expect(body.containsKey('lat'), isFalse);
+        expect(find.text('You’re not in the area'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('BACK TO MAP'));
+        await tester.tap(find.text('BACK TO MAP'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NeighbourAlertScreen), findsNothing);
+      });
+
+      testWidgets('coming back shows "Help requested"', (tester) async {
+        answer = {
+          'response': 'need_help',
+          'responded_at': DateTime.now().toUtc().toIso8601String(),
+          'can_say_safe': true,
+          'choices': <String>[],
+        };
+        await open(tester);
+        expect(find.textContaining('Help requested'), findsOneWidget);
+        expect(find.text('I need help'), findsNothing);
+        expect(posted(), isEmpty);
       });
     });
 
@@ -524,7 +611,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('NO, AND STOP ASKING ABOUT THIS'));
+      await tester.tap(find.text('IGNORE'));
       await tester.pumpAndSettle();
 
       final respond = seen.where(
@@ -547,7 +634,7 @@ void main() {
     ) async {
       answerFails = true;
       await open(tester);
-      await tester.tap(find.text('NO, AND STOP ASKING ABOUT THIS'));
+      await tester.tap(find.text('IGNORE'));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -566,7 +653,7 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      await tester.tap(find.text('NO, AND STOP ASKING ABOUT THIS'));
+      await tester.tap(find.text('IGNORE'));
       await tester.pumpAndSettle();
       expect(find.byType(NeighbourAlertScreen), findsNothing);
     });
@@ -574,7 +661,18 @@ void main() {
     testWidgets('it asks from 100 m, as the server does', (tester) async {
       await open(tester);
       expect(kNeighbourAlertMetres, 100);
-      expect(find.textContaining('within 100 metres'), findsOneWidget);
+      // The map draws those 100 m round the fire (Figma CIT-10); the
+      // ripple's rings are circles too, in pixels.
+      final circles = [
+        for (final layer in tester.widgetList<CircleLayer>(
+          find.byType(CircleLayer),
+        ))
+          ...layer.circles,
+      ];
+      expect(
+        circles.where((c) => c.useRadiusInMeter && c.radius == 100),
+        hasLength(1),
+      );
     });
   });
 }

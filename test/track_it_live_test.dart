@@ -302,12 +302,18 @@ void main() {
       ),
       findsOneWidget,
     );
-    // The map merges; the sheet still lists every truck.
+    // The map merges; the sheet still lists every truck, the last one
+    // further down the sheet.
     for (final name in ['Apollo', 'Hermes', 'Ares']) {
+      await tester.dragUntilVisible(
+        find.text(name),
+        find.byType(ListView).last,
+        const Offset(0, -60),
+      );
       expect(find.text(name), findsOneWidget, reason: name);
     }
-    // Three rows in the sheet, one marker on the map.
-    expect(find.byIcon(AppIcons.fireTruck), findsNWidgets(4));
+    // One marker on the map for the three.
+    expect(find.byType(UnitGroupMarker), findsOneWidget);
   });
 
   testWidgets('trucks parked together are listed when their marker is tapped', (
@@ -344,7 +350,11 @@ void main() {
     ]) {
       expect(find.text(step), findsOneWidget, reason: step);
     }
-    expect(find.text('ON THE WAY'), findsOneWidget, reason: 'the status');
+    expect(
+      find.text('ON THE WAY'),
+      findsNWidgets(2),
+      reason: "the status, and the rail's step (Figma CIT-09)",
+    );
   });
 
   testWidgets('a truck inside the arrival radius is on scene', (tester) async {
@@ -355,7 +365,10 @@ void main() {
       feed,
       snapshot(status: 'arrived', units: [unit('unit-1', 'Apollo', north: 40)]),
     );
-    expect(find.text('ON SCENE'), findsOneWidget);
+    expect(
+      find.text('ON SCENE'),
+      findsNWidgets(2),
+    ); // the status, and the rail's step (Figma CIT-09)
     expect(find.text('Hercules Fire Brigade · On scene'), findsOneWidget);
   });
 
@@ -390,7 +403,7 @@ void main() {
     (tester) async {
       await pump(tester, FakeFeed());
       final status = find.text('STATUS');
-      final next = find.text('WHAT HAPPENS NEXT');
+      final next = find.text('What happens next');
       final open = tester.getTopLeft(status).dy;
       expect(next.hitTestable(), findsOneWidget);
 
@@ -467,10 +480,16 @@ void main() {
       feed,
       snapshot(status: 'arrived', units: [unit('unit-1', 'Apollo', north: 40)]),
     );
-    expect(find.text('ON SCENE'), findsOneWidget);
+    expect(
+      find.text('ON SCENE'),
+      findsNWidgets(2),
+    ); // the status, and the rail's step (Figma CIT-09)
     // A slower area read, still saying on route, lands afterwards.
     await tester.pump(const Duration(seconds: 31));
-    expect(find.text('ON SCENE'), findsOneWidget);
+    expect(
+      find.text('ON SCENE'),
+      findsNWidgets(2),
+    ); // the status, and the rail's step (Figma CIT-09)
   });
 
   testWidgets('with the socket down it polls; with it up it does not', (
@@ -493,7 +512,10 @@ void main() {
     reporter = false;
     final feed = FakeFeed();
     await pump(tester, feed);
-    expect(find.text('ON THE WAY'), findsOneWidget);
+    expect(
+      find.text('ON THE WAY'),
+      findsNWidgets(2),
+    ); // the status, and the rail's step (Figma CIT-09)
     expect(find.text('RESPONDERS'), findsNothing);
     expect(find.text('A crew is on the way'), findsNothing);
     expect(feed.pauses, 1, reason: 'the socket stops asking');

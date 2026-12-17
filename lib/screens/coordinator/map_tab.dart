@@ -487,7 +487,7 @@ class _MapTabState extends State<MapTab> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    t('Monitoring Pasay · {value}', {
+                    t('Monitoring Metro Manila · {value}', {
                       'value': live == 0
                           ? t('nothing on the ground')
                           : t('{live} on the ground', {'live': live}),

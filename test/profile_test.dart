@@ -13,6 +13,7 @@ import 'package:replit/i18n/i18n.dart';
 import 'package:replit/models/verification_state.dart';
 import 'package:replit/models/phone_numbers.dart';
 import 'package:replit/screens/profile_screen.dart';
+import 'package:replit/updates/app_updates.dart';
 import 'package:replit/screens/verification_screen.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/app_icons.dart';
@@ -88,11 +89,17 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('YOUR PROFILE'), findsOneWidget);
         expect(find.text('MARIA ANTONETTE REYES'), findsOneWidget);
-        expect(find.text('60% verified'), findsOneWidget);
+        // Figma CIT-14: the badge says how verified the account is; the
+        // rows say what is on file, and a missing number reads so.
+        expect(find.text('60% VERIFIED'), findsOneWidget);
         expect(find.text('Add your National ID for +50%'), findsOneWidget);
-        expect(find.text('VERIFIED'), findsOneWidget, reason: 'the email');
         expect(find.text('Not added yet'), findsOneWidget);
-        expect(find.text('ADD'), findsOneWidget);
+        // Further down at 1.5x.
+        await tester.scrollUntilVisible(
+          find.text('Barangay alerts'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Barangay alerts'), findsOneWidget);
         // Switches with nothing behind them are not drawn (§2.7.1).
         expect(find.text('Share location always'), findsNothing);
@@ -107,9 +114,10 @@ void main() {
     ) async {
       await pump(tester, ProfileScreen(api: api()));
       for (final (title, icon) in [
-        ('Barangay alerts', AppIcons.notificationsActive),
+        // Figma CIT-14 draws this one's bell without a plate.
+        ('Barangay alerts', AppIcons.notifications),
         ('Theme', AppIcons.visibility),
-        ('Language', AppIcons.campaign),
+        ('Language', AppIcons.menuBook),
         ('Change password', AppIcons.key),
         ('Send a test alert', AppIcons.send),
         ('Your reports', AppIcons.assignment),
@@ -153,24 +161,42 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      final tagalog = find.text('Tagalog');
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      // The row says the language in use; a tap opens the picker (Figma
+      // CIT-14L).
+      final row = find.byKey(const ValueKey('language-row'));
       await tester.scrollUntilVisible(
-        tagalog,
+        row,
         200,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Language'), findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('English')),
+        findsOneWidget,
+      );
 
-      await tester.tap(tagalog);
-      await tester.pump();
+      await tester.tap(row);
+      await settle();
+      expect(find.text('LANGUAGE'), findsOneWidget);
+      await tester.tap(find.text('Tagalog'));
+      await settle();
       expect(LanguageChoice.current.value, AppLanguage.tl);
-      // The same screen, repainted where it stands.
+      // The picker closes; the same screen, repainted where it stands.
+      expect(find.text('LANGUAGE'), findsNothing);
       expect(find.text('Wika'), findsOneWidget);
       expect(find.text('Language'), findsNothing);
       expect(tester.takeException(), isNull);
 
+      await tester.tap(row);
+      await settle();
       await tester.tap(find.text('English'));
-      await tester.pump();
+      await settle();
       expect(find.text('Language'), findsOneWidget);
     });
 
@@ -191,6 +217,20 @@ void main() {
       addTearDown(() => AppVersion.label = '');
       expect(AppVersion.label, '1.11.0');
 
+      // Android: Check for updates says it (Figma CIT-14).
+      await pump(tester, ProfileScreen(api: api()));
+      final row = find.text('Version 1.11.0 installed');
+      await tester.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(row, findsOneWidget);
+      expect(find.textContaining('57'), findsNothing);
+
+      // Elsewhere, with no Check for updates, the line under the buttons.
+      AppUpdates.supportedOverride = false;
+      addTearDown(() => AppUpdates.supportedOverride = null);
       await pump(tester, ProfileScreen(api: api()));
       final footer = find.text('REPLIT · PASAY CITY · V1.11.0');
       await tester.scrollUntilVisible(
@@ -199,6 +239,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(footer, findsOneWidget);
+      expect(find.text('Check for updates'), findsNothing);
     });
 
     testWidgets('an ID in review is not asked for again', (tester) async {

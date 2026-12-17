@@ -51,10 +51,12 @@ class SignedInElsewhereScreen extends StatelessWidget {
         backgroundColor: pal.background,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            // The message sits centred above Exit, as drawn. On a small phone
-            // or at a large font it scrolls instead, and Exit stays on screen
-            // (it ran 48 px off a 320 x 568 phone, 314 px at 1.3x).
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            // Figma CIT-25: the message starts about a fifth of the way down
+            // (146 under the status bar on its phone), Exit at the foot. On a
+            // small phone or at a large font it scrolls instead, and Exit
+            // stays on screen (it ran 48 px off a 320 x 568 phone, 314 px at
+            // 1.3x).
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -64,9 +66,13 @@ class SignedInElsewhereScreen extends StatelessWidget {
                       child: ConstrainedBox(
                         constraints: BoxConstraints(minHeight: box.maxHeight),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: _message(context),
+                          children: [
+                            SizedBox(
+                              height: (box.maxHeight * 0.2).clamp(16.0, 146.0),
+                            ),
+                            ..._message(context),
+                          ],
                         ),
                       ),
                     ),
@@ -90,27 +96,24 @@ class SignedInElsewhereScreen extends StatelessWidget {
     final pal = context.pal;
     return [
       Center(
+        // A lock on an amber plate at 16 %.
         child: Container(
-          width: 72,
-          height: 72,
+          width: 64,
+          height: 64,
           decoration: BoxDecoration(
-            color: pal.wellFor(pal.warn),
-            borderRadius: BorderRadius.circular(AppRadius.panel),
+            color: pal.warn.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
-          child: Icon(
-            AppIcons.smartphone,
-            size: 36,
-            color: pal.glyphOn(pal.warn),
-          ),
+          child: Icon(AppIcons.lock, size: 30, color: pal.warn),
         ),
       ),
-      const SizedBox(height: 28),
+      const SizedBox(height: 24),
       Semantics(
         header: true,
         child: Text(
           t('OPENED ON ANOTHER PHONE'),
           textAlign: TextAlign.center,
-          style: context.type.heading2,
+          style: context.type.heading1,
         ),
       ),
       const SizedBox(height: 12),
@@ -121,7 +124,7 @@ class SignedInElsewhereScreen extends StatelessWidget {
           'out here.',
         ),
         textAlign: TextAlign.center,
-        style: context.type.bodyLarge,
+        style: context.type.body.copyWith(color: pal.textSoft),
       ),
       const SizedBox(height: 12),
       Text(
@@ -130,7 +133,7 @@ class SignedInElsewhereScreen extends StatelessWidget {
           'password.',
         ),
         textAlign: TextAlign.center,
-        style: context.type.body,
+        style: context.type.body.copyWith(color: pal.textSoft),
       ),
     ];
   }

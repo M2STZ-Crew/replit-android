@@ -20,7 +20,6 @@ import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
-import '../widgets/notification_bell.dart';
 import '../widgets/theme_picker.dart';
 import '../store_build.dart';
 import 'delete_account_screen.dart';
@@ -287,7 +286,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             SizedBox(height: 14),
             Text(
               t(
-                'RepLiT is the emergency reporting network for Pasay City. '
+                'RepLiT is the emergency reporting network for Metro Manila. '
                 'Report an incident, see what is happening near '
                 'you and where the shelters are, learn the basics, and reach '
                 'responders fast.',
@@ -325,55 +324,54 @@ class _ProfileScreenState extends State<ProfileScreen>
           child: RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 40),
+              // Figma CIT-14: 24 px sides, the eyebrow 26 under the status
+              // bar.
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 40),
               children: [
                 ScreenHeader(
                   eyebrow: t('Account'),
+                  eyebrowColor: context.pal.label,
                   title: t('Your profile'),
                   showBack: pushed,
-                  trailing: const NotificationBell(),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 _identity(),
                 if (next != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   _nextStep(next),
                 ],
                 const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Eyebrow(
-                        t('Account details'),
-                        color: context.pal.muted,
-                      ),
-                    ),
-                    // Shows or hides the email and mobile below.
-                    const ContactMaskToggle(),
-                    GestureDetector(
-                      onTap: _editProfile,
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4),
-                        child: Eyebrow(t('Edit'), color: context.pal.accent),
-                      ),
-                    ),
-                  ],
-                ),
+                _Section(t('Account details')),
                 const SizedBox(height: 8),
-                _details(),
+                _contactRow(ContactField.email),
+                const SizedBox(height: 8),
+                _contactRow(ContactField.mobile),
                 const SizedBox(height: 20),
-                SectionHeader(t('Settings')),
-                const SizedBox(height: 12),
-                _Toggle(
-                  icon: AppIcons.notificationsActive,
+                _Section(t('Settings')),
+                const SizedBox(height: 8),
+                ListRow(
+                  key: const ValueKey('barangay-alerts-row'),
+                  // Figma draws this row's bell on its own, without a plate.
+                  leading: ExcludeSemantics(
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        AppIcons.notifications,
+                        size: 40,
+                        color: context.pal.onBackground,
+                      ),
+                    ),
+                  ),
                   title: t('Barangay alerts'),
-                  line: t(
+                  subtitle: t(
                     'Fires reported within 100 m, and news on your reports',
                   ),
-                  value: _alerts,
-                  busy: _alertsBusy,
-                  onChanged: _setAlerts,
+                  trailing: AppSwitch(
+                    value: _alerts,
+                    onChanged: _alertsBusy ? null : _setAlerts,
+                  ),
+                  onTap: _alertsBusy ? null : () => _setAlerts(!_alerts),
                 ),
                 if (ClosedAlerts.available && _alerts) ...[
                   const SizedBox(height: 8),
@@ -397,14 +395,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                 // System, Light or Dark (Figma 14T, with System).
                 const ThemeRow(),
                 const SizedBox(height: 8),
-                // As on a coordinator's and a responder's Profile.
-                ListRow(
-                  leading: const IconPlate(AppIcons.campaign),
-                  title: t('Language'),
-                  subtitle: t('Your alerts come in the same language'),
-                ),
-                const SizedBox(height: 8),
-                LanguageSwitch(api: _api),
+                // English or Tagalog (Figma 14L).
+                LanguageRow(api: _api),
                 const SizedBox(height: 8),
                 _Link(
                   icon: AppIcons.key,
@@ -421,8 +413,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                   onTap: _testing ? null : _sendTest,
                 ),
                 const SizedBox(height: 20),
-                SectionHeader(t('More')),
-                const SizedBox(height: 12),
+                _Section(t('More')),
+                const SizedBox(height: 8),
                 _Link(
                   icon: AppIcons.assignment,
                   title: t('Your reports'),
@@ -457,7 +449,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 _Link(
                   icon: AppIcons.info,
                   title: t('About RepLiT'),
-                  line: t('Emergency reporting for Pasay City'),
+                  line: t('Emergency reporting for Metro Manila'),
                   onTap: _about,
                 ),
                 const SizedBox(height: 8),
@@ -487,13 +479,16 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                 ],
                 const SizedBox(height: 24),
-                AppButton.danger(
+                // Figma Button, Secondary, large: the card with the control
+                // edge (the red outline stays for deleting the account).
+                AppButton.secondary(
                   t('Log out'),
-                  icon: AppIcons.logout,
+                  height: 56,
+                  run: true,
                   busy: _loggingOut,
                   onPressed: _loggingOut ? null : _logout,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
                 // Google Play's account deletion (v1.12.44).
                 Center(
                   child: TextLink(
@@ -502,17 +497,22 @@ class _ProfileScreenState extends State<ProfileScreen>
                     onTap: () => DeleteAccountScreen.open(context, api: _api),
                   ),
                 ),
-                const SizedBox(height: 16),
-                Center(
-                  child: Text(
-                    // The build as App Distribution lists it: "1.11.0 (57)".
-                    [
-                      t('REPLIT · PASAY CITY'),
-                      if (AppVersion.label.isNotEmpty) 'V${AppVersion.label}',
-                    ].join(' · '),
-                    style: context.type.tag.copyWith(color: context.pal.faint),
+                // The version stays in sight on every platform (12 November
+                // 2026). Where Check for updates shows it, that row does.
+                if (!AppUpdates.supported && AppVersion.label.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Center(
+                    child: Text(
+                      [
+                        t('REPLIT · PASAY CITY'),
+                        'V${AppVersion.label}',
+                      ].join(' · '),
+                      style: context.type.tag.copyWith(
+                        color: context.pal.faint,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -521,7 +521,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  /// Avatar in its verification ring, the name, and the badge.
+  /// Figma CIT-14 Identity: the avatar, the name, and the verified badge. A
+  /// tap opens verification, where the badge's percentage comes from.
   Widget _identity() {
     final v = _verificationKnown
         ? _verification
@@ -534,31 +535,13 @@ class _ProfileScreenState extends State<ProfileScreen>
     final pct = v.percent.clamp(0, 100);
     return Panel(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      onTap: _openVerification,
       child: Row(
         children: [
-          SizedBox(
+          const SizedBox(
             width: 64,
             height: 64,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: CircularProgressIndicator(
-                    value: pct / 100,
-                    strokeWidth: 3,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor: context.pal.lineStrong,
-                    color: v.colour(context.pal),
-                  ),
-                ),
-                Opacity(
-                  opacity: 0.9,
-                  child: Image.asset(Art.avatar, width: 38, height: 38),
-                ),
-              ],
-            ),
+            child: Center(child: _Avatar()),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -566,9 +549,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_name.toUpperCase(), style: context.type.headline),
-                const SizedBox(height: 7),
-                Tag('$pct% verified', color: v.colour(context.pal)),
+                Text(
+                  _name.toUpperCase(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.type.headline,
+                ),
+                const SizedBox(height: 6),
+                _VerifiedBadge('$pct% verified', green: v.badge != 'yellow'),
               ],
             ),
           ),
@@ -577,197 +565,272 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  /// "Add your National ID for +50%" — whatever is most worth doing next.
+  /// "Add your National ID for +50%" — whatever is most worth doing next
+  /// (Figma CIT-14 Add National ID: the selected edge, a coral plate).
   Widget _nextStep(VerifyChannel next) {
     final inReview = _verification.isInReview(next);
-    final (String title, String line) = switch (next) {
+    final (IconData icon, String title, String line) = switch (next) {
       VerifyChannel.nationalId when inReview => (
+        AppIcons.localPolice,
         t('Your National ID is being checked'),
         t('Its 50% applies once an administrator approves it'),
       ),
       VerifyChannel.nationalId => (
+        AppIcons.localPolice,
         t('Add your National ID for +50%'),
         t('Responders weigh verified reports more heavily'),
       ),
       VerifyChannel.email => (
+        AppIcons.mail,
         t('Confirm your email for +10%'),
         t('One tap on a link we send you'),
       ),
       VerifyChannel.phone => (
+        AppIcons.call,
         t('Add your mobile number for +40%'),
         t('Confirmed with a code by SMS'),
       ),
     };
+    final pal = context.pal;
     return Semantics(
       button: true,
       label: '$title. $line',
       excludeSemantics: true,
       child: Panel(
         radius: AppRadius.card,
-        color: context.pal.accent.withValues(alpha: 0.10),
-        border: context.pal.accent.withValues(alpha: 0.45),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        color: pal.surface,
+        border: pal.selectedEdge,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         onTap: _openVerification,
         child: Row(
           children: [
+            _AccentPlate(icon),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: context.type.rowTitleLg),
-                  const SizedBox(height: 5),
-                  Text(
-                    line,
-                    style: context.type.caption.copyWith(
-                      color: context.pal.label,
-                    ),
-                  ),
+                  Text(title, style: context.type.listTitle),
+                  const SizedBox(height: 2),
+                  Text(line, style: context.type.bodySm),
                 ],
               ),
             ),
             const SizedBox(width: 12),
-            Icon(AppIcons.chevronRight, size: 18, color: context.pal.accent),
+            Icon(AppIcons.chevronRight, size: 20, color: pal.onBackground),
           ],
         ),
       ),
     );
   }
 
-  /// The email and mobile number, masked until the eye above them is tapped.
-  Widget _details() => ValueListenableBuilder<bool>(
-    valueListenable: ContactMask.hidden,
-    builder: (context, hidden, _) => _detailRows(hidden),
-  );
-
-  Widget _detailRows(bool hidden) {
-    final emailOk = _verification.isVerified(VerifyChannel.email);
-    final email = _email;
-    final mobile = _mobile;
-    return Panel(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          _DetailRow(
-            icon: AppIcons.mail,
-            label: t('Email'),
-            value: email == null
-                ? '—'
-                : hidden
-                ? ContactMask.email(email)
-                : email,
-            action: emailOk ? t('Verified') : t('Verify'),
-            actionColor: emailOk ? context.pal.ok : context.pal.accent,
-            onTap: emailOk ? null : _openVerification,
-          ),
-          const Divider(),
-          _DetailRow(
-            icon: AppIcons.smartphone,
-            label: t('Mobile'),
-            value: mobile == null
-                ? t('Not added yet')
-                : hidden
-                ? ContactMask.mobile(mobile)
-                : mobile,
-            muted: _mobile == null,
-            action: _mobile == null ? t('Add') : null,
-            actionColor: context.pal.accent,
-            onTap: _mobile == null ? _editProfile : null,
-          ),
-        ],
-      ),
+  /// The email or the mobile number, masked until its own eye is tapped. A
+  /// tap on the row edits them.
+  Widget _contactRow(ContactField field) {
+    final email = field == ContactField.email;
+    final raw = email ? _email : _mobile;
+    return _ContactRow(
+      field: field,
+      icon: email ? AppIcons.mail : AppIcons.call,
+      title: email ? t('Email') : t('Mobile'),
+      value: raw,
+      onTap: _editProfile,
     );
   }
 }
 
-/// A row in "Account details": icon, label, value, and what a tap does.
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.actionColor,
-    this.action,
-    this.onTap,
-    this.muted = false,
-  });
+/// A section's eyebrow (Figma CIT-14: text/muted).
+class _Section extends StatelessWidget {
+  const _Section(this.text);
 
-  final IconData icon;
-  final String label;
-  final String value;
-  final String? action;
-  final Color actionColor;
-  final VoidCallback? onTap;
-  final bool muted;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Eyebrow(text, color: context.pal.muted));
+}
+
+/// The resident's avatar (Figma Verification ring, Group 8): a 50 px disc in
+/// brand/primary-deep with a coral edge and the person glyph.
+class _Avatar extends StatelessWidget {
+  const _Avatar();
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
+    final pal = context.pal;
+    return ExcludeSemantics(
       child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, size: 17, color: context.pal.accent),
-            const SizedBox(width: 14),
-            SizedBox(
-              width: 58,
-              child: Eyebrow(label, color: context.pal.muted),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.type.rowValue.copyWith(
-                  color: muted ? context.pal.muted : context.pal.onBackground,
-                ),
-              ),
-            ),
-            if (action != null) ...[
-              const SizedBox(width: 10),
-              Text(
-                action!.toUpperCase(),
-                style: context.type.tag.copyWith(color: actionColor),
-              ),
-            ],
-          ],
+        width: 50,
+        height: 50,
+        decoration: BoxDecoration(
+          // brand/primary-deep: #6B3C2B dark, #FFCCB9 light.
+          color: pal.isLight ? const Color(0xFFFFCCB9) : AppColors.wellFire,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.gradientStart),
+        ),
+        alignment: Alignment.center,
+        child: Icon(AppIcons.person, size: 25, color: pal.onBackground),
+      ),
+    );
+  }
+}
+
+/// "50% verified" (Figma Badge): a 22 px pill, the tone's tint and edge, the
+/// label in text/primary. Green from 50%, yellow under it.
+class _VerifiedBadge extends StatelessWidget {
+  const _VerifiedBadge(this.text, {required this.green});
+
+  final String text;
+  final bool green;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final light = pal.isLight;
+    // map/shelter and map/tint-shelter; the warning pair for yellow.
+    final bright = green ? const Color(0xFF22C55E) : AppColors.warn;
+    final edge = green
+        ? (light ? AppColors.markerShelterSurface : bright)
+        : pal.warn;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: bright.withValues(alpha: light ? 0.14 : 0.10),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: edge),
+      ),
+      child: Text(
+        text.toUpperCase(),
+        style: context.type.eyebrow.copyWith(color: pal.onBackground),
+      ),
+    );
+  }
+}
+
+/// The next step's plate (Figma Add National ID, Leading): brand/primary-deep
+/// with a coral edge in dark; tile/accent with a white glyph in light.
+class _AccentPlate extends StatelessWidget {
+  const _AccentPlate(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return ExcludeSemantics(
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: pal.isLight ? pal.accent : AppColors.wellFire,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.gradientStart),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: 20,
+          color: pal.isLight ? Colors.white : pal.onBackground,
         ),
       ),
     );
   }
 }
 
-/// A settings row with a switch: the shared [ListRow], icon plate first, as
-/// on a coordinator's and a responder's Profile (8 November: the resident's
-/// rows had no icons where the coordinator's did).
-class _Toggle extends StatelessWidget {
-  const _Toggle({
+/// A row in "Account details" (Figma Contact row): the plate, the name of the
+/// detail over its value, and the eye that masks it. Not added yet, a tap
+/// adds it.
+class _ContactRow extends StatelessWidget {
+  const _ContactRow({
+    required this.field,
     required this.icon,
     required this.title,
-    required this.line,
     required this.value,
-    required this.onChanged,
-    this.busy = false,
+    required this.onTap,
   });
 
+  final ContactField field;
   final IconData icon;
   final String title;
-  final String line;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final bool busy;
+  final String? value;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListRow(
-      leading: IconPlate(icon),
-      title: title,
-      subtitle: line,
-      trailing: Switch(value: value, onChanged: busy ? null : onChanged),
-      onTap: busy ? null : () => onChanged(!value),
+    final pal = context.pal;
+    final raw = value;
+    final shape = BorderRadius.circular(AppRadius.card);
+    final email = field == ContactField.email;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: shape,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: shape,
+        highlightColor: pal.pressed,
+        splashColor: pal.pressed,
+        child: Ink(
+          decoration: BoxDecoration(color: pal.surface, borderRadius: shape),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 66),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 9, 4, 9),
+              child: Row(
+                children: [
+                  IconPlate(icon),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(title, style: context.type.listTitle),
+                        const SizedBox(height: 2),
+                        if (raw == null)
+                          Text(
+                            t('Not added yet'),
+                            style: context.type.bodySm.copyWith(
+                              color: pal.muted,
+                            ),
+                          )
+                        else
+                          ValueListenableBuilder<bool>(
+                            valueListenable: ContactMask.of(field),
+                            builder: (context, hidden, _) => Text(
+                              !hidden
+                                  ? raw
+                                  : email
+                                  ? ContactMask.email(raw)
+                                  : ContactMask.mobile(raw),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.type.bodySm.copyWith(
+                                color: pal.textSoft,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (raw == null)
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Icon(
+                        AppIcons.chevronRight,
+                        size: 20,
+                        color: pal.label,
+                      ),
+                    )
+                  else
+                    ContactMaskToggle(field),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

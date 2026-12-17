@@ -358,13 +358,13 @@ void main() {
       expect(find.text('STEP 2 OF 8'), findsOneWidget);
       await tapSos(tester);
       expect(caption(tester), lesson('hold_sos').captionEn);
-      expect(find.text("YOU'RE COVERED"), findsOneWidget, reason: 'the SOS');
+      expect(find.text('READY TO REPORT'), findsOneWidget, reason: 'the SOS');
       await holdSos(tester);
       expect(caption(tester), lesson('photo').captionEn);
       expect(find.text('SHOW THEM'), findsOneWidget, reason: 'the camera');
       await takePhoto(tester);
       expect(caption(tester), lesson('check_location').captionEn);
-      expect(find.text('WHAT ARE WE SENDING?'), findsOneWidget);
+      expect(find.text('REPORT A FIRE'), findsOneWidget);
       // Send is the practice's.
       expect(find.text('SUBMIT PRACTICE REPORT'), findsOneWidget);
       expect(find.text('SEND REPORT'), findsNothing);
@@ -390,7 +390,8 @@ void main() {
       await tapText(tester, 'CONTINUE');
       expect(caption(tester), lesson('finish').captionEn);
       await tester.tap(find.text('FINISH'));
-      await tester.pumpAndSettle();
+      // Back on a tab whose SOS pill breathes for good.
+      await settle(tester, const Duration(milliseconds: 1200));
     }
 
     testWidgets('teaches on the real screens, and reports nothing', (
@@ -805,9 +806,10 @@ void main() {
 
         await takePhoto(tester);
         expect(tester.takeException(), isNull);
-        // Lit and his words sit below the location, never over it.
-        final chip = tester.getRect(find.text('FINDING YOUR LOCATION'));
-        expect(coach(tester).top, greaterThan(chip.bottom));
+        // Lit and his words never sit over the location (Figma CIT-07 puts
+        // it over Send, so he stands above it now).
+        final line = tester.getRect(find.text('Finding your location…'));
+        expect(coach(tester).overlaps(line), isFalse);
         expect(find.text('CONTINUE'), findsOneWidget);
 
         await tapText(tester, 'CONTINUE');

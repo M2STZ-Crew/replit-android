@@ -73,10 +73,16 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(logOut);
-    await tester.pumpAndSettle();
+    // The SOS pill breathes for good on the Profile (11 Dec 2026), so
+    // wait out the dialog rather than every animation.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Log out?'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('log-out-cancel')));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('Log out?'), findsNothing);
     expect(find.byType(ProfileScreen), findsOneWidget);
