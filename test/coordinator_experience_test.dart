@@ -237,10 +237,9 @@ void main() {
       expect(find.text('WAITING ON YOU'), findsOneWidget);
       expect(find.text('DECIDE'), findsNWidgets(2));
       expect(find.text('Medium 0.46'), findsOneWidget);
-      expect(
-        find.text('F. Victor Street, Barangay 76, Pasay City'),
-        findsWidgets,
-      );
+      // Figma COO-01 cards: "Fire report", then the Area and where it is.
+      expect(find.text('Fire report'), findsWidgets);
+      expect(find.textContaining('Barangay 76, Pasay City'), findsWidgets);
 
       await tester.tap(find.bySemanticsLabel('1 Active'));
       await settle(tester);

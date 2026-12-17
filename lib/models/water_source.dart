@@ -39,6 +39,13 @@ enum WaterKind {
     water => t('Body of water'),
     cistern => t('Underground cistern'),
   };
+
+  /// The kind as a water reading names it (backend v1.12.56).
+  String get readingType => switch (this) {
+    hydrant => 'hydrant',
+    water => 'body_of_water',
+    cistern => 'cistern',
+  };
 }
 
 /// A hydrant's or cistern's status, in the words of 19 Nov 2026: working,

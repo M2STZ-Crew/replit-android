@@ -17,9 +17,18 @@ import 'no_emoji.dart';
 /// personal email their password links go to. Residents have the first three
 /// on their own Profile (WHAT'S NEXT, 1.2 and 1.3, and the 6 November list).
 class StaffAccountSection extends StatefulWidget {
-  const StaffAccountSection({super.key, required this.api, this.me});
+  const StaffAccountSection({
+    super.key,
+    required this.api,
+    this.me,
+    this.rowGap = 8,
+  });
 
   final ApiClient api;
+
+  /// Space between the header and its rows: Figma RES-13 spaces a Profile
+  /// 10 px throughout.
+  final double rowGap;
 
   /// GET /auth/me: the sign-in, and the personal email if there is one.
   final Map<String, dynamic>? me;
@@ -88,19 +97,19 @@ class _StaffAccountSectionState extends State<StaffAccountSection> {
 
   @override
   Widget build(BuildContext context) {
-    const gap = SizedBox(height: 8);
+    final gap = SizedBox(height: widget.rowGap);
     final personal = _personal;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(t('Account')),
-        const SizedBox(height: 12),
+        SizedBox(height: widget.rowGap == 8 ? 12 : widget.rowGap),
         ListRow(
           leading: const IconPlate(AppIcons.menuBook),
           title: t('Language'),
           subtitle: t('Your alerts come in the same language'),
         ),
-        const SizedBox(height: 8),
+        gap,
         LanguageSwitch(api: widget.api),
         gap,
         // System, Light or Dark (Figma 14T, with System).

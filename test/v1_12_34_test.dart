@@ -138,8 +138,9 @@ void main() {
           }),
         ),
       );
-      expect(find.text('Fire type'), findsOneWidget);
+      // Figma RES-09: what is burning, then who said it.
       expect(find.text('Structural — Commercial'), findsOneWidget);
+      expect(find.text('Fire type set'), findsOneWidget);
     });
   });
 

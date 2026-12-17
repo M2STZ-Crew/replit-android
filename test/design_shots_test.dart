@@ -31,6 +31,8 @@ import 'package:replit/screens/national_id_screen.dart';
 import 'package:replit/screens/signed_in_elsewhere_screen.dart';
 import 'package:replit/screens/delete_account_screen.dart';
 import 'package:replit/screens/coordinator/live_incident.dart';
+import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
+import 'package:replit/widgets/design.dart' show FilterChips;
 import 'package:replit/screens/home_screen.dart';
 import 'package:replit/screens/map_screen.dart';
 import 'package:replit/screens/neighbour_alert_screen.dart';
@@ -208,6 +210,8 @@ void main() {
 
   // Figma CIT-22B: the resident's "Fire looks out" went in.
   var fireOutVoted = false;
+  // The coordinator's on-scene requests (Figma COO-20e).
+  var coRequests = <Map<String, dynamic>>[];
   // The Coordinator's LIVE screen with the roll call (Figma C11c, C11d;
   // backend v1.12.55): c11 has a resident who needs help, c12 residents who
   // say the fire looks out.
@@ -235,6 +239,7 @@ void main() {
       ];
     }
     if (p.endsWith('/responders/locations')) return [];
+    if (p.endsWith('/requests')) return coRequests;
     if (p.endsWith('/roll-call')) {
       return {
         'safe': 12,
@@ -298,6 +303,22 @@ void main() {
   ApiClient api({Future<http.Response> Function()? areasAnswer}) => ApiClient(
     client: MockClient((req) async {
       final p = req.url.path;
+      if (req.method == 'POST' &&
+          p.startsWith('/incidents/c1') &&
+          p.endsWith('/requests')) {
+        final b = jsonDecode(req.body) as Map<String, dynamic>;
+        final item = {
+          'id': 'q${coRequests.length + 1}',
+          'kind': b['kind'],
+          'status': 'sent',
+          'urgency': b['urgency'],
+          'requested_by': 'co1',
+          'requested_by_name': 'R. Alonzo',
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        };
+        coRequests.insert(0, item);
+        return json(item);
+      }
       if (p.startsWith('/incidents/c1')) return json(coordinatorLive(p));
       if (p.endsWith('/areas')) {
         return areasAnswer == null ? json(areas) : areasAnswer();
@@ -708,8 +729,134 @@ void main() {
         },
       );
     });
+    // Figma COO-11c: on scene, the requests above the alarm level.
+    Future<void> toRequests(WidgetTester tester) async {
+      await tester.dragUntilVisible(
+        find.byKey(const ValueKey('field-action-backup')),
+        find.byType(ListView).last,
+        const Offset(0, -100),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      // The header at the top of the list, as in COO-11c.
+      await tester.ensureVisible(find.textContaining('Unlocked'));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    Future<void> needWater(WidgetTester tester, {bool send = false}) async {
+      await toRequests(tester);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('field-action-water')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('field-action-water')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.enterText(find.byType(TextField).last, '2,000 litres');
+      FocusManager.instance.primaryFocus?.unfocus();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.text('High'));
+      await tester.pump(const Duration(milliseconds: 300));
+      if (!send) return;
+      await tester.tap(find.text('SEND REQUEST'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('11r coordinator requests ($mode)', skip: skip, (tester) async {
+      coRequests = [];
+      StaffAccount.current = Map<String, dynamic>.of(coordinator);
+      addTearDown(() => StaffAccount.current = null);
+      await shoot(
+        tester,
+        '11r_coordinator_requests',
+        Scaffold(
+          body: LiveIncidentView(areaId: 'c12', me: coordinator, api: api()),
+        ),
+        light: light,
+        act: toRequests,
+      );
+    });
+    testWidgets('11w coordinator need water ($mode)', skip: skip, (
+      tester,
+    ) async {
+      coRequests = [];
+      StaffAccount.current = Map<String, dynamic>.of(coordinator);
+      addTearDown(() => StaffAccount.current = null);
+      await shoot(
+        tester,
+        '11w_coordinator_need_water',
+        Scaffold(
+          body: LiveIncidentView(areaId: 'c12', me: coordinator, api: api()),
+        ),
+        light: light,
+        act: needWater,
+      );
+    });
+    testWidgets('11s coordinator request sent ($mode)', skip: skip, (
+      tester,
+    ) async {
+      coRequests = [];
+      StaffAccount.current = Map<String, dynamic>.of(coordinator);
+      addTearDown(() => StaffAccount.current = null);
+      await shoot(
+        tester,
+        '11s_coordinator_request_sent',
+        Scaffold(
+          body: LiveIncidentView(areaId: 'c12', me: coordinator, api: api()),
+        ),
+        light: light,
+        act: (tester) => needWater(tester, send: true),
+      );
+    });
     testWidgets('05 hotlines ($mode)', skip: skip, (tester) async {
       await shoot(tester, '05_hotlines', const CallScreen(), light: light);
+    });
+    // "My city" (v1.12.71): a city's own lines under 911, and the picker.
+    Future<void> myCity(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.text('My city'),
+        120,
+        scrollable: find.descendant(
+          of: find.byType(FilterChips),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.text('My city'));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('05c hotlines my city ($mode)', skip: skip, (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'hotline_city.chosen.v1': 'pasay',
+      });
+      await shoot(
+        tester,
+        '05c_hotlines_my_city',
+        const CallScreen(),
+        light: light,
+        act: myCity,
+      );
+    });
+    testWidgets('05d hotlines city picker ($mode)', skip: skip, (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'hotline_city.chosen.v1': 'pasay',
+      });
+      await shoot(
+        tester,
+        '05d_hotlines_city_picker',
+        const CallScreen(),
+        light: light,
+        act: (tester) async {
+          await myCity(tester);
+          await tester.tap(find.text('Change city'));
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump(const Duration(milliseconds: 400));
+        },
+      );
     });
     testWidgets('a02 sign in ($mode)', skip: skip, (tester) async {
       await shoot(tester, 'a02_sign_in', LoginScreen(api: api()), light: light);

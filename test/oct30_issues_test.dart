@@ -52,7 +52,8 @@ void main() {
 
       expect(find.text('CALL FOR HELP'), findsOneWidget);
       expect(find.text('911'), findsOneWidget);
-      expect(find.text('8 numbers'.toUpperCase()), findsOneWidget);
+      // Seven national lines; each city's own are under My city (v1.12.71).
+      expect(find.text('7 numbers'.toUpperCase()), findsOneWidget);
     });
 
     testWidgets('a guest has no way on to the rest of the app', (tester) async {
@@ -94,7 +95,8 @@ void main() {
     });
 
     test('the numbers are the verified list, and dial as digits', () {
-      expect(kHotlines, hasLength(8));
+      // Pasay's line moved under My city, with each city's own (v1.12.71).
+      expect(kHotlines, hasLength(7));
       expect(kHotlines.first.dialNumber, '911');
       for (final h in kHotlines) {
         expect(h.dialNumber, matches(RegExp(r'^\d{3,10}$')), reason: h.name);
@@ -286,19 +288,26 @@ void main() {
           ),
         );
         final icon = tester.widget<Icon>(find.byIcon(Icons.place));
-        final plate = tester
-            .widget<Container>(
-              find.ancestor(
-                of: find.byIcon(Icons.place),
-                matching: find.byType(Container),
-              ).first,
-            )
-            .decoration! as BoxDecoration;
+        final plate =
+            tester
+                    .widget<Container>(
+                      find
+                          .ancestor(
+                            of: find.byIcon(Icons.place),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration;
         expect(
           plate.color,
           light ? AppColors.gradientStart : AppColors.markerIncident,
         );
-        expect(icon.color, light ? AppPalette.light.onBackground : Colors.white);
+        expect(
+          icon.color,
+          light ? AppPalette.light.onBackground : Colors.white,
+        );
         // A glyph is a graphic: 3 : 1 at least.
         expect(contrast(icon.color!, plate.color!), greaterThan(3));
       });

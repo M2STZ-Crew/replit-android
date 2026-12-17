@@ -12,14 +12,31 @@ import '../../location/responder_tracker.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../models/coordinator_powers.dart';
-import '../../models/field_ops.dart' show HelpRequest, RollCallView, helpWhere;
+import '../../models/field_ops.dart'
+    show
+        ArrivalAnswers,
+        FieldRequestType,
+        HelpRequest,
+        RollCallView,
+        SentRequest,
+        helpWhere;
 import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/field_ops.dart'
-    show FireOutSignalCard, HelpAlertCard, SafetyRollCallStrip;
+    show
+        ArrivalChoice,
+        FieldActions,
+        FireOutSignalCard,
+        HelpAlertCard,
+        SafetyRollCallStrip,
+        SentBanner,
+        requestMetas,
+        requestRecipientLine,
+        showArrivalSheet,
+        showRequestSheet;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/map_marker.dart';
@@ -30,6 +47,7 @@ import '../../widgets/staff_shell.dart' show StaffAccount;
 import '../../widgets/you_are_here.dart';
 import 'coordinator_shell.dart';
 import '../bfp/bfp_alarm_requests_screen.dart';
+import '../responder/decline_report_screen.dart' show openDeclineReport;
 import '../responder/responder_status.dart';
 import '../subadmin/post_incident_report_screen.dart';
 import 'area_decision_screen.dart';
@@ -215,6 +233,14 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   List<AlarmRequest> _asks = const [];
   bool _busy = false;
 
+  /// On scene: this organization's water, equipment and backup requests,
+  /// newest first (Figma COO-11c, COO-20e).
+  List<SentRequest> _requests = const [];
+
+  /// "Request sent to your Admin" over the map for a few seconds (COO-20e).
+  String? _banner;
+  Timer? _bannerTimer;
+
   /// "What's burning?" has been asked on this screen: it opens by itself
   /// once, and after that waits for the red row to be tapped.
   bool _askedFireType = false;
@@ -275,6 +301,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   @override
   void dispose() {
     _poll?.cancel();
+    _bannerTimer?.cancel();
     unawaited(_live.dispose());
     _follow.dispose();
     _cover.dispose();
@@ -293,10 +320,13 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
             .catchError((_) => <dynamic>[]),
         _alarmAsks().catchError((_) => <dynamic>[]),
         _api.getRollCall(widget.areaId).catchError((_) => null),
+        _readRequests(),
       ]);
       if (!mounted) return;
       final roll = results[4] as Map<String, dynamic>?;
+      final asked = results[5] as List<SentRequest>?;
       setState(() {
+        if (asked != null) _requests = asked;
         _area = AreaView(results[0] as Map<String, dynamic>);
         _rollCall = roll == null ? null : RollCallView(roll);
         _dispatches = (results[1] as List).cast<Map<String, dynamic>>();
@@ -313,6 +343,82 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     } catch (_) {
       // Keep the last good picture; the next poll tries again.
     }
+  }
+
+  /// This organization's on-scene requests; null when there is nothing to
+  /// ask yet or they could not be read (the tiles keep what they said).
+  Future<List<SentRequest>?> _readRequests() async {
+    // Until the first load, ask once; then only while on scene and going.
+    if (_area case final a? when !a.onScene || !_orgGoing) return null;
+    try {
+      final rows = await _api.getIncidentRequests(widget.areaId);
+      return [for (final r in rows) ?SentRequest.fromJson(r)];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The on-scene grid (Figma COO-11c): this coordinator's organization is
+  /// on scene, whether or not this coordinator went — a Medical Lead asks
+  /// for backup for the unit there. The server takes requests from any of
+  /// the organization's staff from then until fire out.
+  bool _requestsOpen(AreaView area) => _orgGoing && area.status == 'arrived';
+
+  /// What this coordinator may ask for: water to fire crews, the BFP ask
+  /// to whoever may make it (BFP sets the level itself, from Alarm level),
+  /// equipment and backup to everyone.
+  List<FieldRequestType> get _requestTypes => [
+    if (isFireCrew(_agency)) FieldRequestType.water,
+    FieldRequestType.equipment,
+    FieldRequestType.backup,
+    if (_powers.requestsAlarm && !_powers.decidesAlarm)
+      FieldRequestType.escalation,
+  ];
+
+  Map<FieldRequestType, String> get _requestMetas => {
+    ...requestMetas(_requests, myId: _myId),
+    if (_myAsk case final ask? when ask.waiting)
+      FieldRequestType.escalation: t(
+        'You asked for {alarmWord} · waiting for BFP',
+        {'alarmWord': alarmWord(ask.level)},
+      ),
+  };
+
+  void _showBanner(String text) {
+    _bannerTimer?.cancel();
+    setState(() => _banner = text);
+    _bannerTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _banner = null);
+    });
+  }
+
+  /// A tile on the on-scene grid: the request sheet (COO-20, 20b, 20c), or
+  /// the alarm escalation, which goes to BFP as from Alarm level.
+  Future<void> _sendRequest(AreaView area, FieldRequestType type) async {
+    if (type == FieldRequestType.escalation) return _alarm();
+    final sent = await showRequestSheet(
+      context,
+      type: type,
+      eyebrow: [
+        '${area.name} — ${t('On scene')}',
+        if (area.fireType case final fire?) fire.type.label,
+      ].join(' · '),
+      recipient: requestRecipientLine(),
+      describeError: (e) => e is ApiException ? e.message : null,
+      onSend: (request) async {
+        await _api.sendFieldRequest(
+          widget.areaId,
+          kind: type.name,
+          urgency: request.urgency!.name,
+          amount: request.amount,
+          equipment: request.equipment,
+          backupAgency: request.agency?.agency,
+        );
+      },
+    );
+    if (sent == null || !mounted) return;
+    _showBanner(t('Request sent to your Admin'));
+    unawaited(_load());
   }
 
   /// The street of each resident who asked for help, for their card.
@@ -400,9 +506,83 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     _askedFireType = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && ModalRoute.of(context)?.isCurrent != false) {
-        _pickFireType();
+        _onSceneQuestion();
       }
     });
+  }
+
+  /// A fire team may decline this Area on scene (Figma COO-17, COO-21): the
+  /// server takes it (v1.12.56), this coordinator is going, and nobody has
+  /// said what is burning.
+  bool _mayDecline(AreaView area) =>
+      area.offersDecline &&
+      _mine != null &&
+      area.fireType == null &&
+      area.mayAnswerFireType(StaffAccount.current);
+
+  /// On scene with nothing yet said about the fire: "Is there a fire?"
+  /// (COO-17) first, unless this coordinator already said there is; then
+  /// what is burning (COO-18), or the decline report (COO-21).
+  Future<void> _onSceneQuestion() async {
+    final area = _area;
+    if (area == null) return;
+    _askedFireType = true;
+    if (_mayDecline(area) && !ArrivalAnswers.saidFire(area.id)) {
+      final where = await _nearStreet(area);
+      if (!mounted) return;
+      final arrived = area.at('arrived_at');
+      final choice = await showArrivalSheet(
+        context,
+        eyebrow: arrived == null
+            ? where
+            : t('{where} — arrived {time}', {
+                'where': where,
+                'time': clockText(arrived),
+              }),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == ArrivalChoice.noFire) return _declineHere(area);
+      ArrivalAnswers.thereIsAFire(area.id);
+    }
+    await _pickFireType();
+  }
+
+  Future<PlaceName> _placeOf(AreaView area) async {
+    final c = area.centre;
+    if (c == null) return PlaceName.none;
+    try {
+      return await PlaceNames.of(c.latitude, c.longitude);
+    } catch (_) {
+      return PlaceName.none;
+    }
+  }
+
+  /// "Near F. Victor Street", or the Area's name when the street is unknown.
+  Future<String> _nearStreet(AreaView area) async {
+    final street = (await _placeOf(area)).street;
+    return street == null ? area.name : t('Near {street}', {'street': street});
+  }
+
+  /// The decline report (COO-21, 21v, 21b); true once the incident is
+  /// closed as declined.
+  Future<bool> _openDecline(AreaView area) async {
+    final place = await _placeOf(area);
+    if (!mounted) return false;
+    return openDeclineReport(
+      context,
+      area: area,
+      api: _api,
+      street: place.street,
+      place: place.line,
+    );
+  }
+
+  /// Declined from Live: the incident is closed (COO-21c), so back to the
+  /// Queue.
+  Future<void> _declineHere(AreaView area) async {
+    if (!await _openDecline(area) || !mounted) return;
+    await widget.onChanged?.call();
+    if (mounted) _close();
   }
 
   /// C18: what is burning, asked and saved.
@@ -474,19 +654,44 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     }, t('You are responding. Your location is shared while you go.'));
   }
 
-  void _arrived() =>
-      _act(() => _api.markArrived(widget.areaId), t('Marked on scene.'));
+  /// I'm at the scene (Figma COO-17): a fire team says first whether there
+  /// is a fire; anyone else is marked on scene, as before.
+  Future<void> _arrived() async {
+    final area = _area;
+    if (area == null) return;
+    if (_mayDecline(area)) {
+      final where = await _nearStreet(area);
+      if (!mounted) return;
+      final choice = await showArrivalSheet(context, eyebrow: where);
+      if (!mounted || choice == null) return;
+      if (choice == ArrivalChoice.noFire) return _declineHere(area);
+      ArrivalAnswers.thereIsAFire(area.id);
+    }
+    await _act(() => _api.markArrived(widget.areaId), t('Marked on scene.'));
+  }
 
   Future<void> _route() async {
     final area = _area;
     if (area == null) return;
+    final going = _mine != null && area.status == 'en_route';
+    var declined = false;
     await openRouteToArea(
       context,
       area,
-      markArrived: _mine != null && area.status == 'en_route'
-          ? () => _api.markArrived(widget.areaId)
+      markArrived: going ? () => _api.markArrived(widget.areaId) : null,
+      declineNoFire: going && _mayDecline(area)
+          ? () async {
+              declined = await _openDecline(area);
+              return declined;
+            }
           : null,
     );
+    if (!mounted) return;
+    if (declined) {
+      await widget.onChanged?.call();
+      if (mounted) _close();
+      return;
+    }
     await _load();
   }
 
@@ -831,6 +1036,19 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
           builder: (context, scroll) =>
               MapCover(cover: _cover, child: _sheet(area, units, scroll)),
         ),
+        // COO-20e: a sent request, said over the map for a few seconds.
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 8,
+          left: 24,
+          right: 24,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: switch (_banner) {
+              final text? => SentBanner(text, key: ValueKey(text)),
+              null => const SizedBox.shrink(),
+            },
+          ),
+        ),
       ],
     );
   }
@@ -1053,6 +1271,22 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                                 area.mayAnswerFireType(StaffAccount.current)
                             ? _pickFireType
                             : null,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    // Water, equipment, backup and the BFP ask, once this
+                    // organization is on scene (Figma COO-11c).
+                    if (_requestsOpen(area)) ...[
+                      FieldActions(
+                        fireType: area.fireType,
+                        types: _requestTypes,
+                        metas: _requestMetas,
+                        lockedNote: area.mayAnswerFireType(StaffAccount.current)
+                            ? null
+                            : t(
+                                'Requests unlock once a fire crew says what is burning.',
+                              ),
+                        onRequest: (type) => _sendRequest(area, type),
                       ),
                       const SizedBox(height: 12),
                     ],

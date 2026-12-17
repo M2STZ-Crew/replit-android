@@ -1112,11 +1112,29 @@ const Map<String, String> kTagalog = {
       'Krimeng nangyayari, kaligtasan ng publiko',
   'For crimes in progress, public-safety threats, and police assistance. The PNP Patrol hotline connects you to the nearest unit.':
       'Para sa krimeng nangyayari, banta sa kaligtasan ng publiko, at tulong ng pulis. Ikokonekta ka ng PNP Patrol hotline sa pinakamalapit na unit.',
-  'Pasay City CDRRMO': 'Pasay City CDRRMO',
   'City rescue and disaster response':
       'Rescue at pagtugon sa sakuna ng lungsod',
-  'Local Pasay City disaster risk reduction and emergency operations for incidents within the city.':
-      'Ang disaster risk reduction at emergency operations ng Pasay City para sa mga insidente sa loob ng lungsod.',
+  // v1.12.71: each Metro Manila city's own lines, under "My city".
+  'City fire station': 'Istasyon ng bumbero ng lungsod',
+  'City police station': 'Istasyon ng pulis ng lungsod',
+  'City fire district': 'Fire district ng lungsod',
+  'City emergency hotline': 'Emergency hotline ng lungsod',
+  'City disaster office · ask for local 1017':
+      'Disaster office ng lungsod · hanapin ang local 1017',
+  'Choose city': 'Pumili ng lungsod',
+  'Change city': 'Palitan ang lungsod',
+  'YOUR CITY': 'ANG LUNGSOD MO',
+  'My city shows its own rescue, fire and police lines.':
+      'Ipinapakita ng Lungsod ko ang sariling linya nito ng rescue, bumbero at pulis.',
+  'No verified lines yet': 'Wala pang na-verify na linya',
+  '1 line': '1 linya',
+  '{n} lines': '{n} na linya',
+  'Choose your city to see its own rescue, fire and police lines. 911 works anywhere.':
+      'Pumili ng lungsod mo para makita ang sariling linya nito ng rescue, bumbero at pulis. Gumagana ang 911 kahit saan.',
+  'No verified lines for {city} yet, so none are listed. 911 works anywhere in Metro Manila.':
+      'Wala pang na-verify na linya para sa {city}, kaya walang nakalista. Gumagana ang 911 kahit saan sa Metro Manila.',
+  'From the city government website, checked December 2026.':
+      'Mula sa website ng pamahalaang lungsod, sinuri noong Disyembre 2026.',
   'Philippine Red Cross': 'Philippine Red Cross',
   'Ambulance, blood, disaster response':
       'Ambulansiya, dugo, pagtugon sa sakuna',
@@ -1758,6 +1776,35 @@ const Map<String, String> kTagalog = {
       'Sabihan ang command — ang Captain ang magmamarka nito',
   'FC-3': 'FC-3',
   'Responder · {agencyLabel}': 'Responder · {agencyLabel}',
+  '{formatDistance} from the fire near {street}':
+      '{formatDistance} mula sa sunog malapit sa {street}',
+  'Responder — {agencyLabel}': 'Responder — {agencyLabel}',
+  'I am going — acknowledges it if it is still Reported':
+      'Pupunta ako — naa-acknowledge ito kung Reported pa',
+  'Switch routes while driving': 'Lumipat ng ruta habang nagmamaneho',
+  'Tap the grey line — no confirmation':
+      'I-tap ang abong linya — walang kumpirmasyon',
+  'Mark arrived or declined': 'Markahang dumating o tinanggihan',
+  'Arrived needs the fire type; declined needs a short report':
+      'Kailangan ang uri ng sunog kapag dumating; kailangan ng maikling ulat kapag tinanggihan',
+  'Declined needs a short report':
+      'Kailangan ng maikling ulat kapag tinanggihan',
+  'Request water, equipment, backup or escalation':
+      'Humiling ng tubig, kagamitan, backup o pagtaas ng alarma',
+  'After the fire type is set — your Admin gets it':
+      'Kapag naitakda na ang uri ng sunog — matatanggap ito ng iyong Admin',
+  'Update a hydrant after use': 'I-update ang hydrant pagkatapos gamitin',
+  'In 5% steps; it goes into the CIAR water record':
+      'Sa bawat 5%; mapupunta ito sa talaan ng tubig ng CIAR',
+  'Create accounts': 'Gumawa ng mga account',
+  'Your Coordinator creates Responder accounts':
+      'Ang iyong Coordinator ang gumagawa ng mga account ng Responder',
+  'The server enforces these rules; this screen only mirrors them.':
+      'Ipinapatupad ng server ang mga patakarang ito; ipinapakita lang ito ng screen na ito.',
+  'Affiliate registration': 'Pagpaparehistro ng affiliate',
+  'Register a new organisation — opens in your browser':
+      'Magparehistro ng bagong organisasyon — magbubukas sa iyong browser',
+  'Sign out': 'Mag-sign out',
   'Go to an incident': 'Pumunta sa isang insidente',
   'I am going — verifies it if it is still Reported':
       'Papunta na ako — ginagawa itong verified kung Reported pa',
@@ -2825,4 +2872,151 @@ const Map<String, String> kTagalog = {
   "Couldn't load this list": 'Hindi ma-load ang listahang ito',
   'Check your connection, then try again.':
       'Tingnan ang iyong koneksyon, saka subukan ulit.',
+  // Stage 3 (v1.12.71): the Responder and Coordinator redesign.
+  'Fire report': 'Ulat ng sunog',
+  '{count} unread': '{count} hindi pa nababasa',
+  'you': 'ikaw',
+  'Fire type set': 'Naitakda ang uri ng sunog',
+  'Fire type set by {who}': 'Itinakda ni {who} ang uri ng sunog',
+  '{name} marked fire out at {time}.':
+      'Minarkahan ni {name} na patay na ang sunog noong {time}.',
+  'Recorded from your phone': 'Naitala mula sa iyong phone',
+  'Called by the Captain on scene': 'Idineklara ng Captain sa lugar ng sunog',
+  '{who} acknowledged this incident at {when}. Going moves it to On route for every agency.':
+      'Na-acknowledge ni {who} ang insidenteng ito noong {when}. Kapag pumunta ka, magiging On route ito para sa bawat ahensiya.',
+  // v1.12.71: arriving, and declining on scene (Figma RES-08, J4).
+  'Near {street}': 'Malapit sa {street}',
+  '{where} — about {distance} away': '{where} — mga {distance} ang layo',
+  'I’m at the scene': 'Nandito na ako sa lugar',
+  'No camera found on this phone.': 'Walang camera ang phone na ito.',
+  'Use photo': 'Gamitin ang litrato',
+  'What you found': 'Ang nakita mo',
+  'Could not send the decline report. Check your connection.':
+      'Hindi maipadala ang decline report. Tingnan ang koneksyon mo.',
+  'Send decline report': 'Ipadala ang decline report',
+  '{where} — declined on scene': '{where} — dineklina sa lugar',
+  'What did you find?': 'Ano ang nakita mo?',
+  'Two things are missing': 'Dalawang bagay ang kulang',
+  'One thing is missing': 'May isang kulang',
+  'Pick a category and say what you found, then send the report.':
+      'Pumili ng kategorya at sabihin ang nakita mo, saka ipadala ang report.',
+  'Pick a category, then send the report.':
+      'Pumili ng kategorya, saka ipadala ang report.',
+  'Say what you found, then send the report.':
+      'Sabihin ang nakita mo, saka ipadala ang report.',
+  'This closes {name} as no emergency':
+      'Isasara nito ang {name} bilang walang emergency',
+  'This closes the fire near {street} as no emergency':
+      'Isasara nito ang sunog malapit sa {street} bilang walang emergency',
+  'No post-incident report or CIAR. The decline report stays in the audit log.':
+      'Walang post-incident report o CIAR. Mananatili ang decline report sa audit log.',
+  'Decline category': 'Kategorya ng pag-decline',
+  'Pick one': 'Pumili ng isa',
+  'What did you find instead?': 'Ano ang nakita mo sa halip?',
+  'Describe it in a sentence': 'Ilarawan sa isang pangungusap',
+  'Say what you found — a few words is enough.':
+      'Sabihin ang nakita mo — sapat na ang ilang salita.',
+  'Every organisation that saw this incident can read it.':
+      'Mababasa ito ng bawat organisasyong nakakita sa insidenteng ito.',
+  'Photo': 'Litrato',
+  'Optional': 'Opsyonal',
+  'Add a photo': 'Magdagdag ng litrato',
+  'Photo added': 'May litrato na',
+  'Shows what you found on scene': 'Ipinapakita ang nakita mo sa lugar',
+  'Tap to take it again': 'I-tap para kunan ulit',
+  'Remove the photo': 'Alisin ang litrato',
+  '{where} — declined {time}': '{where} — dineklina {time}',
+  'Closed — no fire found': 'Sarado — walang nakitang sunog',
+  'Decline report saved': 'Na-save ang decline report',
+  'No post-incident report is needed. The report is permanent in the audit log.':
+      'Hindi na kailangan ng post-incident report. Permanente ang report sa audit log.',
+  'Decline report': 'Ulat ng pag-decline',
+  'Sent by you · {time}': 'Ipinadala mo · {time}',
+  'Category': 'Kategorya',
+  'Added': 'Naidagdag',
+  'None added': 'Walang idinagdag',
+  'Residents told': 'Sinabihan ang mga residente',
+  'Prank': 'Biro',
+  'Already extinguished': 'Napatay na',
+  'Wrong address': 'Maling address',
+  'Other': 'Iba pa',
+  'Is there a fire?': 'May sunog ba?',
+  'Arrived starts on-scene work and asks what is burning. Declined closes the incident as no emergency, with a short decline report and no post-incident report.':
+      'Sa Arrived, magsisimula ang trabaho sa lugar at itatanong kung ano ang nasusunog. Sa Declined, isasara ang insidente bilang walang emergency, may maikling decline report at walang post-incident report.',
+  'Arrived — there is a fire': 'Dumating — may sunog',
+  'Declined — no fire found': 'Declined — walang nakitang sunog',
+  '{where} — can’t be undone': '{where} — hindi na ito mababawi',
+  'Close {where} as declined?': 'Isara ang {where} bilang declined?',
+  'Every organisation sees it end as Declined. Units stand down and stop sharing their location. Residents who reported are told no emergency was found.':
+      'Makikita ng bawat organisasyon na natapos ito bilang Declined. Titigil ang mga unit at hindi na ibabahagi ang lokasyon nila. Sasabihan ang mga residenteng nag-report na walang nakitang emergency.',
+  'Yes, close as declined': 'Oo, isara bilang declined',
+  'Go back': 'Bumalik',
+  'Declined': 'Declined',
+  '{where} — arrived {time}': '{where} — dumating {time}',
+  '{name} was declined on scene': 'Dineklina ang {name} sa lugar',
+  'A fire team found no fire. The decline report is in the audit log.':
+      'Walang nakitang sunog ang fire team. Nasa audit log ang decline report.',
+  'No fire found': 'Walang nakitang sunog',
+
+  // v1.12.71: Runs (Figma RES-12).
+  '{type} fire': 'Sunog: {type}',
+  '{type} fire — {street}': 'Sunog: {type} — {street}',
+  'Today': 'Ngayon',
+  'Yesterday': 'Kahapon',
+  'Runs': 'Mga run',
+  'Loading your runs…': 'Nilo-load ang mga run mo…',
+  '1 run': '1 run',
+  '{count} runs': '{count} run',
+  '{day}, arrived {time}': '{day}, dumating {time}',
+  '{day} — stood down before arrival': '{day} — pinatigil bago dumating',
+  '{day}, on the way': '{day}, papunta',
+  'Practice · {line}': 'Pagsasanay · {line}',
+  'No runs yet': 'Wala pang run',
+  'Runs you go on appear here.': 'Lalabas dito ang mga run na pupuntahan mo.',
+  'No arrivals yet': 'Wala pang pagdating',
+  'Runs where you reached the scene appear here.':
+      'Lalabas dito ang mga run kung saan nakarating ka sa lugar.',
+  'No stand-downs': 'Walang pinatigil',
+  'Runs that ended before you arrived appear here.':
+      'Lalabas dito ang mga run na natapos bago ka dumating.',
+  'Every status you set is kept in the audit log with your role and agency at the time.':
+      'Itinatago sa audit log ang bawat status na itinakda mo, kasama ang role at ahensiya mo noong panahong iyon.',
+
+  // v1.12.71: On-scene requests and "Used a hydrant?" (Figma RES-18).
+  'Ask BFP to raise it': 'Hilingin sa BFP na itaas ito',
+  'Requests unlock once a fire crew says what is burning.':
+      'Mabubuksan ang mga request kapag sinabi ng fire crew kung ano ang nasusunog.',
+  'Sent · waiting on Admin': 'Naipadala · hinihintay ang Admin',
+  'Sent {time} · waiting on Admin': 'Naipadala {time} · hinihintay ang Admin',
+  '{name} asked {time} · waiting on Admin':
+      'Humiling si {name} {time} · hinihintay ang Admin',
+  'Your team': 'Ang team mo',
+  'Seen by your Admin {time}': 'Nakita ng Admin mo {time}',
+  'Seen by your Admin': 'Nakita ng Admin mo',
+  'Done {time}': 'Tapos na {time}',
+  'Goes to your Admin · incident attached':
+      'Mapupunta sa Admin mo · kalakip ang insidente',
+  'Goes to your Admin — {org} · incident attached':
+      'Mapupunta sa Admin mo — {org} · kalakip ang insidente',
+  'Request sent to your Admin': 'Naipadala ang request sa Admin mo',
+  'Could not load the water sources. Check your signal.':
+      'Hindi ma-load ang mga pinagkukunan ng tubig. Tingnan ang signal mo.',
+  'Water level saved for the CIAR': 'Na-save ang antas ng tubig para sa CIAR',
+  'Used a hydrant?': 'Gumamit ng hydrant?',
+  'Update how much water is left — it goes into the CIAR':
+      'Itala kung gaano karaming tubig ang natira — papasok ito sa CIAR',
+  '{kind} · {distance} from the fire': '{kind} · {distance} mula sa sunog',
+  'The level was not saved. Check your connection and try again.':
+      'Hindi na-save ang antas. Tingnan ang koneksiyon mo at subukan ulit.',
+  'Water for the CIAR': 'Tubig para sa CIAR',
+  'Pick the water source you drew from.': 'Piliin ang pinagkunan mo ng tubig.',
+  'No water source mapped near this fire':
+      'Walang nakamapang pinagkukunan ng tubig malapit sa sunog na ito',
+  'Only sources on the map within 1 km of the fire are listed.':
+      'Ang nakalista lang ay ang mga nasa mapa na nasa loob ng 1 km mula sa sunog.',
+  'How much water is left?': 'Gaano karaming tubig ang natira?',
+  'Set what was left after you drew from it. It goes into the CIAR.':
+      'Itakda kung ano ang natira matapos kang kumuha. Papasok ito sa CIAR.',
+  'e.g. Pressure dropped after 20 minutes':
+      'hal. Humina ang presyon pagkalipas ng 20 minuto',
 };

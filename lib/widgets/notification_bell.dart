@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 import '../api/api_client.dart';
+import '../i18n/i18n.dart';
 import '../screens/notifications_screen.dart';
 import 'app_icons.dart';
 
-/// A bell icon button (40×40, matching the app-bar icon boxes) with an unread
-/// badge. Tap opens the in-app notification inbox. Polls the unread count every
-/// 20 s and refreshes on return. Drop into any top bar.
+/// Figma's Alerts bell (Responder and Coordinator headers): a 48 × 48 Icon
+/// button on the surface with a subtle edge, and a 10 px red dot while
+/// something is unread — the count is said, not drawn. Tap opens the in-app
+/// notification inbox. Polls the unread count every 20 s and refreshes on
+/// return. Drop into any top bar.
 class NotificationBell extends StatefulWidget {
   const NotificationBell({super.key});
 
@@ -54,48 +57,55 @@ class _NotificationBellState extends State<NotificationBell> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final pal = context.pal;
+    final shape = BorderRadius.circular(AppRadius.control);
+    return Semantics(
+      button: true,
+      label: _unread > 0
+          ? '${t('Notifications')}, ${t('{count} unread', {'count': _unread})}'
+          : t('Notifications'),
+      excludeSemantics: true,
       onTap: _open,
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: 48,
+        height: 48,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: context.pal.glass,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                border: Border.all(color: context.pal.line),
-              ),
-              child: Icon(
-                AppIcons.notifications,
-                color: context.pal.onBackground,
-                size: 19,
+            Material(
+              color: pal.surface,
+              borderRadius: shape,
+              child: InkWell(
+                borderRadius: shape,
+                onTap: _open,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: shape,
+                    border: Border.all(color: pal.line),
+                  ),
+                  child: Icon(
+                    AppIcons.notifications,
+                    color: pal.onBackground,
+                    size: 24,
+                  ),
+                ),
               ),
             ),
             if (_unread > 0)
               Positioned(
-                right: -4,
-                top: -4,
-                child: Container(
-                  height: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  constraints: const BoxConstraints(minWidth: 18),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: context.pal.live,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: context.pal.background, width: 2),
-                  ),
-                  child: Text(
-                    _unread > 9 ? '9+' : '$_unread',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                      color: context.pal.onBackground,
+                left: 31,
+                top: 3,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: pal.live,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: pal.surface, width: 2),
                     ),
                   ),
                 ),

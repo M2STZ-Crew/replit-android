@@ -5,18 +5,18 @@ import '../../location/responder_tracker.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/app_nav_bar.dart';
-import '../../widgets/report_fire_button.dart';
 import 'duty_tab.dart';
 import 'field_map_tab.dart';
 import 'responder_feed.dart';
 import 'responder_profile_tab.dart';
 import 'run_tab.dart';
+import 'runs_tab.dart';
 import '../../i18n/i18n.dart';
 import '../../updates/update_banner.dart';
 import '../../widgets/responsive_frame.dart';
 
 /// The responder's five destinations (REPLIT (MAIN) 07 · Responder): Duty,
-/// Map, the raised RUN disc, Alerts, Profile.
+/// Map, the RUN pill, Runs, Profile.
 ///
 /// Figma's fourth slot is Runs (R12), a history of this responder's runs. No
 /// endpoint lists a responder's past runs, so Runs stays on standby and the
@@ -24,13 +24,17 @@ import '../../widgets/responsive_frame.dart';
 /// which the old console reached from the bell.
 ///
 /// v1.12.58 (20 Nov 2026: "put the report a fire in the nav bar below"):
-/// Report takes the fourth slot and opens the camera, as the header button
+/// Report took the fourth slot and opened the camera, as the header button
 /// did; Alerts became the bell on Duty.
+///
+/// v1.12.71 (Figma RES-12, server v1.12.56): the server lists a responder's
+/// runs, so Runs takes the fourth slot as Figma draws it. Report a fire stays
+/// one tap away on the field map (Figma RES-20).
 enum ResponderTab {
   duty('Duty', AppIcons.inbox),
   map('Map', AppIcons.map),
   run('RUN', AppIcons.circle),
-  report('Report', AppIcons.localFireDepartment),
+  runs('Runs', AppIcons.history),
   profile('Profile', AppIcons.person);
 
   const ResponderTab(this.label, this.icon);
@@ -106,8 +110,9 @@ class ResponderShellState extends State<ResponderShell> {
     ResponderTab.run => ReadingColumn(
       child: RunTab(feed: feed, shell: this),
     ),
-    // Report opens the camera; it has no page of its own.
-    ResponderTab.report => const SizedBox.shrink(),
+    ResponderTab.runs => ReadingColumn(
+      child: RunsTab(feed: feed, shell: this),
+    ),
     ResponderTab.profile => ReadingColumn(
       child: ResponderProfileTab(feed: feed),
     ),
@@ -156,9 +161,7 @@ class ResponderShellState extends State<ResponderShell> {
                 icon: tab.icon,
                 label: t(tab.label),
                 selected: tab == _tab,
-                onTap: tab == ResponderTab.report
-                    ? () => openStaffReport(context)
-                    : () => show(tab),
+                onTap: () => show(tab),
               ),
           ],
         ),

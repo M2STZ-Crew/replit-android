@@ -7,6 +7,66 @@ nothing shows it — the version alone names a release everywhere.
 
 ---
 
+## v1.12.71 — 17 December 2026 — Responders and Coordinators follow the new design; on-scene requests, decline on scene, Runs
+
+Stage 3 of the Figma overhaul (REPLIT – MAIN, 07 · Responder and 06 ·
+Coordinator), in dark and light. Goes with backend v1.12.56 (decline on
+scene, each unit's own arrival, on-scene requests, water readings, runs),
+which must be live first. Against an older server the app keeps the old
+"I'm at the scene" confirm, offers no decline, and shows no Runs or request
+tiles: it offers only what the server sends (`declined_at` on an Area).
+
+- **Responder screens redrawn from Figma**: Duty and its incident cards
+  (RES-01), the brief with who acknowledged it and when (RES-03, RES-04),
+  directions, the field map with "Around you" and the distance to the fire
+  (RES-11), Profile with Voice directions (RES-13), what a responder may do
+  (RES-14), and the Alerts bell and loading rows shared with the
+  Coordinator. The alarm level shows while the fire burns (RES-09) and drops
+  once it is out (RES-10).
+- **Coordinator screens redrawn from Figma**: the queue's incident cards
+  (COO-01), the area decision, and Live with the on-scene grid (COO-11c).
+- **"Is there a fire?"** (RES-06, RES-08, COO-17). "I'm at the scene" asks a
+  fire team first. Arrived marks the unit on scene (its own arrival time,
+  kept by the server) and goes straight to what is burning; a unit that
+  already said there is a fire is not asked again.
+- **Decline on scene** (RES-15 to RES-17, COO-21). A fire team that finds no
+  fire sends a short decline report: a category (prank, already out, wrong
+  address, other), what they found, and an optional photo taken in the app
+  (the camera file is deleted once read). A missing part is said beside it
+  (RES-15v); the final yes is a red button (RES-16); the receipt's Back to
+  Duty ends the run (RES-17). The incident closes as Declined, the fourth
+  step of the lifecycle rail; no Post-Incident Report or CIAR follows.
+- **On-scene requests** (RES-18, COO-20, COO-11c). Once a fire type is set, a
+  unit or Coordinator on scene asks their own Admin for water (an amount),
+  equipment (in their words) or backup (an agency), with an urgency. The
+  tile says when it is sent and who on the team asked; "Request sent to your
+  Admin" shows over the screen for a few seconds (COO-20e). These four asks
+  replace the FC water, backup and alarm codes in the field actions; the
+  codes drawer keeps FC-6 and FC-7. A medical unit gets equipment and backup.
+- **"Used a hydrant?"** (RES-11). After drawing water, a unit picks the
+  source (nearest first) and how much is left, in 5% steps, for the CIAR's
+  water record.
+- **Runs** (RES-12) replaces Report in the responder's nav bar: this month's
+  runs, how many reached the fire and how many were stood down (the counts
+  filter the list), then every run by month, newest first, in Manila time.
+  A run opens its brief; a practice run says so. "Report a fire" moves onto
+  the field map's sheet, as Figma RES-11 draws it.
+- **Hotlines "My city"** lists 911 and the person's own city's rescue, fire
+  and police lines, for the 11 Metro Manila cities whose own website gives
+  them (checked 17 December 2026): Caloocan, Las Piñas, Malabon,
+  Mandaluyong, Manila, Marikina, Pasay, Pasig, Quezon City, Taguig and
+  Valenzuela. The city is the one picked under "Change city", else the one
+  the phone was last in. Makati, Muntinlupa, Navotas, Parañaque, Pateros
+  and San Juan say no verified lines yet, rather than a guess. Pasay's
+  disaster line is now the DRRMO Command Center, 0917-867-2263, as
+  pasay.gov.ph gives it today; (02) 8833-8534 is gone from the list. The
+  national list is seven numbers.
+- **Icon font**: adds "route" (Voice directions). Rebuilt with
+  `tool/symbols/build_font.py`; every other icon keeps its code point.
+- Kept on purpose where Figma differs: the escalation tile says "Ask BFP to
+  raise it" (Figma: "Your Admin asks BFP"), because an alarm request goes to
+  BFP's Coordinators directly, as Alarm level does.
+
 ## v1.12.70 — 17 December 2026 — The Citizen app follows the new design; roll call and "Fire looks out?"
 
 Goes with backend v1.12.55 (roll call, help requests, fire-out votes), which

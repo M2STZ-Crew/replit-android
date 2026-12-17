@@ -513,6 +513,7 @@ Future<void> openRouteToArea(
   BuildContext context,
   AreaView area, {
   Future<void> Function()? markArrived,
+  Future<bool> Function()? declineNoFire,
 }) async {
   final c = area.centre;
   if (c == null) return;
@@ -527,7 +528,9 @@ Future<void> openRouteToArea(
       areaId: area.id,
       areaName: area.name,
       place: place.line,
+      street: place.street,
       markArrived: markArrived,
+      declineNoFire: declineNoFire,
     ),
   );
 }
@@ -923,9 +926,7 @@ class _RejectSheetState extends State<RejectSheet> {
         AppButton.danger(
           t('Reject {name}', {'name': area.name}),
           run: true,
-          onPressed: _ready
-              ? () => Navigator.of(context).pop(_choice())
-              : null,
+          onPressed: _ready ? () => Navigator.of(context).pop(_choice()) : null,
         ),
         const SizedBox(height: 10),
         AppButton.secondary(

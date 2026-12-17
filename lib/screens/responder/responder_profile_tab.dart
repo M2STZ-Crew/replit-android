@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../api/api_config.dart';
 import '../../app_version.dart';
 import '../../navigation/voice_guide.dart';
 import '../../sound/sound_cues.dart';
@@ -15,11 +17,10 @@ import 'responder_status.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/confirm_log_out.dart';
 
-/// Profile (REPLIT (MAIN) 07 · R13): who you are and which unit, the sounds
-/// and voice of a run, and what you can do.
-///
-/// R13's "Affiliate registration" opens a registration page whose URL does
-/// not exist yet; it stays on standby, so it is not drawn.
+/// Profile (REPLIT (MAIN) 07 · RES-13): who you are and which unit, the
+/// sounds and voice of a run, what you can do, and Affiliate registration
+/// (the Admin console's affiliation form, in the browser). Language, theme
+/// and password, which Figma leaves out, keep their Account section.
 class ResponderProfileTab extends StatefulWidget {
   const ResponderProfileTab({super.key, required this.feed, this.voice});
 
@@ -62,30 +63,72 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-  /// R14 — what a responder may do. The server enforces every line.
+  /// RES-13 "Affiliate registration": the Admin console's public
+  /// affiliation form, in the phone's browser.
+  Future<void> _registerAffiliate() async {
+    final url = Uri.parse(ApiConfig.affiliateRegisterUrl);
+    var opened = false;
+    try {
+      opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // No browser to hand it to: say where it is instead.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t('Could not open the page. Visit {url}.', {
+              'url': '${url.host}${url.path}',
+            }),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// RES-14 — what a responder may do. The server enforces every line.
+  /// Verifying without going stays: the server allows it (Figma's list
+  /// leaves it out).
   Widget _capabilities() {
     final agency = widget.feed.agency;
     final fire = isFireCrew(agency);
     return CapabilitiesScreen(
-      eyebrow: t('Responder · {agencyLabel}', {
+      eyebrow: t('Responder — {agencyLabel}', {
         'agencyLabel': agencyLabel(agency),
       }),
       can: [
         (
           t('Go to an incident'),
-          t('I am going — verifies it if it is still Reported'),
+          t('I am going — acknowledges it if it is still Reported'),
         ),
-        (t('Verify an incident'), t('Without going, while it is still Reported')),
-        (t('Choose your route'), t('Up to three, all passable by a truck')),
-        (t('Mark arrived'), t('Or arrive on your own when you reach the fire')),
+        (
+          t('Verify an incident'),
+          t('Without going, while it is still Reported'),
+        ),
+        (
+          t('Switch routes while driving'),
+          t('Tap the grey line — no confirmation'),
+        ),
+        (
+          t('Mark arrived or declined'),
+          fire
+              ? t('Arrived needs the fire type; declined needs a short report')
+              : t('Declined needs a short report'),
+        ),
         (
           t('Share your position on a run'),
           t('Every 5 seconds, from going to fire out'),
         ),
-        if (fire)
-          (t('Call for water or help'), t('A code to command and every unit')),
-        if (mayRequestAlarm(agency))
-          (t('Ask BFP to raise the alarm'), t('BFP sets the level')),
+        if (fire) ...[
+          (
+            t('Request water, equipment, backup or escalation'),
+            t('After the fire type is set — your Admin gets it'),
+          ),
+          (
+            t('Update a hydrant after use'),
+            t('In 5% steps; it goes into the CIAR water record'),
+          ),
+        ],
       ],
       cannot: [
         (t('Reject an incident'), t('Coordinators only')),
@@ -93,6 +136,10 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
         (
           t('File the post-incident report'),
           t('The Captain files for the whole team'),
+        ),
+        (
+          t('Create accounts'),
+          t('Your Coordinator creates Responder accounts'),
         ),
       ],
     );
@@ -104,7 +151,8 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
     final name =
         (_me['full_name'] as String?) ?? (_me['email'] as String?) ?? t('You');
     final agency = agencyLabel(widget.feed.agency);
-    const gap = SizedBox(height: 8);
+    // Figma RES-13 spaces everything 10 px apart.
+    const gap = SizedBox(height: 10);
     return SafeArea(
       bottom: false,
       child: Column(
@@ -122,16 +170,20 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                 ),
                 children: [
                   ListRow(
-                    leading: AgencyPlate(agency: widget.feed.agency ?? ''),
+                    leading: AgencyPlate(
+                      agency: widget.feed.agency ?? '',
+                      icon: AppIcons.person,
+                      edge: true,
+                    ),
                     title: name,
                     subtitle: t('Responder — {agency}, {unit}', {
                       'agency': agency,
                       'unit': widget.feed.unit,
                     }),
                   ),
-                  const SizedBox(height: 16),
+                  gap,
                   SectionHeader(t('Settings')),
-                  const SizedBox(height: 12),
+                  gap,
                   ListRow(
                     leading: const IconPlate(AppIcons.volumeUp),
                     title: t('Incident sounds'),
@@ -150,7 +202,8 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                   ValueListenableBuilder<bool>(
                     valueListenable: _voice.enabled,
                     builder: (context, on, _) => ListRow(
-                      leading: const IconPlate(AppIcons.recordVoiceOver),
+                      // Figma RES-13 draws Voice directions with the route glyph.
+                      leading: const IconPlate(AppIcons.route),
                       title: t('Voice directions'),
                       subtitle: t('Spoken turn-by-turn on runs'),
                       trailing: Switch(
@@ -167,17 +220,31 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                     subtitle: t('Heading-up while moving, compass when still'),
                     trailing: RowValue(t('Hybrid'), color: pal.onBackground),
                   ),
-                  const SizedBox(height: 16),
-                  StaffAccountSection(api: widget.feed.api, me: _me),
-                  const SizedBox(height: 16),
+                  gap,
+                  StaffAccountSection(
+                    api: widget.feed.api,
+                    me: _me,
+                    rowGap: 10,
+                  ),
+                  gap,
                   SectionHeader(t('More')),
-                  const SizedBox(height: 12),
+                  gap,
                   ListRow(
                     leading: const IconPlate(AppIcons.info),
                     title: t('What you can do'),
                     subtitle: t('Your actions as a Responder'),
                     chevron: true,
                     onTap: () => _push(_capabilities()),
+                  ),
+                  gap,
+                  ListRow(
+                    leading: const IconPlate(AppIcons.openInNew),
+                    title: t('Affiliate registration'),
+                    subtitle: t(
+                      'Register a new organisation — opens in your browser',
+                    ),
+                    chevron: true,
+                    onTap: _registerAffiliate,
                   ),
                   if (AppUpdates.supported) ...[
                     gap,
@@ -193,15 +260,19 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                       onTap: () => showUpdateSheet(context),
                     ),
                   ],
-                  const SizedBox(height: 24),
-                  AppButton.danger(
-                    t('Log out'),
-                    icon: AppIcons.logout,
-                    onPressed: () async {
-                      final nav = Navigator.of(context);
-                      if (!await confirmLogOut(context)) return;
-                      await staffSignOut(nav, api: widget.feed.api);
-                    },
+                  gap,
+                  // Figma's low-emphasis Text button, at the start.
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextLink(
+                      t('Sign out'),
+                      padding: 12,
+                      onTap: () async {
+                        final nav = Navigator.of(context);
+                        if (!await confirmLogOut(context)) return;
+                        await staffSignOut(nav, api: widget.feed.api);
+                      },
+                    ),
                   ),
                 ],
               ),

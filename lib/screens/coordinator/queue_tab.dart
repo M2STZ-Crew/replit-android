@@ -108,10 +108,7 @@ class _QueueTabState extends State<QueueTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TabHeader(
-              eyebrow: _team,
-              title: t('Queue'),
-            ),
+            TabHeader(eyebrow: _team, title: t('Queue')),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: _segments(),
@@ -194,7 +191,8 @@ class _QueueTabState extends State<QueueTab> {
     );
   }
 
-  String _areas(int n) => n == 1 ? t('1 incident') : t('{n} incidents', {'n': n});
+  String _areas(int n) =>
+      n == 1 ? t('1 incident') : t('{n} incidents', {'n': n});
 
   List<Widget> _decideList() {
     final areas = _feed.toDecide;
@@ -204,9 +202,10 @@ class _QueueTabState extends State<QueueTab> {
       if (areas.isEmpty)
         _Empty(
           title: t('Nothing to decide'),
-          body: t('A new incident that asks for {_askedWord} lands here first.', {
-            '_askedWord': _askedWord,
-          }),
+          body: t(
+            'A new incident that asks for {_askedWord} lands here first.',
+            {'_askedWord': _askedWord},
+          ),
         )
       else ...[
         SectionHeader(t('Waiting on you'), meta: _areas(areas.length)),
@@ -426,8 +425,8 @@ class _QueueTabState extends State<QueueTab> {
         status: a.status,
         alarm: a.alarm,
         agency: _feed.agency ?? 'fire_volunteer',
-        title: a.name,
-        place: placeLine(a, place),
+        title: t('Fire report'),
+        place: cardPlace(a, place),
         facts: facts
             ? [
                 (t('Reports'), '${a.reports}'),

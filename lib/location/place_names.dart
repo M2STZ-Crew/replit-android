@@ -7,13 +7,17 @@ import 'package:geocoding/geocoding.dart' as geo;
 /// resident's Area detail does, and fall back to the degrees (PRD §4.10) when
 /// the phone's geocoder knows nothing.
 class PlaceName {
-  const PlaceName({this.street, this.place});
+  const PlaceName({this.street, this.place, this.city});
 
   /// "F. Victor Street", or null.
   final String? street;
 
   /// "Barangay 76, Pasay City", or null.
   final String? place;
+
+  /// "Pasay City": the geocoder's locality alone, or null. Hotlines' "My
+  /// city" reads it (v1.12.71).
+  final String? city;
 
   static const PlaceName none = PlaceName();
 
@@ -58,6 +62,7 @@ abstract final class PlaceNames {
     return PlaceName(
       street: clean(m.thoroughfare) ?? clean(m.street),
       place: place.isEmpty ? null : place,
+      city: clean(m.locality),
     );
   }
 }

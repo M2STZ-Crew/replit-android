@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/field_ops.dart';
+import '../models/runs.dart';
 import 'account_freeze.dart';
 import 'api_cache.dart';
 import 'api_config.dart';
@@ -969,6 +970,36 @@ class ApiClient {
     return _decode(resp);
   }
 
+  /// Declined on scene, no fire found (Figma RES-15; server v1.12.56):
+  /// POST /incidents/{id}/decline, multipart — the category, what the unit
+  /// found, and a photo if one was taken. Returns the incident, with its
+  /// `decline` report.
+  Future<Map<String, dynamic>> declineIncident(
+    String id, {
+    required String category,
+    required String narrative,
+    List<int>? photoBytes,
+  }) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}/incidents/$id/decline');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] =
+          'Bearer ${Session.instance.accessToken ?? ''}'
+      ..fields['category'] = category
+      ..fields['narrative'] = narrative;
+    if (photoBytes != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          photoBytes,
+          filename: 'decline.jpg',
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+    }
+    final streamed = await _client.send(request);
+    return _decode(await http.Response.fromStream(streamed));
+  }
+
   /// Say what is burning, on scene (PRD v14 §4.5.3):
   /// POST /incidents/{id}/fire-type. Returns the incident.
   Future<Map<String, dynamic>> setFireType(
@@ -996,6 +1027,84 @@ class ApiClient {
       throw ApiException(resp.statusCode, t('Failed to load dispatches.'));
     }
     return jsonDecode(resp.body) as List<dynamic>;
+  }
+
+  /// My runs (Figma RES-12; server v1.12.56): GET /incidents/runs — every
+  /// dispatch of mine, newest first, with this month's counts.
+  Future<RunsSummary> getMyRuns() async {
+    final resp = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/runs'),
+      headers: _auth,
+    );
+    return RunsSummary.fromJson(_decode(resp));
+  }
+
+  /// Ask my Admin for water, equipment or backup from the scene (Figma
+  /// RES-18; server v1.12.56): POST /incidents/{id}/requests. [kind] is
+  /// water, equipment or backup; [urgency] low, medium or high. Returns the
+  /// request as saved.
+  Future<Map<String, dynamic>> sendFieldRequest(
+    String incidentId, {
+    required String kind,
+    required String urgency,
+    String? amount,
+    String? equipment,
+    String? backupAgency,
+  }) async {
+    final resp = await _client.post(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$incidentId/requests'),
+      headers: _jsonAuth,
+      body: jsonEncode({
+        'kind': kind,
+        'urgency': urgency,
+        'amount': ?amount,
+        'equipment': ?equipment,
+        'backup_agency': ?backupAgency,
+      }),
+    );
+    return _decode(resp);
+  }
+
+  /// The requests sent from this incident, newest first: GET
+  /// /incidents/{id}/requests. Empty from a server before v1.12.56.
+  Future<List<Map<String, dynamic>>> getIncidentRequests(
+    String incidentId,
+  ) async {
+    final resp = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$incidentId/requests'),
+      headers: _auth,
+    );
+    if (resp.statusCode == 404) return const [];
+    if (resp.statusCode >= 400) _decode(resp);
+    final body = jsonDecode(resp.body);
+    return [
+      if (body is List)
+        for (final item in body)
+          if (item is Map<String, dynamic>) item,
+    ];
+  }
+
+  /// How much water a hydrant or cistern has left after the unit used it,
+  /// for the CIAR (Figma RES-18; server v1.12.56): POST
+  /// /incidents/{id}/water-readings. [levelPct] is 0 to 100 in steps of 5.
+  Future<Map<String, dynamic>> recordWaterLevel(
+    String incidentId, {
+    required String sourceType,
+    required String sourceId,
+    required int levelPct,
+    String? note,
+  }) async {
+    final resp = await _client.post(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$incidentId/water-readings'),
+      headers: _jsonAuth,
+      body: jsonEncode({
+        'source_type': sourceType,
+        'source_id': sourceId,
+        'level_pct': levelPct,
+        'note': ?note,
+      }),
+    );
+    return _decode(resp);
   }
 
   /// What residents within 100 m said: GET /incidents/{id}/roll-call

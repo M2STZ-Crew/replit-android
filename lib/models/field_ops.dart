@@ -132,14 +132,64 @@ enum DeclineCategory {
 
   final String wire;
   final String label;
+
+  /// The category the server sent, or null for one this build does not know.
+  static DeclineCategory? fromWire(Object? wire) {
+    for (final c in values) {
+      if (c.wire == wire) return c;
+    }
+    return null;
+  }
 }
 
-/// The brief decline report a declined Area needs before it ends.
+/// The brief decline report a declined Area needs before it ends (Figma
+/// RES-15, RES-17): what the unit found, and whether a photo went with it.
 class DeclineReport {
-  const DeclineReport({required this.category, required this.narrative});
+  const DeclineReport({
+    required this.category,
+    required this.narrative,
+    this.hasPhoto = false,
+    this.declinedAt,
+    this.declinedByName,
+    this.declinedByOrg,
+  });
 
   final DeclineCategory category;
   final String narrative;
+  final bool hasPhoto;
+  final DateTime? declinedAt;
+  final String? declinedByName;
+  final String? declinedByOrg;
+
+  /// The incident's `decline` (server v1.12.56), or null when it has none.
+  static DeclineReport? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final category = DeclineCategory.fromWire(json['category']);
+    final narrative = (json['narrative'] as String?)?.trim() ?? '';
+    if (category == null || narrative.isEmpty) return null;
+    final at = json['declined_at'];
+    return DeclineReport(
+      category: category,
+      narrative: narrative,
+      hasPhoto: json['has_photo'] == true,
+      declinedAt: at is String ? DateTime.tryParse(at)?.toLocal() : null,
+      declinedByName: (json['declined_by_name'] as String?)?.trim(),
+      declinedByOrg: (json['declined_by_org'] as String?)?.trim(),
+    );
+  }
+}
+
+/// The Areas this phone's unit said "Arrived — there is a fire" for (Figma
+/// RES-08): the on-scene question then goes straight to what is burning.
+abstract final class ArrivalAnswers {
+  static final Set<String> _fire = {};
+
+  static void thereIsAFire(String areaId) => _fire.add(areaId);
+
+  static bool saidFire(String areaId) => _fire.contains(areaId);
+
+  /// Tests start from nothing said.
+  static void clear() => _fire.clear();
 }
 
 /// The four on-scene requests (PRD v13 §4.5.3, §4.7). On mobile every one
@@ -153,6 +203,15 @@ enum FieldRequestType {
   const FieldRequestType(this.label);
 
   final String label;
+
+  /// The kind a request is sent as (backend v1.12.56): water, equipment or
+  /// backup. An escalation is an alarm request to BFP, not one of these.
+  static FieldRequestType? fromWire(Object? wire) => switch (wire) {
+    'water' => water,
+    'equipment' => equipment,
+    'backup' => backup,
+    _ => null,
+  };
 }
 
 enum Urgency {
@@ -242,6 +301,55 @@ class FieldRequest {
   final String? level;
 
   final Urgency? urgency;
+}
+
+/// An on-scene request as the server keeps it (backend v1.12.56): what was
+/// asked, who asked, and whether their Admin has seen it or done it. An
+/// organisation's staff see its own requests, newest first.
+class SentRequest {
+  const SentRequest({
+    required this.id,
+    required this.type,
+    required this.status,
+    this.requestedBy,
+    this.requestedByName,
+    this.createdAt,
+    this.answeredAt,
+  });
+
+  /// Null for a row without an id or a kind this app does not know.
+  static SentRequest? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    final type = FieldRequestType.fromWire(raw['kind']);
+    if (id is! String || type == null) return null;
+    DateTime? at(Object? value) =>
+        value is String ? DateTime.tryParse(value)?.toLocal() : null;
+    String? text(Object? value) {
+      final s = value is String ? value.trim() : '';
+      return s.isEmpty ? null : s;
+    }
+
+    return SentRequest(
+      id: id,
+      type: type,
+      status: text(raw['status']) ?? 'sent',
+      requestedBy: text(raw['requested_by']),
+      requestedByName: text(raw['requested_by_name']),
+      createdAt: at(raw['created_at']),
+      answeredAt: at(raw['answered_at']),
+    );
+  }
+
+  final String id;
+  final FieldRequestType type;
+
+  /// sent, acknowledged (the Admin has seen it), done or cancelled.
+  final String status;
+  final String? requestedBy;
+  final String? requestedByName;
+  final DateTime? createdAt;
+  final DateTime? answeredAt;
 }
 
 /// A resident's answer to "Are you safe?" (PRD v13 §4.2). The wire values are
