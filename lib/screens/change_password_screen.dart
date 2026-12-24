@@ -6,6 +6,7 @@ import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/toast.dart';
 
 /// Change password (WHAT'S NEXT, 1.2), from Profile for residents and staff
 /// alike: the current password, the new one twice. The server checks the
@@ -67,15 +68,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     try {
       await _api.changePassword(current: current, next: next);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'Password changed. Other phones and browsers are signed out; '
-              'this one stays signed in.',
-            ),
-          ),
+      ScaffoldMessenger.of(context).toast(
+        t(
+          'Password changed. Other phones and browsers are signed out; '
+          'this one stays signed in.',
         ),
+        ToastTone.success,
       );
       Navigator.of(context).pop(true);
     } on SessionExpiredException catch (e) {
@@ -198,6 +196,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             t('Change password'),
             height: 54,
             busy: _busy,
+            busyLabel: t('Saving…'),
             onPressed: _busy ? null : _save,
           ),
         ),

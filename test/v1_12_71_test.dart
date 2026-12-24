@@ -519,7 +519,7 @@ void main() {
       await tester.tap(find.text('I’M AT THE SCENE'));
       await settle(tester);
       expect(find.text('Is there a fire?'), findsOneWidget);
-      expect(find.text('NEAR F. VICTOR STREET'), findsOneWidget);
+      expect(find.textContaining('NEAR F. VICTOR STREET · '), findsOneWidget);
       await tester.tap(find.text('ARRIVED — THERE IS A FIRE'));
       await settle(tester);
       expect(sent.map((r) => r.url.path), ['/incidents/a5/arrived']);
@@ -589,7 +589,7 @@ void main() {
   group('the decline report (RES-15 to RES-17)', () {
     late bool? result;
 
-    Widget opener(ApiClient client) => Builder(
+    Widget opener(ApiClient client, {bool toQueue = false}) => Builder(
       builder: (context) => Scaffold(
         body: Center(
           child: TextButton(
@@ -600,6 +600,7 @@ void main() {
                 api: client,
                 street: 'F. Victor Street',
                 place: 'F. Victor Street, Barangay 76',
+                toQueue: toQueue,
               );
             },
             child: const Text('open'),
@@ -676,6 +677,24 @@ void main() {
       expect(find.text('None added'), findsOneWidget);
       expect(find.text('No emergency found'), findsOneWidget);
       await tester.tap(find.text('BACK TO DUTY'));
+      await settle(tester);
+      expect(result, isTrue);
+      await done(tester);
+    });
+
+    // Figma COO-21c: a Coordinator goes back to the Queue.
+    testWidgets('a Coordinator\'s receipt leads to the Queue', (tester) async {
+      await pump(tester, (client) => opener(client, toQueue: true));
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      await tester.tap(find.text('Prank'));
+      await tester.enterText(find.byType(TextField), 'Nobody was here.');
+      await tester.tap(find.text('SEND DECLINE REPORT'));
+      await settle(tester);
+      await tester.tap(find.text('YES, CLOSE AS DECLINED'));
+      await settle(tester);
+      expect(find.text('BACK TO DUTY'), findsNothing);
+      await tester.tap(find.text('BACK TO QUEUE'));
       await settle(tester);
       expect(result, isTrue);
       await done(tester);
@@ -1204,7 +1223,8 @@ void main() {
       await toGrid(tester);
       await tester.tap(find.byKey(const ValueKey('field-action-escalation')));
       await settle(tester);
-      expect(find.text('Ask BFP to raise the alarm?'), findsOneWidget);
+      expect(find.text('Request alarm escalation'), findsOneWidget);
+      expect(find.text('Goes to BFP · incident attached'), findsOneWidget);
       expect(posts, isEmpty);
       await close(tester);
     });

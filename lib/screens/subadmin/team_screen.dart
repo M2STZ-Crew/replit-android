@@ -4,25 +4,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api/api_client.dart';
-import '../../theme.dart';
-import '../../widgets/design.dart';
-import '../../widgets/sheet_grip.dart';
-import '../../widgets/staff_shell.dart';
-import '../../widgets/app_icons.dart';
-import '../../widgets/loading.dart';
 import '../../i18n/i18n.dart';
-import '../../widgets/no_emoji.dart';
+import '../../models/area_view.dart';
+import '../../theme.dart';
+import '../../widgets/app_icons.dart';
+import '../../widgets/coordinator_kit.dart';
+import '../../widgets/design.dart';
+import '../../widgets/skeleton.dart';
+import '../../widgets/toast.dart';
+import 'add_responder_screen.dart';
 
-/// The coordinator's responder accounts (v1.12.4) — where a responder's
-/// account comes from.
+/// One of a coordinator's responder accounts (GET /team/responders).
+class TeamMember {
+  const TeamMember(this.raw);
+
+  final Map<String, dynamic> raw;
+
+  String get id => '${raw['id']}';
+  String get name => _text('full_name') ?? t('Responder');
+
+  /// The @replit.com address they sign in with.
+  String get email => '${raw['email']}';
+
+  bool get active => raw['is_active'] != false;
+  bool get onARun => raw['responding'] == true;
+
+  /// Never signed in yet. An older server does not say, and theirs count as
+  /// signed in.
+  bool get waiting => active && !onARun && raw['signed_in'] == false;
+
+  /// The email with the link went to their own address, so "Forgot
+  /// password?" can send another.
+  bool get hasOwnEmail => _text('personal_email') != null;
+
+  DateTime? get createdAt => parseTime(raw['created_at']);
+
+  /// "Driver · Tanker 1": what they do, and the vehicle of their last run.
+  String get does => [?_text('title'), ?_text('last_vehicle')].join(' · ');
+
+  String? _text(String key) {
+    final value = (raw[key] as String?)?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+}
+
+/// The coordinator's responder accounts (06 · COO-22): where a responder's
+/// account comes from (v1.12.4).
 ///
 /// A coordinator makes the Response Team accounts of their own agency and
-/// team. The address follows the account directory (first initial and
-/// surname, `.res` and the agency: `jdelacruz.resfir@replit.com`, numbered
-/// after the surname when taken) and is shown as the name is typed. The
-/// password is generated and shown once, to hand over in person: @replit.com
-/// has no mailboxes, so the coordinator is also where a forgotten password is
-/// reset. Deactivating stops an account signing in and keeps its history.
+/// team ([AddResponderScreen]). Each gets an address from the account
+/// directory (first initial and surname: `jdelacruz.firres@replit.com`), and
+/// a link to set the password goes to their own email, since @replit.com has
+/// no mailboxes. An account waits under "Not signed in yet" until its first
+/// sign-in. Tapping one gives its address, a new password, and turns it off
+/// or on: a deactivated account cannot sign in and keeps its history.
 class TeamScreen extends StatefulWidget {
   const TeamScreen({super.key, this.me, this.api});
 
@@ -36,9 +71,19 @@ class TeamScreen extends StatefulWidget {
 class _TeamScreenState extends State<TeamScreen> {
   late final ApiClient _api = widget.api ?? ApiClient();
 
-  List<Map<String, dynamic>> _responders = [];
-  bool _loading = true;
-  String? _error;
+  List<TeamMember>? _team;
+  bool _failed = false;
+
+  /// The account a change is being saved for.
+  String? _saving;
+
+  /// "Pasay Fire Volunteers": whose accounts these are.
+  String get _organisation {
+    final name = (widget.me?['organization_name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final agency = widget.me?['agency_type'] as String?;
+    return agency == null ? t('Account') : agencyWord(agency);
+  }
 
   @override
   void initState() {
@@ -51,723 +96,508 @@ class _TeamScreenState extends State<TeamScreen> {
       final raw = await _api.getTeamResponders();
       if (!mounted) return;
       setState(() {
-        _responders = raw.cast<Map<String, dynamic>>();
-        _loading = false;
-        _error = null;
+        _team = [
+          for (final r in raw.whereType<Map<String, dynamic>>()) TeamMember(r),
+        ];
+        _failed = false;
       });
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = e.message;
-        });
-      }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = t('Could not load your responders. Check your connection.');
-        });
+      if (!mounted) return;
+      if (_team == null) {
+        setState(() => _failed = true);
+      } else {
+        // The list stays; say this refresh did not get through.
+        _toast(t("Couldn't load this list"));
       }
     }
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(message, tone);
 
   // ------------------------------------------------------------ actions ---
-  Future<void> _create() async {
-    final made = await showAppSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.pal.surfaceSolid,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
+  Future<void> _add() async {
+    final made = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) =>
+            AddResponderScreen(api: _api, organisation: _organisation),
       ),
-      builder: (_) => _NewResponderSheet(api: _api),
     );
     if (made == null || !mounted) return;
-    await _showCredentials(made, created: true);
-    _load();
+    unawaited(_load());
+    final emailed =
+        made['invite_email_sent'] != false &&
+        made['temporary_password'] == null;
+    if (emailed) {
+      // COO-22c. The link is on its way to them: nothing to hand over.
+      _toast(
+        t('Account created for {name}', {'name': _named(made)}),
+        ToastTone.success,
+      );
+    } else {
+      await _showSignIn(made, created: true);
+    }
   }
 
-  Future<void> _manage(Map<String, dynamic> r) async {
-    final active = r['is_active'] != false;
-    final action = await showAppSheet<String>(
-      context: context,
-      backgroundColor: context.pal.surfaceSolid,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
-      builder: (sheet) => SafeArea(
-        child: FrozenHandleSheet(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          children: [
-            Text(
-              (r['full_name'] as String?) ?? t('Responder'),
-              style: context.type.cardTitle,
-            ),
-            const SizedBox(height: 6),
-            Text('${r['email']}', style: context.type.caption),
-            const SizedBox(height: 20),
-            if (active) ...[
-              AppButton.secondary(
-                t('Reset password'),
-                icon: AppIcons.key,
-                height: 50,
-                onPressed: () => Navigator.of(sheet).pop('reset'),
-              ),
-              const SizedBox(height: 10),
-              AppButton.danger(
-                t('Deactivate account'),
-                icon: AppIcons.block,
-                height: 50,
-                onPressed: () => Navigator.of(sheet).pop('deactivate'),
-              ),
-            ] else
-              AppButton(
-                t('Reactivate account'),
-                icon: AppIcons.restartAlt,
-                height: 50,
-                onPressed: () => Navigator.of(sheet).pop('reactivate'),
-              ),
-          ],
-        ),
-      ),
+  static String _named(Map<String, dynamic> made) => TeamMember(
+    (made['responder'] as Map?)?.cast<String, dynamic>() ?? const {},
+  ).name;
+
+  Future<void> _open(TeamMember r) async {
+    final action = await showFrameSheet<_Action>(
+      context,
+      builder: (_) => _MemberSheet(member: r),
     );
     if (action == null || !mounted) return;
-    final id = '${r['id']}';
-    final name = (r['full_name'] as String?) ?? t('this responder');
+    final sure = switch (action) {
+      _Action.reset => await _confirm(
+        title: t('Give {name} a new password?', {'name': r.name}),
+        body: t(
+          'Their current password stops working. You will see the new one '
+          'once, to hand over.',
+        ),
+        yes: t('New password'),
+      ),
+      _Action.deactivate => await _confirm(
+        title: t('Deactivate {name}?', {'name': r.name}),
+        body: r.onARun
+            ? t(
+                'They are on a response now; it will be released. They '
+                'will not be able to sign in. Their history stays.',
+              )
+            : t(
+                'They will not be able to sign in. Their history stays, and '
+                'you can reactivate the account later.',
+              ),
+        yes: t('Deactivate'),
+        danger: true,
+      ),
+      _Action.reactivate => true,
+    };
+    if (!sure || !mounted) return;
+    setState(() => _saving = r.id);
+    Map<String, dynamic>? newPassword;
     try {
       switch (action) {
-        case 'reset':
-          if (!await _confirm(
-            t('Give {name} a new password?', {'name': name}),
-            t(
-              'Their current password stops working. You will see the new one '
-              'once, to hand over.',
-            ),
-            t('New password'),
-          )) {
-            return;
-          }
-          final creds = await _api.resetResponderPassword(id);
-          if (mounted) await _showCredentials(creds, created: false);
-        case 'deactivate':
-          if (!await _confirm(
-            t('Deactivate {name}?', {'name': name}),
-            r['responding'] == true
-                ? t(
-                    'They are on a response now; it will be released. They '
-                    'will not be able to sign in. Their history stays.',
-                  )
-                : t(
-                    'They will not be able to sign in. Their history stays, and '
-                    'you can reactivate the account later.',
-                  ),
-            t('Deactivate'),
-            danger: true,
-          )) {
-            return;
-          }
-          await _api.deactivateResponder(id);
-          _toast(t('{name} can no longer sign in.', {'name': name}));
-        case 'reactivate':
-          await _api.reactivateResponder(id);
+        case _Action.reset:
+          newPassword = await _api.resetResponderPassword(r.id);
+        case _Action.deactivate:
+          await _api.deactivateResponder(r.id);
+          if (!mounted) return;
+          _toast(
+            t('{name} can no longer sign in.', {'name': r.name}),
+            ToastTone.success,
+          );
+        case _Action.reactivate:
+          await _api.reactivateResponder(r.id);
+          if (!mounted) return;
           _toast(
             t('{name} can sign in again with their last password.', {
-              'name': name,
+              'name': r.name,
             }),
+            ToastTone.success,
           );
       }
     } on ApiException catch (e) {
-      _toast(e.message);
+      if (mounted) _toast(e.message);
     } catch (_) {
-      _toast(t('Could not reach the server. Try again.'));
+      if (mounted) _toast(t('Could not reach the server. Try again.'));
     }
-    _load();
+    if (!mounted) return;
+    setState(() => _saving = null);
+    if (newPassword != null) await _showSignIn(newPassword, created: false);
+    if (mounted) await _load();
   }
 
-  Future<bool> _confirm(
-    String title,
-    String body,
-    String yes, {
+  /// The question before a change, in a sheet as every other decision here.
+  Future<bool> _confirm({
+    required String title,
+    required String body,
+    required String yes,
     bool danger = false,
   }) async {
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title, style: context.type.cardTitle),
-        content: Text(body, style: context.type.bodySm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(
-              t('Cancel'),
-              style: context.type.label.copyWith(color: context.pal.muted),
-            ),
+    final sure = await showFrameSheet<bool>(
+      context,
+      builder: (sheet) => SheetFrame(
+        children: [
+          SheetTitles(
+            eyebrow: t('Responder account'),
+            eyebrowColour: danger ? context.pal.live : null,
+            title: title,
+            body: body,
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(
+          const SizedBox(height: 16),
+          if (danger)
+            AppButton.danger(
               yes,
-              style: context.type.label.copyWith(
-                color: danger ? context.pal.live : context.pal.accentInk,
-              ),
+              run: true,
+              onPressed: () => Navigator.of(sheet).pop(true),
+            )
+          else
+            AppButton(
+              yes,
+              run: true,
+              onPressed: () => Navigator.of(sheet).pop(true),
             ),
+          const SizedBox(height: 10),
+          AppButton.secondary(
+            t('Cancel'),
+            onPressed: () => Navigator.of(sheet).pop(false),
           ),
         ],
       ),
     );
-    return ok == true;
+    return sure == true;
   }
 
-  Future<void> _showCredentials(
-    Map<String, dynamic> creds, {
+  /// What the coordinator has to pass on themselves: a temporary password,
+  /// shown this once, or why the email with the link did not go.
+  Future<void> _showSignIn(
+    Map<String, dynamic> made, {
     required bool created,
-  }) {
-    return showAppDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _CredentialsDialog(
-        name:
-            ((creds['responder'] as Map?)?['full_name'] as String?) ??
-            'The responder',
-        email: '${creds['email']}',
-        password: creds['temporary_password'] as String?,
-        personalEmail: creds['personal_email'] as String?,
-        detail: creds['invite_email_sent'] == false
-            ? creds['detail'] as String?
-            : null,
-        created: created,
-      ),
-    );
-  }
+  }) => showFrameSheet<void>(
+    context,
+    // Closed with Done, never by a stray tap: the password is not shown again.
+    dismissible: false,
+    builder: (_) => _SignInSheet(
+      name: _named(made),
+      email: '${made['email']}',
+      password: made['temporary_password'] as String?,
+      problem: made['invite_email_sent'] == false
+          ? made['detail'] as String?
+          : null,
+      created: created,
+    ),
+  );
 
   // -------------------------------------------------------------- build ---
   @override
   Widget build(BuildContext context) {
-    return StaffScaffold(
-      me: widget.me,
-      page: StaffPage.team,
-      home: true,
-      title: t('Responders'),
-      body: RefreshIndicator(
-        color: context.pal.accent,
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+    return Scaffold(
+      backgroundColor: context.pal.background,
+      bottomNavigationBar: ActionBar(
+        children: [AppButton(t('Add a Responder'), run: true, onPressed: _add)],
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              t(
-                'Your responders sign in with the accounts you make here. Each '
-                'gets a @replit.com address, and a link to set the password '
-                'goes to their own email.',
+            DetailHeader(
+              eyebrow: _organisation,
+              title: t('Responders'),
+              subtitle: t(
+                'You create Responder accounts. Your Admin creates '
+                'Coordinators.',
               ),
-              style: context.type.bodySm,
             ),
-            const SizedBox(height: 16),
-            AppButton(
-              t('New responder'),
-              icon: AppIcons.personAdd,
-              onPressed: _create,
+            Expanded(
+              child: ScrollFade(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      24,
+                      4,
+                      24,
+                      kScrollFadeEndPadding,
+                    ),
+                    children: _roster(),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 22),
-            ..._roster(),
           ],
         ),
       ),
     );
   }
 
+  static String _accounts(int n) =>
+      n == 1 ? t('1 account') : t('{n} accounts', {'n': n});
+
   List<Widget> _roster() {
-    if (_loading) {
-      return const [SizedBox(height: 8), LoadingInline()];
-    }
-    if (_error != null) {
+    final team = _team;
+    if (team == null) {
       return [
-        Text(
-          _error!,
-          style: context.type.caption.copyWith(color: context.pal.live),
-        ),
+        SectionHeader(t('Active')),
+        const SizedBox(height: 16),
+        if (_failed)
+          ListLoadError(onRetry: _load, gap: 8)
+        else
+          SkeletonList(label: t('Loading your responders…'), gap: 8),
       ];
     }
-    final active = _responders.where((r) => r['is_active'] != false).length;
+    final active = [
+      for (final r in team)
+        if (r.active && !r.waiting) r,
+    ];
+    final waiting = [
+      for (final r in team)
+        if (r.waiting) r,
+    ]..sort(_newestFirst);
+    final off = [
+      for (final r in team)
+        if (!r.active) r,
+    ];
     return [
-      Row(
-        children: [
-          Expanded(
-            child: Eyebrow(t('Your responders'), color: context.pal.accent),
+      if (active.isNotEmpty || team.isEmpty) ...[
+        SectionHeader(t('Active'), meta: _accounts(active.length)),
+        const SizedBox(height: 16),
+        if (team.isEmpty)
+          EmptyState(
+            card: true,
+            title: t('No accounts yet'),
+            body: t('Accounts you create appear here.'),
           ),
-          Eyebrow(
-            t('{active} active', {'active': active}),
-            color: context.pal.muted,
-          ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      if (_responders.isEmpty)
-        Panel(
-          child: Text(
-            t(
-              'No responder accounts yet. Make one for each person on your team.',
-            ),
-            style: context.type.bodySm,
-          ),
-        ),
-      for (final r in _responders) ...[
-        _ResponderRow(responder: r, onTap: () => _manage(r)),
-        const SizedBox(height: 8),
+        ..._rows(active),
+      ],
+      if (waiting.isNotEmpty) ...[
+        if (active.isNotEmpty) const SizedBox(height: 16),
+        SectionHeader(t('Not signed in yet'), meta: _accounts(waiting.length)),
+        const SizedBox(height: 16),
+        ..._rows(waiting),
+      ],
+      if (off.isNotEmpty) ...[
+        if (active.isNotEmpty || waiting.isNotEmpty) const SizedBox(height: 16),
+        SectionHeader(t('Deactivated'), meta: _accounts(off.length)),
+        const SizedBox(height: 16),
+        ..._rows(off),
       ],
     ];
   }
-}
 
-/// One responder: name, address, and whether they are on a run or switched off.
-class _ResponderRow extends StatelessWidget {
-  const _ResponderRow({required this.responder, required this.onTap});
+  static int _newestFirst(TeamMember a, TeamMember b) {
+    final x = a.createdAt, y = b.createdAt;
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    return y.compareTo(x);
+  }
 
-  final Map<String, dynamic> responder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = responder['is_active'] != false;
-    final responding = responder['responding'] == true;
-    return Opacity(
-      opacity: active ? 1 : 0.6,
-      child: Panel(
-        radius: AppRadius.card,
-        onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            IconWell(
-              tint: active ? context.pal.accentInk : context.pal.muted,
-              icon: AppIcons.person,
-              size: 36,
-              glyph: 18,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    (responder['full_name'] as String?) ?? t('Responder'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.rowTitleLg,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${responder['email']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.caption,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (!active)
-              Tag(t('Deactivated'), color: context.pal.muted)
-            else if (responding)
-              Tag(t('On a run'), color: context.pal.accentInk, dot: true),
-            Icon(AppIcons.chevronRight, color: context.pal.muted),
-          ],
-        ),
+  List<Widget> _rows(List<TeamMember> members) => [
+    for (final (i, r) in members.indexed) ...[
+      if (i > 0) const SizedBox(height: 8),
+      ListRow(
+        leading: const IconPlate(AppIcons.person),
+        title: r.name,
+        subtitle: r.waiting
+            ? createdText(r.createdAt)
+            : (r.does.isEmpty ? r.email : r.does),
+        trailing: r.id == _saving
+            ? Spinner(label: t('Saving…'))
+            : r.waiting
+            ? RowValue(t('Waiting'))
+            : r.onARun
+            ? RowValue(t('On a run'), color: context.pal.accentInk)
+            : null,
+        chevron: !r.waiting,
+        onTap: _saving == null ? () => _open(r) : null,
       ),
-    );
-  }
+    ],
+  ];
 }
 
-/// First name, surname, their own email — and the address it makes, live.
-///
-/// The 6 November list: the email replaces the mobile number. A link sent
-/// there confirms it and sets the password, so there is no password to hand
-/// over, and Forgot password? sends there later: @replit.com has no mailboxes.
-class _NewResponderSheet extends StatefulWidget {
-  const _NewResponderSheet({required this.api});
-
-  final ApiClient api;
-
-  @override
-  State<_NewResponderSheet> createState() => _NewResponderSheetState();
+/// "Created just now", "Created 9:12 AM", "Created yesterday 5:40 PM".
+String createdText(DateTime? at, {DateTime? now}) {
+  if (at == null) return t('Not signed in yet');
+  final n = now ?? DateTime.now();
+  final today = at.year == n.year && at.month == n.month && at.day == n.day;
+  return t('Created {when}', {
+    'when': n.difference(at).inMinutes < 1
+        ? t('just now')
+        : today
+        ? clockText(at)
+        : whenText(at, now: n),
+  });
 }
 
-class _NewResponderSheetState extends State<_NewResponderSheet> {
-  final TextEditingController _first = TextEditingController();
-  final TextEditingController _last = TextEditingController();
-  final TextEditingController _email = TextEditingController();
-  Timer? _debounce;
-  String? _preview;
-  bool _previewing = false;
-  bool _busy = false;
-  String? _error;
+enum _Action { reset, deactivate, reactivate }
 
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _first.dispose();
-    _last.dispose();
-    _email.dispose();
-    super.dispose();
-  }
+/// One account: where it stands, its sign-in address to copy, and what the
+/// coordinator can do about it.
+class _MemberSheet extends StatelessWidget {
+  const _MemberSheet({required this.member});
 
-  bool get _ready =>
-      _first.text.trim().isNotEmpty &&
-      _last.text.trim().isNotEmpty &&
-      _email.text.trim().isNotEmpty &&
-      !_busy;
+  final TeamMember member;
 
-  /// The address as the name is typed — a moment after the last key.
-  void _onName(String _) {
-    setState(() {});
-    _debounce?.cancel();
-    if (_first.text.trim().isEmpty || _last.text.trim().isEmpty) {
-      setState(() => _preview = null);
-      return;
+  String get _standing {
+    if (!member.active) {
+      return t('Deactivated. They cannot sign in; their history stays.');
     }
-    _debounce = Timer(const Duration(milliseconds: 400), _fetchPreview);
-  }
-
-  Future<void> _fetchPreview() async {
-    final first = _first.text.trim();
-    final last = _last.text.trim();
-    setState(() => _previewing = true);
-    try {
-      final email = await widget.api.previewResponderEmail(first, last);
-      if (!mounted) return;
-      // Only if the name has not changed while the answer was on its way.
-      if (first == _first.text.trim() && last == _last.text.trim()) {
-        setState(() {
-          _preview = email;
-          _error = null;
-        });
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      // The create works out the address itself; the preview is a courtesy.
-    } finally {
-      if (mounted) setState(() => _previewing = false);
+    if (member.onARun) return t('On a run now.');
+    if (member.waiting) {
+      return [
+        if (member.createdAt case final at?)
+          t('{created}, and not signed in yet.', {'created': createdText(at)})
+        else
+          t('Not signed in yet.'),
+        if (member.hasOwnEmail)
+          t(
+            'If they lost the email with their link, “Forgot password?” sends '
+            'a new one.',
+          )
+        else
+          t('Reset password makes a new one to hand over.'),
+      ].join(' ');
     }
-  }
-
-  Future<void> _submit() async {
-    final email = _email.text.trim();
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(() => _error = t('Enter an email like name@gmail.com.'));
-      return;
-    }
-    if (email.toLowerCase().endsWith('@replit.com')) {
-      setState(
-        () => _error = t(
-          'Use their own email: @replit.com addresses have no mailbox.',
-        ),
-      );
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final made = await widget.api.createResponder(
-        firstName: _first.text.trim(),
-        lastName: _last.text.trim(),
-        personalEmail: email,
-      );
-      if (mounted) Navigator.of(context).pop(made);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = t('Could not reach the server.'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    return t('Can sign in and go to incidents.');
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        // The grabber stays put; the form scrolls under it.
-        child: FrozenHandleSheet(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-          handlePadding: const EdgeInsets.only(top: 12, bottom: 16),
-          children: [
-            Text(t('NEW RESPONDER'), style: context.type.headline),
-            const SizedBox(height: 18),
-            LabeledField(
-              label: t('First name'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _first,
-                focusNode: focus,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                onChanged: _onName,
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('Juan')),
-              ),
-            ),
-            const SizedBox(height: 14),
-            LabeledField(
-              label: t('Surname'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _last,
-                focusNode: focus,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                onChanged: _onName,
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('Dela Cruz')),
-              ),
-            ),
-            const SizedBox(height: 14),
-            LabeledField(
-              label: t('Their personal email'),
-              builder: (focus) => TextField(
-                inputFormatters: const [NoEmojiFormatter()],
-                controller: _email,
-                focusNode: focus,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                onChanged: (_) => setState(() {}),
-                style: context.type.input,
-                decoration: InputDecoration(hintText: t('name@gmail.com')),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              t(
-                'We email them a link to confirm it and set their password. '
-                'If they forget it, the reset link goes there too.',
-              ),
-              style: context.type.caption,
-            ),
-            const SizedBox(height: 18),
-            Panel(
-              radius: AppRadius.card,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.alternateEmail,
-                    size: 18,
-                    color: context.pal.accentInk,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Eyebrow(t('Their sign-in'), color: context.pal.muted),
-                        const SizedBox(height: 6),
-                        Text(
-                          _preview ??
-                              (_previewing
-                                  ? t('Working it out…')
-                                  : t(
-                                      'Made from the first initial and surname',
-                                    )),
-                          key: const ValueKey('email-preview'),
-                          style: _preview == null
-                              ? context.type.caption
-                              : context.type.rowValue,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: context.type.caption.copyWith(color: context.pal.live),
-              ),
-            ],
-            const SizedBox(height: 18),
-            AppButton(
-              t('Create account'),
-              busy: _busy,
-              onPressed: _ready ? _submit : null,
-            ),
-          ],
+    void choose(_Action action) => Navigator.of(context).pop(action);
+    return SheetFrame(
+      children: [
+        SheetTitles(
+          eyebrow: member.does.isEmpty ? t('Responder account') : member.does,
+          title: member.name,
+          body: _standing,
         ),
-      ),
+        const SizedBox(height: 16),
+        CopyRow(
+          icon: AppIcons.alternateEmail,
+          label: t('Sign-in address'),
+          value: member.email,
+        ),
+        const SizedBox(height: 16),
+        if (member.active) ...[
+          AppButton.secondary(
+            t('Reset password'),
+            icon: AppIcons.key,
+            onPressed: () => choose(_Action.reset),
+          ),
+          const SizedBox(height: 10),
+          AppButton.danger(
+            t('Deactivate account'),
+            icon: AppIcons.block,
+            onPressed: () => choose(_Action.deactivate),
+          ),
+        ] else
+          AppButton(
+            t('Reactivate account'),
+            icon: AppIcons.restartAlt,
+            onPressed: () => choose(_Action.reactivate),
+          ),
+      ],
     );
   }
 }
 
-/// The address and how the password is set, with copy buttons: a link at
-/// their personal email (new accounts), or a temporary password, once (a
-/// reset, or an account made without a personal email).
-class _CredentialsDialog extends StatelessWidget {
-  const _CredentialsDialog({
+/// The address and, once, the password a coordinator hands over in person;
+/// or the address and why the email with the link did not go.
+class _SignInSheet extends StatelessWidget {
+  const _SignInSheet({
     required this.name,
     required this.email,
     required this.password,
     required this.created,
-    this.personalEmail,
-    this.detail,
+    this.problem,
   });
 
   final String name;
   final String email;
   final String? password;
   final bool created;
-  final String? personalEmail;
 
-  /// Why the email to [personalEmail] did not go, when it did not.
-  final String? detail;
+  /// Why the email to their own address did not go, when it did not.
+  final String? problem;
 
   @override
   Widget build(BuildContext context) {
     final password = this.password;
-    if (password == null) return _linkSent(context);
-    return AlertDialog(
-      title: Text(
-        created ? t('Account ready') : t('New password'),
-        style: context.type.headline,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            created
-                ? t('Give {name} these to sign in with.', {'name': name})
-                : t('Give {name} this password to sign in with.', {
-                    'name': name,
-                  }),
-            style: context.type.bodySm,
-          ),
+    return SheetFrame(
+      children: [
+        SheetTitles(
+          eyebrow: password == null
+              ? t('Responder account')
+              : t('Shown only once'),
+          title: created ? t('Account ready') : t('New password'),
+          body: password == null
+              ? t('{name} signs in with this address.', {'name': name})
+              : created
+              ? t('Give {name} these to sign in with.', {'name': name})
+              : t('Give {name} this password to sign in with.', {'name': name}),
+        ),
+        const SizedBox(height: 16),
+        CopyRow(
+          icon: AppIcons.alternateEmail,
+          label: t('Sign-in address'),
+          value: email,
+        ),
+        if (password != null) ...[
+          const SizedBox(height: 8),
+          CopyRow(icon: AppIcons.key, label: t('Password'), value: password),
           const SizedBox(height: 16),
-          _CopyRow(label: t('Email'), value: email),
-          const SizedBox(height: 10),
-          _CopyRow(label: t('Password'), value: password),
-          const SizedBox(height: 16),
-          Text(
-            t(
+          InlineAlert(
+            tone: AlertTone.warning,
+            body: t(
               'Hand these over in person. The password is shown only this '
               'once. You can give them a new one from this screen.',
             ),
-            style: context.type.caption,
+          ),
+        ] else if (problem case final why?) ...[
+          const SizedBox(height: 16),
+          InlineAlert(
+            tone: AlertTone.warning,
+            title: t('The email did not go'),
+            body: why,
           ),
         ],
-      ),
-      actions: [
-        TextButton(
+        const SizedBox(height: 16),
+        AppButton(
+          t('Done'),
+          run: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            t('Done'),
-            style: context.type.label.copyWith(color: context.pal.accentInk),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// A new account with a personal email: where they sign in, and where the
-  /// link went.
-  Widget _linkSent(BuildContext context) {
-    final to = personalEmail ?? '';
-    return AlertDialog(
-      title: Text(t('Account ready'), style: context.type.headline),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            t('{name} signs in with this address.', {'name': name}),
-            style: context.type.bodySm,
-          ),
-          const SizedBox(height: 16),
-          _CopyRow(label: t('Sign-in address'), value: email),
-          const SizedBox(height: 16),
-          Text(
-            detail ??
-                t(
-                  'We emailed {to} a link to confirm it and set their '
-                  'password. It works for three days.',
-                  {'to': to},
-                ),
-            style: context.type.caption.copyWith(
-              color: detail == null ? null : context.pal.warn,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            t('Done'),
-            style: context.type.label.copyWith(color: context.pal.accentInk),
-          ),
         ),
       ],
     );
   }
 }
 
-class _CopyRow extends StatelessWidget {
-  const _CopyRow({required this.label, required this.value});
+/// A value to copy: a tap puts it on the clipboard and says so in the row, as
+/// a message would show under the sheet it is on.
+class CopyRow extends StatefulWidget {
+  const CopyRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
+  final IconData icon;
   final String label;
   final String value;
 
   @override
+  State<CopyRow> createState() => _CopyRowState();
+}
+
+class _CopyRowState extends State<CopyRow> {
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.value));
+    if (mounted) setState(() => _copied = true);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Panel(
-      radius: AppRadius.control,
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Eyebrow(label, color: context.pal.muted),
-                const SizedBox(height: 4),
-                SelectableText(
-                  value,
-                  style: context.type.rowValue.copyWith(
-                    fontFamily: 'monospace',
-                    color: context.pal.onBackground,
-                  ),
-                ),
-              ],
-            ),
+    return Semantics(
+      onTapHint: t('Copy {label}', {'label': widget.label}),
+      child: ListRow(
+        leading: IconPlate(widget.icon),
+        title: widget.value,
+        subtitle: _copied
+            ? t('{label} copied.', {'label': widget.label})
+            : widget.label,
+        trailing: ExcludeSemantics(
+          child: AppIcon(
+            _copied ? AppIcons.check : AppIcons.contentCopy,
+            size: 20,
+            color: context.pal.onBackground,
           ),
-          IconButton(
-            tooltip: t('Copy {label}', {'label': label}),
-            icon: Icon(
-              AppIcons.contentCopy,
-              size: 18,
-              color: context.pal.accentInk,
-            ),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: value));
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(t('{label} copied.', {'label': label}))),
-              );
-            },
-          ),
-        ],
+        ),
+        onTap: () => unawaited(_copy()),
       ),
     );
   }

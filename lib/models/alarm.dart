@@ -24,7 +24,7 @@ String alarmWord(String? level) => switch (level) {
   'fourth_alarm' => '4th alarm',
   'fifth_alarm' => '5th alarm',
   'general_alarm' => 'General alarm',
-  _ => 'None yet',
+  _ => t('None yet'),
 };
 
 /// Where [level] sits on the ladder; no level yet is below every one.
@@ -81,7 +81,7 @@ class AlarmRequest {
   bool get waiting => status == 'pending';
 
   String get askedBy =>
-      (raw['requested_by_name'] as String?) ?? 'A coordinator';
+      (raw['requested_by_name'] as String?) ?? t('A coordinator');
   String? get organisation => raw['requested_by_organization_name'] as String?;
   String? get answeredBy => raw['reviewed_by_name'] as String?;
   String? get notes {
@@ -98,8 +98,8 @@ class AlarmRequest {
 
 /// A request's status in a word: Waiting, Set, Declined, Cancelled.
 String alarmRequestWord(String status) => switch (status) {
-  'approved' => 'Set',
-  'rejected' => 'Declined',
-  'cancelled' => 'Cancelled',
-  _ => 'Waiting',
+  'approved' => t('Set'),
+  'rejected' => t('Declined'),
+  'cancelled' => t('Cancelled'),
+  _ => t('Waiting'),
 };

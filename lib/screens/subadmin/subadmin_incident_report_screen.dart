@@ -16,8 +16,10 @@ import 'post_incident_report_screen.dart';
 import 'subadmin_incident_command_screen.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/spinner.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/no_emoji.dart';
+import '../../widgets/toast.dart';
 
 Color get _ink => ThemeChoice.palette.onBackground;
 Color get _panel => ThemeChoice.palette.glassDim;
@@ -75,6 +77,7 @@ class _SubAdminIncidentReportScreenState
   late final ApiClient _api = widget.api ?? ApiClient();
 
   late String _status = widget.status;
+  bool _ciarPending = false;
   bool _busy = false;
 
   String? _address;
@@ -116,6 +119,7 @@ class _SubAdminIncidentReportScreenState
       if (!mounted) return;
       setState(() {
         _status = (detail['status'] as String?) ?? _status;
+        _ciarPending = detail['ciar_pending'] == true;
         _verifiedByName = verifierLine(detail);
         _rejectionReason = detail['rejection_reason'] as String?;
         _centroidLat = (detail['centroid_lat'] as num?)?.toDouble();
@@ -179,8 +183,8 @@ class _SubAdminIncidentReportScreenState
   }
 
   // -------------------------------------------------------------- actions ---
-  void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(m, tone);
 
   Future<void> _run(
     Future<Map<String, dynamic>> Function() call,
@@ -191,7 +195,7 @@ class _SubAdminIncidentReportScreenState
     try {
       await call();
       if (!mounted) return;
-      _toast(ok);
+      _toast(ok, ToastTone.success);
       navigator.pop(true); // tell the home screen to reload
     } on ApiException catch (e) {
       if (mounted) {
@@ -260,7 +264,9 @@ class _SubAdminIncidentReportScreenState
     setState(() => _busy = true);
     try {
       await _api.verifyIncident(widget.areaId);
-      if (mounted) _toast(t('Verified. Respond if you are going.'));
+      if (mounted) {
+        _toast(t('Verified. Respond if you are going.'), ToastTone.success);
+      }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -279,7 +285,10 @@ class _SubAdminIncidentReportScreenState
     try {
       await _api.selfDispatch(widget.areaId);
       if (!mounted) return;
-      _toast(t('You are responding. Your location is shared while you go.'));
+      _toast(
+        t('You are responding. Your location is shared while you go.'),
+        ToastTone.success,
+      );
       await navigator.pushReplacement(
         MaterialPageRoute(
           builder: (_) => SubAdminIncidentCommandScreen(
@@ -311,7 +320,7 @@ class _SubAdminIncidentReportScreenState
       context,
       lat: lat,
       lng: lng,
-      name: 'The fire',
+      name: t('The fire'),
       areaId: widget.areaId,
     );
   }
@@ -460,14 +469,7 @@ class _SubAdminIncidentReportScreenState
                 : Container(
                     color: const Color(0x7F303030),
                     child: Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: context.pal.accent,
-                        ),
-                      ),
+                      child: Spinner(label: t('Loading the photo')),
                     ),
                   ),
             errorBuilder: (context, error, stack) => PlaceholderBox(
@@ -573,10 +575,15 @@ class _SubAdminIncidentReportScreenState
     final s = _status;
     if (s == 'post_incident_report') {
       return _infoBanner(
-        t(
-          'Fire out. The Post-Incident Report is still owed — file it from '
-          'Pending reports in the menu.',
-        ),
+        _ciarPending
+            ? t(
+                'Fire out. Every report is in. The incident closes when its '
+                'CIAR is attached.',
+              )
+            : t(
+                'Fire out. The Post-Incident Report is still owed — file it '
+                'from Pending reports in the menu.',
+              ),
       );
     }
     if (kAfterFireOut.contains(s)) {
@@ -667,14 +674,7 @@ class _SubAdminIncidentReportScreenState
           ],
         ),
         child: _busy
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: AppColors.accentText,
-                ),
-              )
+            ? Spinner(color: AppColors.accentText, label: t('Loading'))
             : Text(
                 label,
                 textAlign: TextAlign.center,

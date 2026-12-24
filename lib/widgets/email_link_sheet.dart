@@ -344,9 +344,15 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
         t('Send the link'),
         run: true,
         busy: _busy,
+        busyLabel: t('Sending…'),
         onPressed: _busy ? null : _send,
       ),
-      _Step.sending => AppButton(open, run: true, busy: true),
+      _Step.sending => AppButton(
+        open,
+        run: true,
+        busy: true,
+        busyLabel: t('Sending…'),
+      ),
       _Step.sent => AppButton(open, run: true, onPressed: _openInbox),
       _Step.confirmed => AppButton(
         t('Continue'),

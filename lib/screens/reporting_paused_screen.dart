@@ -12,6 +12,7 @@ import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/loading.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/toast.dart';
 
 /// Reporting paused (v1.12.52; backend v1.12.41).
 ///
@@ -69,10 +70,9 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       builder: (_) => StrikeAppealSheet(api: _api, strike: strike),
     );
     if (sent != true || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(t('Appeal sent. You will get the answer in RepLiT.')),
-      ),
+    ScaffoldMessenger.of(context).toast(
+      t('Appeal sent. You will get the answer in RepLiT.'),
+      ToastTone.success,
     );
     await _load();
   }
@@ -155,7 +155,7 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
         key: const ValueKey('call-911'),
         radius: AppRadius.card,
         color: pal.live.withValues(alpha: 0.10),
-        border: pal.live.withValues(alpha: 0.4),
+        border: pal.statusMark(pal.live).withValues(alpha: 0.4),
         onTap: _call911,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
@@ -524,6 +524,7 @@ class _StrikeAppealSheetState extends State<StrikeAppealSheet> {
             t('Send appeal'),
             run: true,
             busy: _sending,
+            busyLabel: t('Sending…'),
             onPressed: ready && !_sending ? _send : null,
           ),
           const SizedBox(height: 10),

@@ -35,7 +35,10 @@ String residentWord(String status) => switch (status) {
   'arrived' => t('On scene'),
   'fire_out' => t('Fire out'),
   'rejected' => t('Not confirmed'),
-  '' => t('Reported'),
+  'verified' => t('Verified'),
+  'declined' => t('Declined'),
+  'merged' => t('Merged'),
+  'reported' || '' => t('Reported'),
   _ => '${status[0].toUpperCase()}${status.substring(1)}',
 };
 

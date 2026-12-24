@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models/area_view.dart';
+import '../../models/field_ops.dart' show FireType;
+import '../../models/runs.dart' show manilaTime, monthTitle;
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
@@ -16,6 +18,7 @@ enum Decision {
   accepted('Accepted'),
   fireOut('Fire out'),
   rejected('Rejected'),
+  declined('Declined on scene'),
   merged('Merged'),
   keptSeparate('Kept separate');
 
@@ -23,10 +26,16 @@ enum Decision {
 
   final String word;
 
+  /// On the screen. "Fire out" is the crews' own word in Tagalog too, as in
+  /// "Fire out, na-file ang report" and on the button that marks it; only
+  /// residents read "Patay na ang sunog".
+  String get shown => this == fireOut ? word : t(word);
+
   static Decision? of(String action) => switch (action) {
     'incident.verify' || 'incident.accept.participate' => accepted,
     'incident.resolve' => fireOut,
     'incident.reject' => rejected,
+    'incident.decline' => declined,
     'area.merge' => merged,
     'area.keep_separate' => keptSeparate,
     _ => null,
@@ -66,10 +75,32 @@ class DecisionEntry {
               'area': area,
             });
     }(),
-    _ => '$area · ${t(kind.word)}',
+    _ => '$area · ${kind.shown}',
   };
 
   static String _area(String d) => fireNameOr(d, t('An incident'));
+
+  /// What it was (Figma COO-16): what was found instead of a fire, the fire
+  /// type a crew gave ("Structural fire"), or only a report.
+  String get about {
+    if (kind == Decision.declined) {
+      final found = (meta['narrative'] as String?)?.trim() ?? '';
+      if (found.isNotEmpty) return _short(found);
+    }
+    final fire = FireType.fromWire(raw['area_fire_type']);
+    return fire == null
+        ? t('Fire report')
+        : t('{type} fire', {'type': t(fire.label)});
+  }
+
+  /// The first words of a sentence someone typed: a row names a decision,
+  /// the incident tells it in full.
+  static String _short(String said) {
+    const most = 60;
+    if (said.length <= most) return said.replaceFirst(RegExp(r'[.\s]+$'), '');
+    final space = said.lastIndexOf(' ', most);
+    return '${said.substring(0, space > 20 ? space : most)}…';
+  }
 }
 
 /// Every decision this coordinator made (06 · C16), from the audit log the
@@ -171,10 +202,11 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
     final shown = _only == null
         ? entries
         : entries.where((e) => e.kind == _only).toList();
+    final months = _byMonth(shown);
     Widget segment(Decision d, SegmentTone tone) => Expanded(
       child: CountSegment(
         count: count(d),
-        label: t(d.word),
+        label: d.shown,
         tone: tone,
         selected: _only == d,
         onTap: () => setState(() => _only = _only == d ? null : d),
@@ -196,13 +228,10 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          SectionHeader(
-            _only == null ? t('Recent') : t(_only!.word),
-            meta: t('{count} shown', {'count': shown.length}),
-          ),
           const SizedBox(height: 12),
-          if (shown.isEmpty)
+          if (shown.isEmpty) ...[
+            SectionHeader(t('This month')),
+            const SizedBox(height: 12),
             Text(
               t(
                 'Nothing here yet. Each accept, reject, merge and fire out you '
@@ -210,21 +239,28 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
               ),
               style: context.type.bodySm,
             ),
-          for (final e in shown) ...[
-            ListRow(
-              leading: _plate(e.kind),
-              title: e.title,
-              subtitle: [
-                if (e.at != null) whenText(e.at!),
-                if (e.raw['actor_agency'] case final String agency)
-                  agencyWord(agency),
-              ].join(' · '),
-              chevron: e.areaId != null,
-              onTap: e.areaId == null ? null : () => _open(e),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 8),
+          for (final (title, rows) in months) ...[
+            SectionHeader(
+              title,
+              meta: t('{count} shown', {'count': rows.length}),
+            ),
+            const SizedBox(height: 12),
+            for (final e in rows) ...[
+              ListRow(
+                leading: _plate(e.kind),
+                title: e.title,
+                subtitle: [
+                  e.about,
+                  if (e.at != null) whenText(e.at!),
+                ].join(' · '),
+                chevron: e.areaId != null,
+                onTap: e.areaId == null ? null : () => _open(e),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ],
           InlineAlert(
             body: t(
               'Every decision is kept in the audit log with your role and '
@@ -236,12 +272,31 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
     );
   }
 
+  /// The rows under their month, newest first: "This month", then each
+  /// month by name.
+  static List<(String, List<DecisionEntry>)> _byMonth(
+    List<DecisionEntry> rows,
+  ) {
+    final now = manilaTime(DateTime.now());
+    final months = <(String, List<DecisionEntry>)>[];
+    for (final e in rows) {
+      final at = e.at == null ? null : manilaTime(e.at!);
+      final title = at == null || (at.year == now.year && at.month == now.month)
+          ? t('This month')
+          : monthTitle(at, now: now);
+      if (months.isEmpty || months.last.$1 != title) months.add((title, []));
+      months.last.$2.add(e);
+    }
+    return months;
+  }
+
   Widget _plate(Decision d) {
     final pal = context.pal;
     return switch (d) {
       Decision.accepted => const AgencyPlate(),
       Decision.fireOut => IconPlate(AppIcons.check, tint: pal.ok),
       Decision.rejected => IconPlate(AppIcons.close, tint: pal.live),
+      Decision.declined => const IconPlate(AppIcons.block),
       Decision.merged => const IconPlate(AppIcons.joinInner),
       Decision.keptSeparate => const IconPlate(AppIcons.layers),
     };

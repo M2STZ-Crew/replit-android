@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:replit/api/push_service.dart';
 
 /// The banner a push shows while the app is open ("Help is on the way",
-/// OPEN) goes away by itself after 10 s, tapped or not (24 Oct 2026).
+/// Open) goes away by itself after 10 s, tapped or not (24 Oct 2026).
 void main() {
   Future<GlobalKey<ScaffoldMessengerState>> pump(WidgetTester tester) async {
     final key = GlobalKey<ScaffoldMessengerState>();
@@ -37,12 +37,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 750)); // slides in
   }
 
-  testWidgets('with OPEN untapped, it is gone after 10 s', (tester) async {
+  testWidgets('with Open untapped, it is gone after 10 s', (tester) async {
     final key = await pump(tester);
     var opened = 0;
     await show(tester, key, onOpen: () => opened++);
     expect(find.text('Help is on the way'), findsOneWidget);
-    expect(find.text('OPEN'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 8));
     expect(
@@ -65,11 +65,11 @@ void main() {
     expect(find.text('Help is on the way'), findsNothing);
   });
 
-  testWidgets('OPEN still opens it', (tester) async {
+  testWidgets('Open still opens it', (tester) async {
     final key = await pump(tester);
     var opened = 0;
     await show(tester, key, onOpen: () => opened++);
-    await tester.tap(find.text('OPEN'));
+    await tester.tap(find.text('Open'));
     await tester.pump();
     expect(opened, 1);
   });

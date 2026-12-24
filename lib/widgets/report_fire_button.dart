@@ -24,9 +24,9 @@ Future<void> openStaffReport(BuildContext context) async {
   // Start the location now: the report wants a fix by the time the photo is
   // taken.
   unawaited(SosLocation.instance.warmUp());
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const CameraCaptureScreen()),
-  );
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const CameraCaptureScreen()));
 }
 
 class ReportFireButton extends StatelessWidget {

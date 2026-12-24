@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm.dart';
 import '../models/alarm_status.dart';
-import '../models/area_view.dart' show clockText;
+import '../models/area_view.dart' show clockText, dayText;
 import '../theme.dart';
 import 'app_icons.dart';
 import 'motion.dart';
@@ -13,14 +13,6 @@ import 'motion.dart';
   AppPalette pal,
   AlarmStatus status,
 ) {
-  // Figma color/status/*-tint, see-through so the page or sheet shows under
-  // it as in the frames: 14 % in dark; in light 12 % of the status colour
-  // (warning's is #B57D17 — the darker text tone is for words).
-  Color wash(Color tone) => pal.isLight
-      ? (tone == pal.warn ? AppColors.markerBarangay : tone).withValues(
-          alpha: 0.12,
-        )
-      : tone.withValues(alpha: 0.14);
   if (status.raised) {
     const red = AppColors.markerRisk;
     return (
@@ -41,7 +33,12 @@ import 'motion.dart';
     FireSituation.burning => (pal.label, AppIcons.hourglassTop),
   };
   return (
-    fill: wash(tone),
+    // Figma color/status/*-tint, and alarm/none-tint before there is a level:
+    // see-through, so the page or sheet shows under it as in the frames.
+    fill: tone == pal.label
+        ? tone.withValues(alpha: 0.16)
+        : pal.statusTint(tone),
+    // Its 2 px edge takes the words' tone (color/text/*), not the mark.
     edge: tone,
     ink: pal.onBackground,
     glyph: tone,
@@ -50,13 +47,16 @@ import 'motion.dart';
 }
 
 /// The status in a few words: "3rd alarm", "Under control", "Fire out". The
-/// levels keep BFP's words in both languages, as said on the radio.
-String alarmStatusWord(AlarmStatus status) => switch (status.situation) {
-  FireSituation.fireOut => t('Fire out'),
-  FireSituation.underControl => t('Under control'),
-  FireSituation.burning =>
-    status.level == null ? t('No alarm yet') : alarmWord(status.level),
-};
+/// levels keep BFP's words in both languages, as said on the radio, and so
+/// does "Fire out" for the crews ([staff]); a resident reads "Patay na ang
+/// sunog".
+String alarmStatusWord(AlarmStatus status, {bool staff = false}) =>
+    switch (status.situation) {
+      FireSituation.fireOut => staff ? 'Fire out' : t('Fire out'),
+      FireSituation.underControl => t('Under control'),
+      FireSituation.burning =>
+        status.level == null ? t('No alarm yet') : alarmWord(status.level),
+    };
 
 /// "9:42 PM", or "21 Nov, 9:42 PM" on another day.
 String _time(DateTime at, {DateTime? now}) {
@@ -64,21 +64,7 @@ String _time(DateTime at, {DateTime? now}) {
   if (at.year == today.year && at.month == today.month && at.day == today.day) {
     return clockText(at);
   }
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${at.day} ${months[at.month - 1]}, ${clockText(at)}';
+  return '${dayText(at)}, ${clockText(at)}';
 }
 
 /// When, and by whom: the person too, for staff.
@@ -240,7 +226,7 @@ class AlarmStatusBanner extends StatelessWidget {
                       const SizedBox(height: 2),
                     ],
                     Text(
-                      alarmStatusWord(status).toUpperCase(),
+                      alarmStatusWord(status, staff: staff).toUpperCase(),
                       // Figma Alarm status banner: Type/Title.
                       style: compact
                           ? context.type.subtitle.copyWith(color: look.ink)
@@ -285,15 +271,18 @@ class AlarmStatusBanner extends StatelessWidget {
 
 /// The small badge on lists and map cards; nothing before there is a level.
 class AlarmBadge extends StatelessWidget {
-  const AlarmBadge(this.status, {super.key});
+  const AlarmBadge(this.status, {super.key, this.staff = false});
 
   final AlarmStatus status;
+
+  /// Read by the crews ([alarmStatusWord]).
+  final bool staff;
 
   @override
   Widget build(BuildContext context) {
     if (!status.known) return const SizedBox.shrink();
     final look = _look(context.pal, status);
-    final word = alarmStatusWord(status);
+    final word = alarmStatusWord(status, staff: staff);
     return Semantics(
       label: '${t('Alarm status')}: $word',
       excludeSemantics: true,

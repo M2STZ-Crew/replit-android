@@ -14,6 +14,7 @@ import '../widgets/map_glass.dart';
 import '../widgets/loading.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
+import '../widgets/toast.dart';
 
 /// One photo of the National ID check, in the order they are taken: what the
 /// screen says and the guide it holds up (Figma 20, 20C and 20B).
@@ -152,8 +153,7 @@ class IdCameraScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: buildAppTheme(),
+    return DarkGround(
       child: _IdCamera(shots: shots, taken: taken, preview: preview),
     );
   }
@@ -373,12 +373,9 @@ class _IdCameraState extends State<_IdCamera> with WidgetsBindingObserver {
       // Let go of for a next step that is not coming yet: the camera
       // again, for another try.
       if (_controller == null && _lens != null) unawaited(_open());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t('Could not take the photo. Try again.')),
-          backgroundColor: context.pal.live,
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).toast(t('Could not take the photo. Try again.'), ToastTone.error);
     }
   }
 
@@ -715,8 +712,8 @@ class _CaptureSlots extends StatelessWidget {
             _slot(
               context,
               shot,
-              fill: pal.accent.withValues(alpha: 0.16),
-              edge: pal.accent,
+              fill: pal.selectedFill,
+              edge: pal.selectedEdge,
               ink: pal.accent,
             )
           else if (taken.contains(shot))
@@ -765,7 +762,7 @@ class _CaptureSlots extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (done) ...[
-              Icon(AppIcons.check, size: 12, color: ink),
+              AppIcon(AppIcons.check, size: 12, color: ink),
               const SizedBox(width: 4),
             ],
             Text(name, style: context.type.tag.copyWith(color: ink)),
@@ -797,7 +794,7 @@ class _CloseCamera extends StatelessWidget {
             border: Border.all(color: context.pal.line),
           ),
           alignment: Alignment.center,
-          child: Icon(
+          child: AppIcon(
             AppIcons.close,
             size: 24,
             color: context.pal.onBackground,
@@ -852,14 +849,7 @@ class _Shutter extends StatelessWidget {
               decoration: BoxDecoration(color: white, shape: BoxShape.circle),
               alignment: Alignment.center,
               child: busy
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: AppColors.accentText,
-                      ),
-                    )
+                  ? const Spinner(size: 24, color: AppColors.accentText)
                   : null,
             ),
           ),

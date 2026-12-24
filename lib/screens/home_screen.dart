@@ -51,13 +51,30 @@ class _HomeScreenState extends State<HomeScreen>
   late final AnimationController _hold =
       AnimationController(vsync: this, duration: kSosHold)
         ..addStatusListener((status) {
+          _held.value = status != AnimationStatus.dismissed;
           if (status == AnimationStatus.completed) _triggerSos();
         });
+
+  /// A thumb is on the dial, and the hold is running.
+  final ValueNotifier<bool> _held = ValueNotifier(false);
 
   late final AnimationController _breathe = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 3200),
   )..repeat(reverse: true);
+
+  /// The glow stops breathing when the phone asks for reduced motion.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.of(context).reduced) {
+      _breathe
+        ..stop()
+        ..value = 0;
+    } else if (!_breathe.isAnimating) {
+      _breathe.repeat(reverse: true);
+    }
+  }
 
   /// Location services on and permitted. Null until checked, or when the
   /// platform will not say.
@@ -110,6 +127,7 @@ class _HomeScreenState extends State<HomeScreen>
     WidgetsBinding.instance.removeObserver(this);
     ReportQueue.instance.offline.removeListener(_rebuild);
     _hold.dispose();
+    _held.dispose();
     _breathe.dispose();
     super.dispose();
   }
@@ -255,7 +273,11 @@ class _HomeScreenState extends State<HomeScreen>
   /// What the phone can actually do right now, in one line.
   Widget _statusPill() {
     final offline = ReportQueue.instance.offline.value;
-    final (Color tone, String text, VoidCallback? onTap) = switch (_locationOk) {
+    final (
+      Color tone,
+      String text,
+      VoidCallback? onTap,
+    ) = switch (_locationOk) {
       false => (
         context.pal.live,
         t('Location off — tap to turn on'),
@@ -267,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen>
         null,
       ),
       true => (context.pal.ok, t('Connected, location on'), null),
-      null => (context.pal.ok, 'Connected', null),
+      null => (context.pal.ok, t('Connected'), null),
     };
     final pill = StatusBadge(text, tone: tone);
     if (onTap == null) return pill;
@@ -292,22 +314,21 @@ class _HomeScreenState extends State<HomeScreen>
             alignment: Alignment.center,
             children: [
               // "SOS glow (permitted §2.7)" — one of the two places the design
-              // allows glow. It breathes, slowly.
-              AnimatedBuilder(
-                animation: _breathe,
-                builder: (context, _) => Container(
+              // allows glow. It breathes, slowly: Figma's halo (1855:7360) at
+              // 60 % and back to full.
+              FadeTransition(
+                opacity: _breathe.drive(Tween(begin: 0.6, end: 1)),
+                child: Container(
                   width: 320,
                   height: 320,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        context.pal.accent.withValues(
-                          alpha: 0.10 + _breathe.value * 0.06,
-                        ),
-                        context.pal.accent.withValues(alpha: 0),
+                        AppColors.gradientStart.withValues(alpha: 0.2),
+                        AppColors.gradientStart.withValues(alpha: 0),
                       ],
-                      stops: const [0.45, 1],
+                      stops: const [0, 0.62],
                     ),
                   ),
                 ),
@@ -335,49 +356,9 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
-              // The raised face: surface with a soft white sheen from the
-              // top, a 2px rim in the selected edge, and a two-part shadow.
-              Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: context.pal.surface,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.alphaBlend(
-                        Colors.white.withValues(alpha: 0.09),
-                        context.pal.surface,
-                      ),
-                      context.pal.surface,
-                    ],
-                  ),
-                  border: Border.all(color: context.pal.selectedEdge, width: 2),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x24000000),
-                      offset: Offset(0, 2),
-                      blurRadius: 4,
-                    ),
-                    BoxShadow(
-                      color: Color(0x3D000000),
-                      offset: Offset(0, 10),
-                      blurRadius: 24,
-                      spreadRadius: -6,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // The flame-and-pin mark, 45.7 × 64.
-                    Image.asset(Art.logoMark, width: 45.7, height: 64),
-                    const SizedBox(height: 10),
-                    Text(t('SOS'), style: context.type.dial),
-                  ],
-                ),
+              ValueListenableBuilder(
+                valueListenable: _held,
+                builder: (context, held, _) => _DialFace(held: held),
               ),
             ],
           ),
@@ -445,4 +426,120 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
+}
+
+/// The dial's button face (CIT-06 / SOS hold control, 1854:7524): the surface
+/// with a soft white sheen from the top, a 2 px rim in the selected edge, a
+/// two-part shadow, and a thread of light inside its top edge. Under a thumb
+/// it sinks 8 px, lighter, with a shade inside it instead.
+class _DialFace extends StatelessWidget {
+  const _DialFace({required this.held});
+
+  final bool held;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final motion = Motion.of(context);
+    // With reduced motion it does not move: the tint says it is held.
+    final size = held && !motion.reduced ? 192.0 : 200.0;
+    final sheen = Color.alphaBlend(
+      Colors.white.withValues(alpha: 0.09),
+      pal.surface,
+    );
+    return AnimatedContainer(
+      duration: motion.press,
+      curve: Curves.easeOut,
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            for (final colour in [sheen, pal.surface])
+              held ? Color.alphaBlend(pal.pressed, colour) : colour,
+          ],
+        ),
+        border: Border.all(color: pal.selectedEdge, width: 2),
+        boxShadow: held
+            ? const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  offset: Offset(0, 1),
+                  blurRadius: 2,
+                ),
+                BoxShadow(
+                  color: Color(0x29000000),
+                  offset: Offset(0, 3),
+                  blurRadius: 8,
+                  spreadRadius: -4,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x24000000),
+                  offset: Offset(0, 2),
+                  blurRadius: 4,
+                ),
+                BoxShadow(
+                  color: Color(0x3D000000),
+                  offset: Offset(0, 10),
+                  blurRadius: 24,
+                  spreadRadius: -6,
+                ),
+              ],
+      ),
+      child: CustomPaint(
+        painter: held
+            ? const _InsideEdge(color: Color(0x2E000000), drop: 2, blur: 6)
+            : const _InsideEdge(color: Color(0x1AFFFFFF), drop: 1.5),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // The flame-and-pin mark, 45.7 × 64.
+            Image.asset(Art.logoMark, width: 45.7, height: 64),
+            const SizedBox(height: 10),
+            Text(t('SOS'), style: context.type.dial),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A shadow, or a light, inside a round face's edge, [drop] px down from it:
+/// what a [BoxShadow] cannot draw.
+class _InsideEdge extends CustomPainter {
+  const _InsideEdge({required this.color, required this.drop, this.blur = 0});
+
+  final Color color;
+  final double drop;
+  final double blur;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final face = Offset.zero & size;
+    final around = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(face.inflate(drop + 2 * blur))
+      ..addOval(face.shift(Offset(0, drop)));
+    canvas
+      ..save()
+      ..clipPath(Path()..addOval(face))
+      ..drawPath(
+        around,
+        Paint()
+          ..color = color
+          ..maskFilter = blur == 0
+              ? null
+              : MaskFilter.blur(BlurStyle.normal, blur / 2),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_InsideEdge old) =>
+      old.color != color || old.drop != drop || old.blur != blur;
 }

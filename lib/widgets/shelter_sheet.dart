@@ -77,12 +77,7 @@ class ShelterSheet extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Eyebrow(
-                    row['outside_pasay'] == true
-                        ? t('SHELTER · OUTSIDE PASAY')
-                        : t('SHELTER'),
-                    color: pal.ok,
-                  ),
+                  Eyebrow(t('SHELTER'), color: pal.ok),
                   const SizedBox(height: 6),
                   Semantics(
                     header: true,

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../theme.dart';
 import 'app_icons.dart';
@@ -106,7 +107,8 @@ class MapFollow extends ChangeNotifier {
 
   final Stream<LocationMarkerPosition?> positions;
   final Stream<LocationMarkerHeading?> headings;
-  final StreamController<double?> _alignPosition = StreamController.broadcast();
+  late final StreamController<double?> _alignPosition =
+      StreamController.broadcast(onListen: _giveWaiting);
   final StreamController<void> _alignDirection = StreamController.broadcast();
 
   FollowMode _mode = FollowMode.free;
@@ -123,11 +125,18 @@ class MapFollow extends ChangeNotifier {
   Stream<double?> get alignments => _alignPosition.stream;
 
   /// Back to the person at the same zoom, when following: the part of the
-  /// map in view changed (v1.12.62).
+  /// map in view changed (v1.12.62). Still on its way to the zoom
+  /// [navigate] gave, the map goes on to that one.
   void realign() {
     if (_disposed || _mode == FollowMode.free) return;
-    _alignPosition.add(null);
+    final until = _zoomingUntil;
+    _alignPosition.add(
+      until != null && DateTime.now().isBefore(until) ? _zoom : null,
+    );
   }
+
+  double? _zoom;
+  DateTime? _zoomingUntil;
 
   /// Centre on the person and keep them there as they move.
   void follow() {
@@ -142,17 +151,43 @@ class MapFollow extends ChangeNotifier {
     _alignDirection.add(null);
   }
 
-  /// The navigation view: on the person's latest position at
-  /// [navigationZoom], the way they travel pointing up, following from here
-  /// on. What Re-centre restores after they look around the map by hand.
-  void navigate() {
+  /// The navigation view: on the person's latest position at [zoom], the way
+  /// they travel pointing up, following from here on. What Re-centre restores
+  /// after they look around the map by hand.
+  void navigate({double zoom = navigationZoom}) {
     _set(FollowMode.compass);
-    _alignPosition.add(navigationZoom);
+    _zoom = zoom;
+    _zoomingUntil = DateTime.now().add(const Duration(seconds: 1));
+    if (_alignPosition.hasListener) {
+      _alignPosition.add(zoom);
+    } else {
+      _waiting = zoom;
+    }
     _alignDirection.add(null);
   }
 
+  /// A zoom asked for before the dot was on the map, by a run that starts as
+  /// its screen opens. The layer hears nothing until its first position, and
+  /// has none to move to until the frame after.
+  double? _waiting;
+
+  void _giveWaiting() {
+    if (_waiting == null) return;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        final zoom = _waiting;
+        _waiting = null;
+        if (!_disposed && zoom != null) _alignPosition.add(zoom);
+      })
+      ..scheduleFrame();
+  }
+
   /// Stop following; the map stays where it is.
-  void release() => _set(FollowMode.free);
+  void release() {
+    _waiting = null;
+    _zoomingUntil = null;
+    _set(FollowMode.free);
+  }
 
   /// For [MapOptions.onMapEvent]. Dragging the map with a finger leaves follow
   /// mode, as in Google Maps; turning it by hand leaves compass mode. A pinch
@@ -198,11 +233,16 @@ class YouAreHereLayer extends StatelessWidget {
     super.key,
     required this.follow,
     this.navigating = false,
+    this.stale = false,
     this.cover,
   });
 
   final MapFollow follow;
   final bool navigating;
+
+  /// The position is an old one, the GPS signal being lost: the dot at half
+  /// strength (Figma RES-07), with no halo or cone that says otherwise.
+  final bool stale;
 
   /// How much of the map a drawer over its bottom covers, from a [MapCover]
   /// around it (v1.12.62; 23 Nov 2026: "it centers the whole screen but the
@@ -236,7 +276,13 @@ class YouAreHereLayer extends StatelessWidget {
     return _CoverWatch(cover: cover, follow: follow, builder: _layer);
   }
 
-  Widget _layer(BuildContext context, double covered) {
+  /// [makingRoom] is the one move that takes the person out from under a
+  /// drawer: the package skips any move to a place the map is already on.
+  Widget _layer(
+    BuildContext context,
+    double covered, {
+    bool makingRoom = false,
+  }) {
     final accent = context.pal.accent;
     return ListenableBuilder(
       listenable: follow,
@@ -252,6 +298,7 @@ class YouAreHereLayer extends StatelessWidget {
             ? AlignOnUpdate.always
             : AlignOnUpdate.never,
         focalPoint: focalFor(navigating: navigating, covered: covered),
+        positionThreshold: makingRoom ? -1 : 2,
         moveAnimationDuration: navigating
             ? _glide
             : const Duration(milliseconds: 200),
@@ -269,8 +316,13 @@ class YouAreHereLayer extends StatelessWidget {
             ? _turn
             : const Duration(milliseconds: 120),
         style: LocationMarkerStyle(
-          marker: const YouDot(),
-          markerSize: const Size.square(24),
+          marker: Opacity(
+            opacity: stale ? 0.5 : 1,
+            child: YouDot(onTheWay: navigating),
+          ),
+          markerSize: Size.square(navigating ? 30 : 24),
+          showAccuracyCircle: !stale,
+          showHeadingSector: !stale,
           markerDirection: MarkerDirection.heading,
           accuracyCircleColor: accent.withValues(alpha: 0.12),
           headingSectorColor: accent.withValues(alpha: 0.55),
@@ -292,7 +344,8 @@ class _CoverWatch extends StatefulWidget {
 
   final ValueListenable<double> cover;
   final MapFollow follow;
-  final Widget Function(BuildContext context, double covered) builder;
+  final Widget Function(BuildContext context, double covered, {bool makingRoom})
+  builder;
 
   @override
   State<_CoverWatch> createState() => _CoverWatchState();
@@ -300,6 +353,7 @@ class _CoverWatch extends StatefulWidget {
 
 class _CoverWatchState extends State<_CoverWatch> {
   Timer? _settle;
+  bool _makingRoom = false;
 
   @override
   void initState() {
@@ -327,12 +381,23 @@ class _CoverWatchState extends State<_CoverWatch> {
     if (!mounted) return;
     setState(() {});
     _settle?.cancel();
-    _settle = Timer(const Duration(milliseconds: 150), widget.follow.realign);
+    _settle = Timer(const Duration(milliseconds: 150), _makeRoom);
+  }
+
+  /// Someone standing still is brought out too, not only at their next step.
+  void _makeRoom() {
+    if (!mounted) return;
+    setState(() => _makingRoom = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.follow.realign();
+      setState(() => _makingRoom = false);
+    });
   }
 
   @override
   Widget build(BuildContext context) =>
-      widget.builder(context, widget.cover.value);
+      widget.builder(context, widget.cover.value, makingRoom: _makingRoom);
 }
 
 /// Wrap a drawer over a map in this, and hand [cover] to the map's
@@ -378,25 +443,43 @@ class RenderMapCover extends RenderProxyBox {
   }
 }
 
+/// Where a map opens, moved to the middle of the part its drawer leaves in
+/// view, as the location button puts a person there. [covered] is how much
+/// of the map the drawer takes.
+void openInView(MapController map, double covered) => map.move(
+  map.camera.center,
+  map.camera.zoom,
+  offset: Offset(0, -covered / 2),
+);
+
+/// The place in the middle of the part of the map that a drawer of
+/// [covered] leaves in view.
+LatLng middleInView(MapCamera camera, double covered) {
+  final size = camera.nonRotatedSize;
+  return camera.screenOffsetToLatLng(
+    Offset(size.width / 2, (size.height - covered) / 2),
+  );
+}
+
 /// Google Maps' two map buttons, as a map child: a compass that appears once
 /// the map is turned (tap: north up again), and the location button, which
 /// steps free → follow → compass → follow. A screen's own map controls
-/// ([extra], [MapControlButton]s) stack under them, so none overlaps.
+/// ([above], [MapControlButton]s) stand over them, so none overlaps.
 class MapLocationButtons extends StatelessWidget {
   const MapLocationButtons({
     super.key,
     required this.follow,
     this.alignment = Alignment.centerRight,
     this.padding = const EdgeInsets.all(16),
-    this.extra = const [],
+    this.above = const [],
   });
 
   final MapFollow follow;
   final AlignmentGeometry alignment;
   final EdgeInsetsGeometry padding;
 
-  /// Under the location button: a coordinator's Add a water source (v1.12.55).
-  final List<Widget> extra;
+  /// Over them, as Figma COO-08 stacks them: Map layers, then the rotation.
+  final List<Widget> above;
 
   @override
   Widget build(BuildContext context) {
@@ -415,6 +498,10 @@ class MapLocationButtons extends StatelessWidget {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                for (final control in above) ...[
+                  control,
+                  const SizedBox(height: 8),
+                ],
                 if (turned) ...[
                   MapControlButton(
                     label: t('Point the map north'),
@@ -427,12 +514,12 @@ class MapLocationButtons extends StatelessWidget {
                       angle: camera.rotationRad,
                       child: Icon(
                         AppIcons.navigation,
-                        size: 20,
-                        color: context.pal.live,
+                        size: 24,
+                        color: context.pal.statusMark(context.pal.live),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                 ],
                 MapControlButton(
                   label: switch (mode) {
@@ -458,16 +545,12 @@ class MapLocationButtons extends StatelessWidget {
                       FollowMode.follow => AppIcons.myLocation,
                       FollowMode.compass => AppIcons.explore,
                     },
-                    size: 20,
+                    size: 24,
                     color: mode == FollowMode.free
                         ? context.pal.onBackground
                         : context.pal.accent,
                   ),
                 ),
-                for (final control in extra) ...[
-                  const SizedBox(height: 10),
-                  control,
-                ],
               ],
             );
           },
@@ -525,7 +608,11 @@ class MapControlButton extends StatelessWidget {
 /// color/map/you with a 1.5 px white edge, on a 24 px ground plate that keeps
 /// it visible over light tiles. No glyph. Give it 24 px.
 class YouDot extends StatelessWidget {
-  const YouDot({super.key});
+  const YouDot({super.key, this.onTheWay = false});
+
+  /// Figma's selected size, for the directions being followed: a 26 px disc
+  /// on a 30 px backing, in place of 21 on 24.
+  final bool onTheWay;
 
   @override
   Widget build(BuildContext context) {
@@ -538,12 +625,12 @@ class YouDot extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Container(
-        width: 18,
-        height: 18,
+        width: onTheWay ? 26 : 21,
+        height: onTheWay ? 26 : 21,
         decoration: BoxDecoration(
           color: context.pal.you,
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 1.5),
+          border: Border.all(color: Colors.white, width: onTheWay ? 2 : 1.5),
         ),
       ),
     );

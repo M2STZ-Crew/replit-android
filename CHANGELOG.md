@@ -1,13 +1,87 @@
 # Changelog
 
-Versions follow `MAJOR.MINOR.PATCH` and match the backend (`replit-backend`):
-MINOR tracks the Master Context generation, so 1.12.x implements Master
-Context v12. The build number after `+` is the CI run number; since 1.12.37
-nothing shows it — the version alone names a release everywhere.
+Versions follow `MAJOR.MINOR.PATCH`. **Version 2 is the new design** (24 Dec
+2026: "the whole new UI revamp is the version 2 of the app"). The release that
+first had it, 1.12.70, counts as 2.0.0 and 1.12.71 as 2.0.1, so the one after
+them is 2.0.2; phones and GitHub still show those two under the number they
+were released with. Until then the app matched the backend (`replit-backend`),
+which stays on 1.12.x: MINOR tracks the Master Context generation, v12. The
+build number after `+` is the CI run number; since 1.12.37 nothing shows it —
+the version alone names a release everywhere.
 
 ---
 
-## v1.12.71 — 17 December 2026 — Responders and Coordinators follow the new design; on-scene requests, decline on scene, Runs
+## v2.0.2 — 24 December 2026 — Coordinator screens, maps and directions follow the new design; the six-part CIAR
+
+Stage 4 of the Figma overhaul (REPLIT – MAIN), in dark and light, English
+and Tagalog, shipped with the Admin console's redesign. Goes with backend
+v1.12.57 (scene profile, six-part CIAR, corrections, requests an Admin
+answers or passes on, water levels), which must be live first.
+
+- **Closing an incident** (COO-12 to COO-14d). The Post-Incident Report adds
+  smoke colour, sound and visual signs, the water used (filled in from the
+  readings taken at the fire, and editable) and the backup that arrived.
+  After sending, one screen follows the CIAR: waiting for the other teams,
+  being written, attached, or stopped with the report safe. The incident
+  closes when it is attached.
+- **Incident record**: the CIAR in its six parts, five built from the
+  records and the sixth written by AI, read only, with any correction an
+  Admin added shown above it, and the PDF. Incident records lists every fire
+  and where its CIAR stands.
+- **Responders** (COO-22): who is active, who has not signed in yet and who
+  is deactivated, with who is on a run. Adding one asks for a first name and
+  a surname, and shows the sign-in address made from them; the first password
+  is shown once.
+- **Water resources** (COO-19): on the map with a water layer on, the list
+  under it is the 20 nearest sources within 1 km, nearest first, with their
+  status and level. A source opens its details; Fire Volunteer and BFP
+  Coordinators add one with a pin on the map, for an Admin to approve. No
+  level is asked when adding: levels come only from the crew that drew the
+  water. "Map layers" is a sheet with a switch for each of the ten layers.
+- **Route choice is back for Coordinators** (COO-09): after "Accept and go"
+  they pick the road, then Start. Responders still start driving at once. A
+  walk to a shelter and a drive to a hydrant look and work the same way.
+- **Directions** (COO-10, RES-06) open on the next streets instead of the
+  whole way. New: "GPS signal lost" after 15 seconds without a fix, with the
+  way ahead in grey; a clear card when no road was found; the full alarm
+  level; turn arrows from the icon family. A drawer never covers your own dot
+  or Back. The turn banner always shows the whole street name.
+- **Every map with a drawer opens with its place in the part you can see.**
+  Track it live opened with the fire hidden under the sheet until a truck
+  moved, and put the "reported from" dot over the flame.
+- **LIVE** (COO-11), the alarm request (COO-20d), "Is there a fire?", the
+  fire codes drawer (its heading and Close stay in view; a code that could
+  not be recorded says so there), the merge screen (COO-06, COO-07), the fire
+  report before accepting (COO-04), Profile, What you can do and My decisions
+  (COO-15, COO-16), and Affiliate registration are redrawn.
+- **One look for every short message, confirmation and loading state**: a
+  message stands at the bottom for 4 seconds, an error for 10 or until it is
+  closed; confirmations are sheets, not dialogs. The skeleton rows are only
+  where Figma draws them.
+- **No word is cut or broken** on a phone as narrow as 360, in either
+  language: buttons, list titles, the progress rail and count tiles make
+  room, and tiles in a row are equally tall.
+- **Tagalog**: about 440 new lines, among them what each fire code means and
+  the confidence measures. A crew's screens keep "fire out", as on the radio.
+- **Metro Manila, the rest of it**: shelters no longer say "OUTSIDE PASAY"
+  and give their own city instead, and the staff maps open where the phone
+  last was, else on all of Metro Manila.
+- Also fixed: controls that did nothing for a screen reader; the status bar's
+  icons on light screens; the camera and photo viewer, dark in both themes;
+  the dark smudge in the loading shimmer in light; SOS now sinks a little
+  while it is held.
+- Kept on purpose where Figma differs: escalation still says "Ask BFP to
+  raise it"; the CIAR is "usually under a minute" (Figma: 10 seconds); a
+  staff member's own report opens the incident they work (COO-23b); the
+  alarm status banner stays on top; the resident's "Getting you help" keeps
+  its circle; "Agricultural" stays out of Structural; the driving panel
+  still folds by itself after 3 seconds.
+- For the next person: new shared pieces are `toast.dart`, `spinner.dart`,
+  `skeleton.dart`, `whole_words.dart`, `map_cards.dart`, `sheet_grip.dart`
+  and `openInView` (you_are_here.dart). The four `*_shots_test.dart` files
+  draw every screen and are skipped in CI.
+
+## v2.0.1 (released as 1.12.71) — 17 December 2026 — Responders and Coordinators follow the new design; on-scene requests, decline on scene, Runs
 
 Stage 3 of the Figma overhaul (REPLIT – MAIN, 07 · Responder and 06 ·
 Coordinator), in dark and light. Goes with backend v1.12.56 (decline on
@@ -67,7 +141,7 @@ tiles: it offers only what the server sends (`declined_at` on an Area).
   raise it" (Figma: "Your Admin asks BFP"), because an alarm request goes to
   BFP's Coordinators directly, as Alarm level does.
 
-## v1.12.70 — 17 December 2026 — The Citizen app follows the new design; roll call and "Fire looks out?"
+## v2.0.0 (released as 1.12.70) — 17 December 2026 — The Citizen app follows the new design; roll call and "Fire looks out?"
 
 Goes with backend v1.12.55 (roll call, help requests, fire-out votes), which
 must be live first. Against an older server the app keeps the one-choice

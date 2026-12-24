@@ -18,9 +18,9 @@ import '../theme.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/barangay_layer.dart';
 import '../widgets/fire_ripple.dart';
-import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/drag_down_sheet.dart';
+import '../widgets/map_cards.dart';
 import '../widgets/map_glass.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_marker.dart';
@@ -39,15 +39,7 @@ import '../updates/update_banner.dart';
 import '../widgets/map_layer_gate.dart';
 import '../widgets/sheet_grip.dart';
 import '../models/alarm_status.dart';
-import '../widgets/alarm_status_banner.dart';
-
-/// Metro Manila's centre — the map's home view before the first GPS fix,
-/// at [_metroZoom], which fits the region on a phone (17 Dec 2026: "replit
-/// is now in metro manila").
-const LatLng _metroManilaCenter = LatLng(14.5800, 121.0300);
-
-/// The zoom that shows all of Metro Manila on a phone.
-const double _metroZoom = 11;
+import '../widgets/toast.dart';
 
 /// The zoom the map brings the resident to: their street and its neighbours.
 const double _streetZoom = 15.2;
@@ -73,8 +65,6 @@ class _Layer {
     this.label,
     this.tone, {
     this.tag = '',
-    this.icon,
-    this.asset,
     this.latKey = 'latitude',
     this.lngKey = 'longitude',
   });
@@ -100,10 +90,11 @@ class _Layer {
   /// maps draw each category in one colour.
   Color colour(AppPalette pal) => markerKind.tone(pal);
 
+  /// The same as words and on a plate ([MapMarkerKind.ink]).
+  Color ink(AppPalette pal) => markerKind.ink(pal);
+
   /// The eyebrow on this layer's detail sheet.
   final String tag;
-  final IconData? icon;
-  final String? asset;
   final String latKey;
   final String lngKey;
 
@@ -112,42 +103,27 @@ class _Layer {
 
 // Chip dots and marker edges are the Figma's own colours for each layer.
 const _incidents = _Layer('incidents', 'Incidents', _Tone.incident);
-const _shelters = _Layer(
-  'evac',
-  'Shelters',
-  _Tone.shelter,
-  tag: 'SHELTER',
-  asset: Art.evac,
-);
+const _shelters = _Layer('evac', 'Shelters', _Tone.shelter, tag: 'SHELTER');
 const _hydrants = _Layer(
   'hydrants',
   'Hydrants',
   _Tone.hydrant,
   tag: 'FIRE HYDRANT',
-  asset: Art.hydrant,
 );
 const _risk = _Layer(
   'risk',
   'Risk zones',
   _Tone.risk,
   tag: 'RISK AREA',
-  icon: AppIcons.warning,
   latKey: 'centroid_lat',
   lngKey: 'centroid_lng',
 );
-const _water = _Layer(
-  'water',
-  'Water',
-  _Tone.water,
-  tag: 'BODY OF WATER',
-  icon: AppIcons.waves,
-);
+const _water = _Layer('water', 'Water', _Tone.water, tag: 'BODY OF WATER');
 const _cisterns = _Layer(
   'cisterns',
   'Cisterns',
   _Tone.cistern,
   tag: 'UNDERGROUND CISTERN',
-  icon: AppIcons.waterDamage,
 );
 
 // The barangay layer (v1.12.57): outlines, and Pasay's High fire-risk zones.
@@ -208,10 +184,8 @@ class _MapScreenState extends State<MapScreen> {
   final ValueNotifier<double> _cover = ValueNotifier(0);
 
   /// Where the map opens: the phone's latest fix this session, else the last
-  /// spot kept on the phone (LastPlace, v1.12.43), else Pasay City. Coming
-  /// back from the hotlines it no longer opens on Pasay and jumps.
-  late final LatLng? _start =
-      LivePosition.instance.here.value ?? LastPlace.value;
+  /// spot kept on the phone (LastPlace, v1.12.43), else all of Metro Manila.
+  late final LatLng? _start = LastPlace.start;
 
   late final ApiClient _api = widget.api ?? ApiClient();
   final MapController _map = MapController();
@@ -234,9 +208,6 @@ class _MapScreenState extends State<MapScreen> {
   /// A full read of GET /areas has come back. Until one has, an empty list
   /// means "not known yet", not "nothing active".
   bool _areasLoaded = false;
-
-  /// Try again under "Couldn't load this list" is asking.
-  bool _reloadingAreas = false;
 
   final Set<String> _on = {'incidents', 'evac', kFireRiskLayer};
 
@@ -281,6 +252,7 @@ class _MapScreenState extends State<MapScreen> {
     _liveChanges = _live.messages.listen(_onAreaChange);
     _live.live.addListener(_onLiveChanged);
     _live.start();
+    _cover.addListener(_openInView);
     _fromCache();
     _bootstrap();
     _poll = Timer.periodic(const Duration(seconds: 15), (_) => _pollTick());
@@ -308,11 +280,9 @@ class _MapScreenState extends State<MapScreen> {
     if (mounted) setState(() {});
   }
 
-  void _toast(String message) {
+  void _toast(String message, [ToastTone tone = ToastTone.error]) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).toast(message, tone);
   }
 
   void _onRejection() {
@@ -394,13 +364,6 @@ class _MapScreenState extends State<MapScreen> {
     }
     unawaited(_refreshStaleLayers());
     await _locateQuietly(recenter: true);
-  }
-
-  /// Figma CIT-04 Error's TRY AGAIN: ask now, not at the next 15 s tick.
-  Future<void> _retryAreas() async {
-    setState(() => _reloadingAreas = true);
-    await _loadAreas();
-    if (mounted) setState(() => _reloadingAreas = false);
   }
 
   Future<void> _loadAreas() async {
@@ -620,12 +583,19 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  /// Once, when the sheet first says how much it covers: the place the map
+  /// opens on goes to the middle of what is left (Figma CIT-04).
+  void _openInView() {
+    _cover.removeListener(_openInView);
+    if (_myLoc == null) openInView(_map, _cover.value);
+  }
+
   /// The map to [here] at street level, unless it is already there: opened
   /// on the last spot, it stays still for a resident who has not moved.
   void _bringTo(LatLng here) {
     try {
       final camera = _map.camera;
-      if (metresBetween(camera.center, here) < 30 &&
+      if (metresBetween(middleInView(camera, _cover.value), here) < 30 &&
           (camera.zoom - _streetZoom).abs() < 0.5) {
         return;
       }
@@ -785,6 +755,7 @@ class _MapScreenState extends State<MapScreen> {
             : t(
                 'The server is not taking it yet. It keeps trying every 15 seconds.',
               ),
+        ToastTone.info,
       );
     }
   }
@@ -856,8 +827,8 @@ class _MapScreenState extends State<MapScreen> {
     return FlutterMap(
       mapController: _map,
       options: MapOptions(
-        initialCenter: _start ?? _metroManilaCenter,
-        initialZoom: _start == null ? _metroZoom : _streetZoom,
+        initialCenter: _start ?? metroManilaCenter,
+        initialZoom: _start == null ? metroManilaZoom : _streetZoom,
         minZoom: 4,
         maxZoom: 18,
         backgroundColor: context.pal.background,
@@ -920,9 +891,6 @@ class _MapScreenState extends State<MapScreen> {
               label: (s['name'] as String?) ?? t('Evacuation site'),
               // A shelter that is not open still marks the place, dimmed.
               dimmed: s['is_active'] == false,
-              badge: s['outside_pasay'] == true
-                  ? const OutsidePasayBadge()
-                  : null,
               onTap: () => _showEvacSheet(s),
             ),
           ),
@@ -1006,7 +974,7 @@ class _MapScreenState extends State<MapScreen> {
             // Only when there is no signal (v1.12.58: "remove the 'reponders
             // watching pasay' in citizen because it is redundant").
             if (_isOffline) ...[
-              Align(alignment: Alignment.centerLeft, child: _localityPill()),
+              Align(alignment: Alignment.centerLeft, child: _offlinePill()),
               const SizedBox(height: 16),
             ],
             // "There's a new update!", while one is waiting: the map is the
@@ -1025,31 +993,25 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Widget _localityPill() {
-    final offline = _isOffline;
-    final line = !offline
-        ? t('WATCHING PASAY')
-        : _queue.pending.value.isNotEmpty
+  Widget _offlinePill() {
+    final line = _queue.pending.value.isNotEmpty
         ? t('NO SIGNAL — QUEUED')
         : t('NO SIGNAL');
-    return _Glass(
+    return MapGlassPanel(
       radius: AppRadius.card,
       height: 48,
       padding: const EdgeInsets.fromLTRB(14, 6, 16, 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (offline)
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: context.pal.live,
-                shape: BoxShape.circle,
-              ),
-            )
-          else
-            LiveDot(color: context.pal.accent),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: context.pal.live,
+              shape: BoxShape.circle,
+            ),
+          ),
           const SizedBox(width: 12),
           Flexible(
             child: Column(
@@ -1107,7 +1069,7 @@ class _MapScreenState extends State<MapScreen> {
   Widget _locationCard() {
     final title = _myLoc == null
         ? t('LOCATING YOU')
-        : (_street ?? t("You're here")).toUpperCase();
+        : _street ?? t("You're here");
     // While the fix is coming, its shape (v1.12.43), not a place: the map
     // shows where the resident last was, not where they are yet.
     final finding = _myLoc == null && _locating;
@@ -1120,57 +1082,21 @@ class _MapScreenState extends State<MapScreen> {
         : t('GPS accurate to {m} m', {'m': _accuracy!.round()});
     return Semantics(
       button: true,
-      label: '$title. $caption. Tap to center the map on you.',
+      label: t('{title}. {caption}. Tap to center the map on you.', {
+        'title': title,
+        'caption': caption,
+      }),
       excludeSemantics: true,
+      onTap: _recenter,
       child: GestureDetector(
         onTap: _recenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 300),
-          child: _Glass(
-            radius: AppRadius.panel,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CoralPlate(
-                  AppIcons.locationOn,
-                  size: 44,
-                  radius: AppRadius.control,
-                ),
-                const SizedBox(width: 14),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.type.subtitle,
-                      ),
-                      const SizedBox(height: 5),
-                      if (finding)
-                        const SkeletonShimmer(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 3),
-                            child: SkeletonBar(width: 150),
-                          ),
-                        )
-                      else
-                        Text(
-                          caption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.type.caption.copyWith(
-                            color: context.pal.textSoft,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          constraints: const BoxConstraints(maxWidth: 315),
+          child: MapPlaceCard(
+            icon: AppIcons.locationOn,
+            title: title,
+            line: caption,
+            finding: finding,
           ),
         ),
       ),
@@ -1180,7 +1106,7 @@ class _MapScreenState extends State<MapScreen> {
   /// "1 report waiting" — takes the chips' place while anything is queued.
   Widget _queueCard(List<QueuedReport> queued) {
     final n = queued.length;
-    return _Glass(
+    return MapGlassPanel(
       radius: AppRadius.panel,
       color: MapGlass.strong(context),
       edge: context.pal.accent.withValues(alpha: 0.45),
@@ -1279,7 +1205,7 @@ class _MapScreenState extends State<MapScreen> {
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheet),
         ),
-        child: _MaybeBlur(
+        child: MapBlur(
           child: Container(
             // Glass strong: the sheet carries status words and prose.
             color: MapGlass.strong(context),
@@ -1378,16 +1304,14 @@ class _MapScreenState extends State<MapScreen> {
         // Figma CIT-04 Loading: three List-row skeletons, shimmering, and no
         // words on screen (v1.12.43: "create a skeleton loading on that map
         // screen"). A screen reader still hears that the map is checking.
-        // The rows' surfaces sit under the light; only the shapes shimmer
-        // (Figma's Skeleton: "clipped to blocks").
-        Stack(
-          children: [
-            _checkingRows(plate: true),
-            SkeletonShimmer(
-              label: t('Checking what is happening around you…'),
-              child: _checkingRows(),
-            ),
+        SkeletonList(
+          label: t('Checking what is happening around you…'),
+          shapes: const [
+            SkeletonShape.row(),
+            SkeletonShape.row(),
+            SkeletonShape.row(),
           ],
+          gap: 8,
         ),
       ];
     }
@@ -1395,18 +1319,10 @@ class _MapScreenState extends State<MapScreen> {
       // Figma CIT-04 Error: what failed, what to do, and Try again now. The
       // map also asks again on its own every 15 seconds.
       return [
-        InlineAlert(
-          tone: AlertTone.danger,
-          icon: AppIcons.warning,
-          title: t("Couldn't load this list"),
-          body: t('Check your connection, then try again.'),
-        ),
-        AppButton.secondary(
-          t('Try again'),
-          key: const ValueKey('map-areas-retry'),
-          run: true,
-          busy: _reloadingAreas,
-          onPressed: _reloadingAreas ? null : () => unawaited(_retryAreas()),
+        ListLoadError(
+          retryKey: const ValueKey('map-areas-retry'),
+          onRetry: _loadAreas,
+          gap: 8,
         ),
       ];
     }
@@ -1438,16 +1354,6 @@ class _MapScreenState extends State<MapScreen> {
     ];
   }
 
-  static Widget _checkingRows({bool plate = false}) => Column(
-    children: [
-      _CheckingRow(plate: plate),
-      const SizedBox(height: 8),
-      _CheckingRow(plate: plate),
-      const SizedBox(height: 8),
-      _CheckingRow(plate: plate),
-    ],
-  );
-
   Widget _sheetNote(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
     child: Text(text, style: context.type.bodySm),
@@ -1458,21 +1364,18 @@ class _MapScreenState extends State<MapScreen> {
     final id = a['id'] as String?;
     final street = id == null ? null : _areaStreets[id];
     final reports = (a['report_count'] as num?)?.toInt() ?? 0;
-    // DAWI "AREA": a fire incident is coral — the brown well, a coral LIVE
-    // and coral confidence bars — on the plain card edge.
-    return _SheetRow(
+    return MapRow(
       tint: context.pal.accent,
       icon: MapMarkerKind.incident.glyph,
       title: fireNameOr(a['designation'] as String?, t('Incident')),
-      subtitle:
+      line:
           street ?? t('{distance} away', {'distance': _formatDistance(metres)}),
-      signal: _AreaSignal(
-        label: reported ? t('Reported') : t('Live'),
-        color: reported ? context.pal.warn : context.pal.accentInk,
+      signal: AreaSignal(
+        status: reported ? t('Reported') : t('Live'),
         reports: reports,
         band: a['confidence_band'] as String?,
       ),
-      badge: AlarmStatus.of(a).known ? AlarmBadge(AlarmStatus.of(a)) : null,
+      alarm: AlarmStatus.of(a),
       onTap: () => _openArea(a),
     );
   }
@@ -1480,17 +1383,15 @@ class _MapScreenState extends State<MapScreen> {
   Widget _shelterRow(Map<String, dynamic> s) {
     final capacity = (s['capacity'] as num?)?.toInt();
     final name = (s['name'] as String?) ?? t('Evacuation site');
-    return _SheetRow(
+    final city = (s['city'] as String?)?.trim() ?? '';
+    return MapRow(
       tint: context.pal.ok,
       icon: MapMarkerKind.shelter.glyph,
       title: t('Evacuation site open'),
-      subtitle: s['outside_pasay'] == true ? '$name · ${s['city']}' : name,
+      line: city.isEmpty ? name : '$name · $city',
       signal: capacity == null
           ? null
-          : Text(
-              t('SPACE FOR {n}', {'n': capacity}),
-              style: context.type.tag.copyWith(color: context.pal.muted),
-            ),
+          : MapRowWord(t('SPACE FOR {n}', {'n': capacity})),
       onTap: () => _showEvacSheet(s),
     );
   }
@@ -1500,40 +1401,34 @@ class _MapScreenState extends State<MapScreen> {
     final saved = _cacheSavedAt;
     return [
       for (final r in queued.take(2))
-        _SheetRow(
+        MapRow(
           tint: context.pal.live,
           icon: MapMarkerKind.incident.glyph,
           title: t('{kind} report', {'kind': _agencyWord(r.agencies)}),
-          subtitle: t('Queued at {time}', {
+          line: t('Queued at {time}', {
             'time': TimeOfDay.fromDateTime(r.queuedAt).format(context),
           }),
           edge: context.pal.accent.withValues(alpha: 0.45),
-          signal: Text(
-            t('QUEUED'),
-            style: context.type.tag.copyWith(color: context.pal.accent),
-          ),
+          signal: MapRowWord(t('QUEUED'), colour: context.pal.accentInk),
         ),
-      _SheetRow(
+      MapRow(
         tint: context.pal.accent,
         icon: AppIcons.layers,
         title: saved == null
             ? t('Map layers not saved yet')
             : t('Map layers cached'),
-        subtitle: saved == null
+        line: saved == null
             ? t('They save the next time the map has signal')
             : t('Downloaded {ago}', {'ago': _ago(saved)}),
         signal: saved == null
             ? null
-            : Text(
-                t('READY'),
-                style: context.type.tag.copyWith(color: context.pal.ok),
-              ),
+            : MapRowWord(t('READY'), colour: context.pal.ok),
       ),
-      _SheetRow(
+      MapRow(
         tint: context.pal.ok,
         icon: AppIcons.call,
         title: t('All {n} hotlines', {'n': kHotlines.length}),
-        subtitle: t('Dial without data'),
+        line: t('Dial without data'),
         onTap: () => AppNavBar.switchTo(context, AppTab.hotlines),
       ),
     ];
@@ -1574,15 +1469,12 @@ class _MapScreenState extends State<MapScreen> {
       (s['longitude'] as num).toDouble(),
     );
     _detailSheet(
-      accent: context.pal.ok,
-      asset: Art.evac,
-      tag: s['outside_pasay'] == true
-          ? t('SHELTER · OUTSIDE PASAY')
-          : t('SHELTER'),
+      layer: _shelters,
+      tag: t('SHELTER'),
       title: (s['name'] as String?) ?? t('Evacuation site'),
       rows: [
         _DetailRow(
-          t('Open'),
+          t('Open now'),
           s['is_active'] == false ? t('Not at the moment') : t('Yes'),
         ),
         if (s['city'] != null) _DetailRow(t('City'), s['city'] as String),
@@ -1684,25 +1576,17 @@ class _MapScreenState extends State<MapScreen> {
     if (metres != null) {
       rows.add(_DetailRow(t('Distance'), _formatDistance(metres)));
     }
-    _detailSheet(
-      accent: layer.colour(context.pal),
-      icon: layer.icon,
-      asset: layer.asset,
-      tag: t(layer.tag),
-      title: title,
-      rows: rows,
-    );
+    _detailSheet(layer: layer, tag: t(layer.tag), title: title, rows: rows);
   }
 
   void _detailSheet({
-    required Color accent,
-    IconData? icon,
-    String? asset,
+    required _Layer layer,
     required String tag,
     required String title,
     required List<_DetailRow> rows,
     Widget Function(BuildContext sheet)? action,
   }) {
+    final accent = layer.ink(context.pal);
     showAppSheet<void>(
       context: context,
       backgroundColor: context.pal.surfaceSolid,
@@ -1720,8 +1604,7 @@ class _MapScreenState extends State<MapScreen> {
               children: [
                 IconWell(
                   tint: accent,
-                  icon: icon,
-                  asset: asset,
+                  icon: layer.markerKind.glyph,
                   size: 48,
                   glyph: 24,
                 ),
@@ -1776,66 +1659,6 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
-/// Frosted glass: the backdrop blurred, the ground colour over it, a hairline
-/// edge. Grouped, so the dozen of these over the map share one backdrop read.
-class _Glass extends StatelessWidget {
-  const _Glass({
-    required this.child,
-    this.radius = AppRadius.panel,
-    this.padding = EdgeInsets.zero,
-    this.color,
-    this.edge,
-    this.height,
-  });
-
-  final Widget child;
-  final double radius;
-  final EdgeInsets padding;
-
-  /// Defaults to the palette's glass over the map.
-  final Color? color;
-
-  /// Defaults to the palette's hairline.
-  final Color? edge;
-
-  /// The least height. The panel grows past it with its text — at 1.5×
-  /// system font size a fixed height would cut the second line off.
-  final double? height;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(radius);
-    return ClipRRect(
-      borderRadius: shape,
-      child: _MaybeBlur(
-        child: Container(
-          constraints: BoxConstraints(minHeight: height ?? 0),
-          padding: padding,
-          decoration: BoxDecoration(
-            color: color ?? MapGlass.glass(context),
-            borderRadius: shape,
-            border: Border.all(color: edge ?? context.pal.line),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// The map's blur behind a glass panel, or none when the panel is solid
-/// (the accessibility setting for more contrast — see [MapGlass]).
-class _MaybeBlur extends StatelessWidget {
-  const _MaybeBlur({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => MapGlass.blurs(context)
-      ? BackdropFilter.grouped(filter: MapGlass.blur, child: child)
-      : child;
-}
-
 /// The map's top and bottom darkening: 80% at the top edge, clear through
 /// the middle, 92% at the foot — so the overlays read over busy streets.
 class _Vignette extends StatelessWidget {
@@ -1862,224 +1685,9 @@ class _Vignette extends StatelessWidget {
   }
 }
 
-/// A rounded-square marker: a glyph on the near-black ground, edged in the
-/// layer's colour. [outside] adds the "outside Pasay" arrow (v10 §2.4).
-/// A map marker as "04 Map" draws it: a solid plate at the marker radius, a
-/// 1px edge, and the glyph in white - so it reads the same over the dark and
-/// the light basemap.
-/// The corner sign on a shelter outside Pasay (PRD §4.4: such sites are
-/// drawn with a distinct marker).
 /// An Area still being responded to: its marker pulses.
 bool _isLive(String? status) =>
     const {'reported', 'verified', 'en_route', 'arrived'}.contains(status);
-
-/// One 56px row in the sheet: tinted glyph well, two lines, a signal column.
-class _SheetRow extends StatelessWidget {
-  const _SheetRow({
-    required this.tint,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    this.signal,
-    this.badge,
-    this.edge,
-    this.onTap,
-  });
-
-  final Color tint;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Widget? signal;
-
-  /// Under the subtitle: a fire's alarm status (v1.12.60).
-  final Widget? badge;
-  final Color? edge;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(AppRadius.card);
-    return Material(
-      color: Colors.transparent,
-      borderRadius: shape,
-      child: InkWell(
-        borderRadius: shape,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: context.pal.glass,
-            borderRadius: shape,
-            border: Border.all(color: edge ?? context.pal.line),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.pal.wellFor(tint),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 16, color: context.pal.glyphOn(tint)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.rowTitle.copyWith(
-                        height: 15 / 12,
-                        color: context.pal.isLight
-                            ? null
-                            : const Color(0xFFF3F3F3), // TEXT/grey-50
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.caption,
-                    ),
-                    if (badge != null) ...[const SizedBox(height: 6), badge!],
-                  ],
-                ),
-              ),
-              if (signal != null) ...[const SizedBox(width: 12), signal!],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A [_SheetRow]'s shape in placeholder bars, while the sheet checks: the
-/// skeleton idiom of the summary card ("Lit's place and skeleton lines, not a
-/// spinner alone"). Since v1.12.43 a [SkeletonShimmer] passes light over it,
-/// still under reduced motion.
-class _CheckingRow extends StatelessWidget {
-  const _CheckingRow({this.plate = false});
-
-  /// Only the row's surface, drawn under the shimmering shapes.
-  final bool plate;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    Widget block(double width, double height, double radius) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: plate ? Colors.transparent : pal.pressed,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-    return ExcludeSemantics(
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 66),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: plate ? pal.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Row(
-          children: [
-            block(40, 40, 8),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  block(180, 12, 6),
-                  const SizedBox(height: 8),
-                  block(120, 10, 5),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "LIVE / 3 REPORTS / ▬▬▭" — status word, corroboration, confidence band.
-class _AreaSignal extends StatelessWidget {
-  const _AreaSignal({
-    required this.label,
-    required this.color,
-    required this.reports,
-    required this.band,
-  });
-
-  final String label;
-  final Color color;
-  final int reports;
-  final String? band;
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = switch (band) {
-      'high' => 3,
-      'medium' => 2,
-      'low' => 1,
-      _ => 0,
-    };
-    return Semantics(
-      label: t('{area}, {n} reports, {band} confidence', {
-        'area': label,
-        'n': reports,
-        'band': t(band ?? 'unknown'),
-      }),
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: context.type.tag.copyWith(color: color),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            reports == 1 ? t('1 REPORT') : t('{n} REPORTS', {'n': reports}),
-            style: context.type.tag.copyWith(color: context.pal.muted),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < 3; i++) ...[
-                if (i > 0) const SizedBox(width: 2),
-                Container(
-                  width: 9,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i < filled
-                        ? context.pal.accent
-                        : context.pal.lineStrong,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// "TRY NOW" / "CALL 911" under the queue card.
 class _QueueAction extends StatelessWidget {
@@ -2112,16 +1720,12 @@ class _QueueAction extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: busy
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? Spinner(size: 16, label: label)
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 14, color: context.pal.textSoft),
+                      AppIcon(icon, size: 14, color: context.pal.textSoft),
                       const SizedBox(width: 8),
                     ],
                     // Scales down rather than running past the button
@@ -2168,9 +1772,11 @@ class _OfflineNote extends StatelessWidget {
         key: const ValueKey('map-offline-note'),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: pal.live.withValues(alpha: 0.12),
+          color: pal.statusTint(pal.live),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: pal.live.withValues(alpha: 0.35)),
+          border: Border.all(
+            color: pal.statusMark(pal.live).withValues(alpha: 0.35),
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -63,11 +63,7 @@ class Run {
   }
 
   /// The street on its own: "F. Victor Street".
-  String get street {
-    const prefix = 'Near ';
-    final n = near;
-    return n.startsWith(prefix) ? n.substring(prefix.length) : n;
-  }
+  String get street => withoutNear(near);
 
   /// "Structural fire — F. Victor Street"; "No fire found — ..." when it was
   /// declined on scene; "Fire report — ..." before anyone said what burned.

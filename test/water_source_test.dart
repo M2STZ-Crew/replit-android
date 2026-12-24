@@ -16,7 +16,6 @@ import 'package:replit/navigation/routing_service.dart';
 import 'package:replit/navigation/voice_guide.dart';
 import 'package:replit/screens/directions_screen.dart';
 import 'package:replit/theme.dart';
-import 'package:replit/widgets/app_icons.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/widgets/shelter_sheet.dart';
@@ -26,8 +25,9 @@ import 'navigation_test.dart' as nt;
 
 /// v1.12.55 (backend v1.12.43), 19 Nov 2026: water sources from the staff
 /// map. Fire Volunteer and BFP coordinators and responders set a hydrant's
-/// status at once; their coordinators add, change and switch off sources for
-/// an Admin to approve; every staff member gets directions, by car.
+/// status at once; their coordinators change and switch off sources for an
+/// Admin to approve; every staff member gets directions, by car. Adding one
+/// is in water_resources_test.dart (v2.0.2).
 Map<String, dynamic> _hydrant() => {
   'id': 'h1',
   'code': 'H-17',
@@ -286,42 +286,13 @@ void main() {
     );
   });
 
-  testWidgets('a new body of water at the pin needs its name', (tester) async {
-    final server = _server();
-    bool? sent;
-    await _open(tester, (context) async {
-      sent = await proposeWaterSource(
-        context,
-        point: const LatLng(14.539, 121.002),
-        api: server.api,
-      );
-    });
-    await _tap(tester, 'Body of water');
-    expect(find.text('NAME IT TO SEND'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'Estero de Pasay');
-    await tester.pump();
-    await _tap(tester, 'SEND FOR APPROVAL');
-
-    expect(jsonDecode(server.sent.single.body), {
-      'layer_type': 'bodies_of_water',
-      'operation': 'create',
-      'proposed_data': {
-        'latitude': 14.539,
-        'longitude': 121.002,
-        'name': 'Estero de Pasay',
-        'is_accessible': true,
-      },
-    });
-    expect(sent, isTrue);
-  });
-
   testWidgets('an edit sends only what changed', (tester) async {
     final server = _server();
     await _open(
       tester,
       (context) => showFrameSheet<bool>(
         context,
-        builder: (_) => WaterDetailsSheet.edit(
+        builder: (_) => WaterDetailsSheet(
           source: WaterSource.from(WaterKind.hydrant, _hydrant())!,
           api: server.api,
         ),
@@ -422,8 +393,7 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     expect(find.text('DRIVING DIRECTIONS'), findsOneWidget);
-    expect(find.byIcon(AppIcons.directionsCar), findsWidgets);
-    expect(find.byIcon(AppIcons.directionsWalk), findsNothing);
+    expect(find.text('On foot'), findsNothing);
     expect(find.text('ROUTE TO SAFETY'), findsNothing);
   });
 }

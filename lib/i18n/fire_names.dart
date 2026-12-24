@@ -26,6 +26,13 @@ String fireName(String? designation) {
   return text;
 }
 
+/// A place without its "Near": "F. Victor Street, Barangay 76 Zone 10,
+/// Pasay", for a line under a title that already says it is near.
+String withoutNear(String place) {
+  final text = place.trim();
+  return text.startsWith(_near) ? text.substring(_near.length) : text;
+}
+
 /// [fireName], or [fallback] while the fire has no name.
 String fireNameOr(String? designation, String fallback) {
   final name = fireName(designation);

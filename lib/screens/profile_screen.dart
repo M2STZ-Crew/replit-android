@@ -35,6 +35,7 @@ import '../i18n/language_switch.dart';
 import '../widgets/responsive_frame.dart';
 import '../widgets/confirm_log_out.dart';
 import '../widgets/sheet_grip.dart';
+import '../widgets/toast.dart';
 
 /// "15 Profile" from the REPLIT-OVERHAUL Figma — "Your profile", now a tab.
 ///
@@ -214,11 +215,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     String note;
     try {
       await _api.sendTestPush();
-      note = 'Sent. It should reach this phone in a few seconds.';
+      note = t('Sent. It should reach this phone in a few seconds.');
     } on ApiException catch (e) {
       note = e.message;
     } catch (_) {
-      note = 'Could not send a test alert. Check your signal.';
+      note = t('Could not send a test alert. Check your signal.');
     }
     if (!mounted) return;
     setState(() {
@@ -249,15 +250,12 @@ class _ProfileScreenState extends State<ProfileScreen>
   void _replayTutorial() {
     if (ActiveReportStore.mine != null ||
         ReportQueue.instance.pending.value.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'You have a report in progress. Replay the tutorial once it is '
-              'done.',
-            ),
-          ),
+      ScaffoldMessenger.of(context).toast(
+        t(
+          'You have a report in progress. Replay the tutorial once it is '
+          'done.',
         ),
+        ToastTone.info,
       );
       return;
     }
@@ -486,6 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   height: 56,
                   run: true,
                   busy: _loggingOut,
+                  busyLabel: t('Logging out…'),
                   onPressed: _loggingOut ? null : _logout,
                 ),
                 const SizedBox(height: 8),
@@ -504,7 +503,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   Center(
                     child: Text(
                       [
-                        t('REPLIT · PASAY CITY'),
+                        t('REPLIT · METRO MANILA'),
                         'V${AppVersion.label}',
                       ].join(' · '),
                       style: context.type.tag.copyWith(
@@ -556,7 +555,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                   style: context.type.headline,
                 ),
                 const SizedBox(height: 6),
-                _VerifiedBadge('$pct% verified', green: v.badge != 'yellow'),
+                _VerifiedBadge(
+                  t('{pct}% verified', {'pct': pct}),
+                  green: v.badge != 'yellow',
+                ),
               ],
             ),
           ),
@@ -618,7 +620,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
             ),
             const SizedBox(width: 12),
-            Icon(AppIcons.chevronRight, size: 20, color: pal.onBackground),
+            AppIcon(AppIcons.chevronRight, size: 20, color: pal.onBackground),
           ],
         ),
       ),
@@ -667,7 +669,7 @@ class _Avatar extends StatelessWidget {
           // brand/primary-deep: #6B3C2B dark, #FFCCB9 light.
           color: pal.isLight ? const Color(0xFFFFCCB9) : AppColors.wellFire,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.gradientStart),
+          border: Border.all(color: pal.selectedEdge),
         ),
         alignment: Alignment.center,
         child: Icon(AppIcons.person, size: 25, color: pal.onBackground),
@@ -692,9 +694,10 @@ class _VerifiedBadge extends StatelessWidget {
     final bright = green ? const Color(0xFF22C55E) : AppColors.warn;
     final edge = green
         ? (light ? AppColors.markerShelterSurface : bright)
-        : pal.warn;
+        : pal.statusMark(pal.warn);
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      // The edge takes a pixel of Figma's 10 and 4.
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: bright.withValues(alpha: light ? 0.14 : 0.10),
         borderRadius: BorderRadius.circular(11),
@@ -728,7 +731,7 @@ class _AccentPlate extends StatelessWidget {
           border: Border.all(color: AppColors.gradientStart),
         ),
         alignment: Alignment.center,
-        child: Icon(
+        child: AppIcon(
           icon,
           size: 20,
           color: pal.isLight ? Colors.white : pal.onBackground,
@@ -817,7 +820,7 @@ class _ContactRow extends StatelessWidget {
                     SizedBox(
                       width: 48,
                       height: 48,
-                      child: Icon(
+                      child: AppIcon(
                         AppIcons.chevronRight,
                         size: 20,
                         color: pal.label,
@@ -860,13 +863,7 @@ class _Link extends StatelessWidget {
       title: title,
       subtitle: line,
       chevron: !busy,
-      trailing: busy
-          ? const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : null,
+      trailing: busy ? const Spinner() : null,
       onTap: onTap,
     );
   }

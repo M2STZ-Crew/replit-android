@@ -273,16 +273,7 @@ class _SubAdminHomeScreenState extends State<SubAdminHomeScreen> {
     if (reports == null) {
       return Padding(
         padding: EdgeInsets.all(20),
-        child: Center(
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: context.pal.accent,
-            ),
-          ),
-        ),
+        child: Center(child: Spinner(label: t('Loading'))),
       );
     }
     if (reports.isEmpty) {
@@ -394,14 +385,7 @@ class _SubAdminHomeScreenState extends State<SubAdminHomeScreen> {
                 height: size,
                 color: const Color(0x7F303030),
                 child: Center(
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: context.pal.accent,
-                    ),
-                  ),
+                  child: Spinner(size: 16, label: t('Loading the photo')),
                 ),
               ),
         errorBuilder: (context, error, stack) => const PlaceholderBox(
@@ -422,7 +406,7 @@ class _SubAdminHomeScreenState extends State<SubAdminHomeScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: context.pal.outline, size: 44),
+            AppIcon(icon, color: context.pal.outline, size: 44),
             const SizedBox(height: 16),
             Text(
               message,

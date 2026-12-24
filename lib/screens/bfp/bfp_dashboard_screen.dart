@@ -21,6 +21,7 @@ import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/responsive_frame.dart';
 import '../../widgets/map_layer_gate.dart';
+import '../../widgets/toast.dart';
 
 Color get _ink => ThemeChoice.palette.onBackground;
 Color get _panel => ThemeChoice.palette.glassDim;
@@ -114,7 +115,7 @@ class _BfpDashboardScreenState extends State<BfpDashboardScreen> {
   }
 
   void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+      ScaffoldMessenger.of(context).toast(m, ToastTone.error);
 
   Future<void> _toggleLayer(OpsLayer layer) async {
     if (_enabled.contains(layer.key)) {
@@ -330,7 +331,7 @@ class _BfpDashboardScreenState extends State<BfpDashboardScreen> {
                 ),
               )
             else
-              Icon(AppIcons.chevronRight, color: _grey, size: 20),
+              AppIcon(AppIcons.chevronRight, color: _grey, size: 20),
           ],
         ),
       ),

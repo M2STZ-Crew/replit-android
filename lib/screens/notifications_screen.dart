@@ -8,6 +8,7 @@ import '../widgets/design.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/loading.dart';
 import '../i18n/i18n.dart';
+import '../widgets/toast.dart';
 
 /// Opens what an Alerts row is about; [NotificationRouter] unless a test
 /// gives its own.
@@ -125,9 +126,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!canOpen(n['type'] as String?, _data(n))) return;
     final opened = await (widget.opener ?? _route)(nav, n);
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t('There is nothing to open for this one.'))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).toast(t('There is nothing to open for this one.'), ToastTone.info);
     }
   }
 
@@ -179,7 +180,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
     // "New Update!" (backend v1.12.29): opens Check for updates.
     'app_update' => (t('New update'), AppIcons.download, context.pal.ok),
-    _ => ('Notification', AppIcons.notifications, context.pal.info),
+    _ => (t('Notification'), AppIcons.notifications, context.pal.info),
   };
 
   String _ago(String? iso) {
@@ -187,10 +188,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     try {
       final d = DateTime.parse(iso).toLocal();
       final diff = DateTime.now().difference(d);
-      if (diff.inMinutes < 1) return 'just now';
-      if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-      if (diff.inHours < 24) return '${diff.inHours}h ago';
-      if (diff.inDays < 7) return '${diff.inDays}d ago';
+      if (diff.inMinutes < 1) return t('just now');
+      if (diff.inMinutes < 60) return t('{n}m ago', {'n': diff.inMinutes});
+      if (diff.inHours < 24) return t('{n}h ago', {'n': diff.inHours});
+      if (diff.inDays < 7) return t('{n}d ago', {'n': diff.inDays});
       return '${d.day}/${d.month}/${d.year}';
     } catch (_) {
       return '';
@@ -209,7 +210,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 18),
               child: ScreenHeader(
-                eyebrow: unread == 0 ? t('Nothing unread') : '$unread unread',
+                eyebrow: unread == 0
+                    ? t('Nothing unread')
+                    : t('{count} unread', {'count': unread}),
                 title: t('Alerts'),
                 showBack: !widget.asTab,
                 trailing: unread == 0
@@ -322,7 +325,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               if (canOpen(n['type'] as String?, _data(n))) ...[
                 const SizedBox(width: 6),
-                Icon(
+                AppIcon(
                   AppIcons.chevronRight,
                   key: const ValueKey('opens'),
                   color: context.pal.muted,

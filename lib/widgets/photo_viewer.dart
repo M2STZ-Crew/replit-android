@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'app_icon.dart';
 import 'app_icons.dart';
 import 'loading.dart';
 import '../i18n/i18n.dart';
@@ -87,7 +88,10 @@ class _PhotoViewerState extends State<PhotoViewer>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkGround(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -111,16 +115,13 @@ class _PhotoViewerState extends State<PhotoViewer>
                           progress == null
                           ? child
                           // The loader in a photo-shaped space while it
-                          // downloads, dark like the viewer around it.
-                          : Theme(
-                              data: buildAppTheme(),
-                              child: AspectRatio(
-                                aspectRatio: 3 / 4,
-                                child: LoadingView(
-                                  label: t('Loading the photo'),
-                                  mark: false,
-                                  scrollable: false,
-                                ),
+                          // downloads.
+                          : AspectRatio(
+                              aspectRatio: 3 / 4,
+                              child: LoadingView(
+                                label: t('Loading the photo'),
+                                mark: false,
+                                scrollable: false,
                               ),
                             ),
                       errorBuilder: (context, error, stack) => Center(
@@ -182,6 +183,7 @@ class _RoundButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: Colors.black54,
         shape: const CircleBorder(side: BorderSide(color: Colors.white24)),
@@ -190,7 +192,7 @@ class _RoundButton extends StatelessWidget {
           onTap: onTap,
           child: SizedBox.square(
             dimension: 44,
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: AppIcon(icon, color: Colors.white, size: 22),
           ),
         ),
       ),

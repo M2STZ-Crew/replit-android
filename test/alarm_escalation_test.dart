@@ -387,7 +387,10 @@ void main() {
       await tester.tap(find.text('Alarm level'));
       await settle(tester);
 
-      expect(inSheet('Ask BFP to raise the alarm?'), findsOneWidget);
+      // Figma COO-20d: the levels are chips, with the one it is at beside.
+      expect(inSheet('Request alarm escalation'), findsOneWidget);
+      expect(inSheet('Now: 1st alarm'), findsOneWidget);
+      expect(inSheet('Goes to BFP · incident attached'), findsOneWidget);
       expect(inSheet('Positive fire alarm'), findsNothing);
       expect(inSheet('1st alarm'), findsNothing, reason: 'the level it is at');
       for (final l in [
@@ -398,7 +401,15 @@ void main() {
       ]) {
         expect(inSheet(l), findsOneWidget);
       }
+      // Nothing picked: it says so and sends nothing.
+      await tester.ensureVisible(inSheet('SEND ESCALATION REQUEST'));
+      await tester.tap(inSheet('SEND ESCALATION REQUEST'));
+      await settle(tester);
+      expect(inSheet('Pick a level.'), findsOneWidget);
+      expect(posted(), isEmpty);
       await tester.tap(inSheet('3rd alarm'));
+      await settle(tester);
+      expect(inSheet('Pick a level.'), findsNothing);
       await tester.enterText(
         find.descendant(
           of: find.byType(AlarmAskSheet),
@@ -407,7 +418,8 @@ void main() {
         'Spreading to the next house',
       );
       await settle(tester);
-      await tester.tap(inSheet('ASK FOR 3RD ALARM'));
+      await tester.ensureVisible(inSheet('SEND ESCALATION REQUEST'));
+      await tester.tap(inSheet('SEND ESCALATION REQUEST'));
       await settle(tester);
       expect(posted(), ['/alarm-requests']);
       expect(calls.lastWhere((c) => c.$1 == 'POST').$3, {

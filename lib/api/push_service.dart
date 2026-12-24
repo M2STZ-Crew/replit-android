@@ -11,7 +11,8 @@ import '../i18n/i18n.dart';
 import '../location/location_beacon.dart';
 import '../alerts/buzz.dart';
 import '../sound/sound_cues.dart';
-import '../theme.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/toast.dart';
 import 'api_cache.dart';
 import 'api_client.dart';
 import 'notification_router.dart';
@@ -198,7 +199,7 @@ class PushService {
     final title = notification?.title ?? 'RepLiT';
     final body = notification?.body ?? (message.data['body'] as String?) ?? '';
     if (body.isEmpty) return;
-    messengerKey.currentState?.showSnackBar(
+    messengerKey.currentState?.alert(
       inAppBanner(
         title: title,
         body: body,
@@ -216,9 +217,9 @@ class PushService {
   static const Duration testBannerFor = Duration(seconds: 4);
 
   /// The banner a push shows while the app is open ("Help is on the way",
-  /// OPEN). It goes away by itself after [bannerFor] whether or not OPEN was
-  /// tapped: a banner with an action would otherwise stay until tapped
-  /// (Flutter keeps those by default). The Alerts list keeps every one.
+  /// Open): the app's toast, on a red tint for a fire. It goes away by itself
+  /// after [bannerFor] whether or not Open was tapped. The Alerts list keeps
+  /// every one.
   static SnackBar inAppBanner({
     required String title,
     required String body,
@@ -226,32 +227,17 @@ class PushService {
     VoidCallback? onOpen,
     Duration duration = bannerFor,
   }) {
-    return SnackBar(
-      backgroundColor: fire ? AppColors.live : AppColors.gradientEnd,
-      duration: duration,
-      persist: false,
-      action: onOpen == null
-          ? null
-          : SnackBarAction(
-              label: 'OPEN',
-              textColor: Colors.white,
-              onPressed: onOpen,
-            ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(body, style: const TextStyle(color: Colors.white)),
-        ],
+    return toastBar(
+      ToastBody(
+        title,
+        detail: body,
+        tone: fire ? ToastTone.error : ToastTone.info,
+        glyph: fire ? AppIcons.localFireDepartment : AppIcons.notifications,
+        tinted: fire,
+        action: onOpen == null ? null : t('Open'),
+        onAction: onOpen,
       ),
+      duration: duration,
     );
   }
 

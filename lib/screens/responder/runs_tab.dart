@@ -14,6 +14,7 @@ import 'responder_feed.dart';
 import 'responder_incident_screen.dart';
 import 'responder_shell.dart';
 import 'responder_status.dart';
+import '../../widgets/toast.dart';
 
 /// Which runs the list shows: Figma RES-12's counted filter.
 enum RunsFilter { all, arrived, stoodDown }
@@ -68,8 +69,6 @@ class _RunsTabState extends State<RunsTab> {
   Future<void> _load() async {
     if (_loading) return;
     _loading = true;
-    // Try again shows that it is asking.
-    if (_failed) setState(() {});
     try {
       final runs = await feed.api.getMyRuns();
       if (!mounted) return;
@@ -85,7 +84,7 @@ class _RunsTabState extends State<RunsTab> {
         // The list stays; say this refresh did not reach the server.
         ScaffoldMessenger.maybeOf(
           context,
-        )?.showSnackBar(SnackBar(content: Text(t("Couldn't load this list"))));
+        )?.toast(t("Couldn't load this list"), ToastTone.error);
       }
     } finally {
       _loading = false;
@@ -151,20 +150,7 @@ class _RunsTabState extends State<RunsTab> {
       children.addAll([
         _footer(context),
         const SizedBox(height: 12),
-        InlineAlert(
-          tone: AlertTone.danger,
-          icon: AppIcons.warning,
-          title: t("Couldn't load this list"),
-          body: t('Check your connection, then try again.'),
-        ),
-        const SizedBox(height: 12),
-        AppButton.secondary(
-          t('Try again'),
-          key: const ValueKey('runs-retry'),
-          run: true,
-          busy: _loading,
-          onPressed: _loading ? null : () => unawaited(_load()),
-        ),
+        ListLoadError(retryKey: const ValueKey('runs-retry'), onRetry: _load),
       ]);
     } else {
       final shown = runs.runs.where(_matches).toList();
@@ -277,7 +263,7 @@ class _RunsTabState extends State<RunsTab> {
     leading: IconPlate(AppIcons.localFireDepartment, tint: context.pal.accent),
     title: run.title,
     subtitle: _when(run),
-    trailing: RowValue(t(LifecycleChip.word(run.status))),
+    trailing: RowValue(LifecycleChip.word(run.status)),
     onTap: () => unawaited(_open(run)),
   );
 

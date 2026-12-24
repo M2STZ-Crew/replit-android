@@ -46,8 +46,7 @@ class ProximityMap extends StatelessWidget {
   /// About a metre a pixel where the fire is, so its 100 m circle is ~200 px
   /// across, as in Figma's map previews.
   static double metreZoom(LatLng at) =>
-      math.log(156543.03392 * math.cos(at.latitude * math.pi / 180)) /
-      math.ln2;
+      math.log(156543.03392 * math.cos(at.latitude * math.pi / 180)) / math.ln2;
 
   @override
   Widget build(BuildContext context) {

@@ -103,7 +103,7 @@ class _NotificationBellState extends State<NotificationBell> {
                     width: 14,
                     height: 14,
                     decoration: BoxDecoration(
-                      color: pal.live,
+                      color: pal.statusMark(pal.live),
                       shape: BoxShape.circle,
                       border: Border.all(color: pal.surface, width: 2),
                     ),

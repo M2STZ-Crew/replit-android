@@ -127,7 +127,7 @@ class Map3dUnavailableBanner extends StatelessWidget {
               const SizedBox(width: 10),
               Flexible(
                 child: Text(
-                  message,
+                  t(message),
                   style: context.type.detail.copyWith(color: pal.textSoft),
                 ),
               ),

@@ -34,11 +34,15 @@ const _names = [
 void main() {
   late List<String> posted;
 
+  /// How the server takes a press, when not as it should.
+  http.Response Function()? refusal;
+
   ApiClient api() => ApiClient(
     client: MockClient((request) async {
       const json = {'content-type': 'application/json'};
       if (request.method == 'POST') {
         posted.add(request.url.path);
+        if (refusal case final refuse?) return refuse();
         return http.Response(
           jsonEncode({
             'id': 'e1',
@@ -84,6 +88,7 @@ void main() {
 
   setUp(() {
     posted = [];
+    refusal = null;
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -205,6 +210,21 @@ void main() {
       expect(tester.getTopLeft(row).dy, greaterThan(scrolled));
     });
 
+    // Figma COO-11b.
+    testWidgets('its heading and Close stay while the codes scroll', (
+      tester,
+    ) async {
+      await open(tester, codes(presses: 3));
+      final heading = find.text('FIRE CODES');
+      final close = find.byKey(FrozenHandleSheet.closeKey);
+      final at = tester.getTopLeft(heading);
+      await tester.ensureVisible(find.text(_names.last));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(heading), at);
+      expect(heading.hitTestable(), findsOneWidget);
+      expect(close.hitTestable(), findsOneWidget);
+    });
+
     testWidgets('its handle closes it', (tester) async {
       await open(tester, codes());
       await tester.flingFrom(
@@ -271,6 +291,47 @@ void main() {
       expect(posted, ['/fire-codes/c6/press']);
       expect(find.textContaining('FC-6 recorded at'), findsOneWidget);
       expect(find.textContaining('Ana Cruz'), findsOneWidget);
+    });
+
+    // v2.0.2: it used to be said behind the drawer.
+    testWidgets('a press that fails is said in the drawer', (tester) async {
+      Future<void> press() async {
+        await tapWater(tester);
+        await tester.pump(CodeConfirmSheet.armAfter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SEND FC-6'));
+        await tester.pumpAndSettle();
+      }
+
+      await open(tester, codes());
+      refusal = () => http.Response(
+        jsonEncode({
+          'error': 'incident_over',
+          'message': 'This incident is already over.',
+        }),
+        409,
+        headers: const {'content-type': 'application/json'},
+      );
+      await press();
+      expect(find.text('FC-6 was not recorded').hitTestable(), findsOneWidget);
+      expect(find.text('This incident is already over.'), findsOneWidget);
+
+      refusal = () => throw http.ClientException('no signal');
+      await press();
+      expect(
+        find.text('Check your signal, then press it again.').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('This incident is already over.'), findsNothing);
+
+      refusal = null;
+      await press();
+      expect(find.text('FC-6 was not recorded'), findsNothing);
+      expect(
+        find.textContaining('FC-6 recorded at').hitTestable(),
+        findsOneWidget,
+      );
+      expect(posted, hasLength(3));
     });
 
     testWidgets('Cancel sends nothing', (tester) async {

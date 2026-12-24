@@ -112,7 +112,7 @@ class _EmailGateScreenState extends State<EmailGateScreen> {
                     Panel(
                       radius: AppRadius.card,
                       color: pal.live.withValues(alpha: 0.10),
-                      border: pal.live.withValues(alpha: 0.4),
+                      border: pal.statusMark(pal.live).withValues(alpha: 0.4),
                       onTap: _call911,
                       // Figma's 16 x 14, inside the 1 px edge.
                       padding: const EdgeInsets.symmetric(

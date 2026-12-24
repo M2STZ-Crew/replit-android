@@ -15,8 +15,7 @@ import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/confirm_log_out.dart';
 import '../widgets/no_emoji.dart';
-
-Color _safeGreen = AppColors.ok;
+import '../widgets/toast.dart';
 
 /// Phone verification by SMS code, sent through Semaphore. Two steps on one
 /// screen: the number (POST /verification/phone/request), then the code
@@ -104,7 +103,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
 
   Future<void> _sendCode() async {
     if (!looksLikePhMobile(_phone.text)) {
-      setState(() => _error = 'Enter a mobile number like 0917 123 4567.');
+      setState(() => _error = t('Enter a mobile number like 0917 123 4567.'));
       return;
     }
     setState(() {
@@ -141,7 +140,9 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not send the code. Check your signal.');
+        setState(
+          () => _error = t('Could not send the code. Check your signal.'),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -151,7 +152,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   Future<void> _verify() async {
     final code = _code.text.trim();
     if (code.length < 4) {
-      setState(() => _error = 'Enter the code from the text message.');
+      setState(() => _error = t('Enter the code from the text message.'));
       return;
     }
     setState(() {
@@ -161,18 +162,17 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     try {
       await _api.verifyPhoneOtp(code);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t('Your number is verified.')),
-          backgroundColor: _safeGreen,
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).toast(t('Your number is verified.'), ToastTone.success);
       _done();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = phoneErrorText(e));
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not check the code. Check your signal.');
+        setState(
+          () => _error = t('Could not check the code. Check your signal.'),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -280,13 +280,14 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                   const SizedBox(height: 12),
                   Text(
                     _info!,
-                    style: TextStyle(color: _safeGreen, fontSize: 13),
+                    style: TextStyle(color: context.pal.ok, fontSize: 13),
                   ),
                 ],
                 const SizedBox(height: 20),
                 AppButton(
                   _codeSent ? t('Verify code') : t('Send code'),
                   busy: _busy,
+                  busyLabel: _codeSent ? t('Checking…') : t('Sending…'),
                   onPressed: _busy ? null : (_codeSent ? _verify : _sendCode),
                 ),
                 if (_codeSent) ...[
@@ -417,7 +418,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     Panel(
       radius: AppRadius.card,
       color: context.pal.live.withValues(alpha: 0.10),
-      border: context.pal.live.withValues(alpha: 0.4),
+      border: context.pal.statusMark(context.pal.live).withValues(alpha: 0.4),
       onTap: _call911,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
@@ -430,7 +431,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
               style: context.type.rowTitleLg,
             ),
           ),
-          Icon(AppIcons.chevronRight, color: context.pal.live),
+          AppIcon(AppIcons.chevronRight, color: context.pal.live),
         ],
       ),
     ),

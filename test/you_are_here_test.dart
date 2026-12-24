@@ -118,6 +118,78 @@ void main() {
     expect(map.camera.rotation % 360, closeTo(0, 1e-6));
   });
 
+  /// 24 Dec 2026: the card over directions with no road grew over the person,
+  /// who stayed behind it until they had walked a few metres.
+  for (final navigating in [false, true]) {
+    testWidgets('a drawer that grows over you makes room, even while you stand '
+        'still${navigating ? ', on the way' : ''}', (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final cover = ValueNotifier<double>(0);
+      addTearDown(cover.dispose);
+      follow = MapFollow();
+      addTearDown(follow.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: FlutterMap(
+              options: MapOptions(
+                initialCenter: const LatLng(14.5378, 121.0014),
+                initialZoom: 15,
+                interactionOptions: kMapGestures,
+                onMapEvent: follow.onMapEvent,
+              ),
+              children: [
+                YouAreHereLayer(
+                  follow: follow,
+                  cover: cover,
+                  navigating: navigating,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 14; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      double dot() => tester.getCenter(find.byType(YouDot)).dy;
+      final share = navigating ? 0.7 : 0.5;
+      navigating ? follow.navigate() : follow.follow();
+      await tester.pump();
+      gps.add(
+        LocationMarkerPosition(
+          latitude: 14.5381,
+          longitude: 121.0017,
+          accuracy: 5,
+        ),
+      );
+      await settle();
+      expect(dot(), closeTo(874 * share, 2));
+
+      cover.value = 360;
+      await settle();
+      expect(dot(), closeTo((874 - 360) * share, 2));
+      cover.value = 90;
+      await settle();
+      expect(dot(), closeTo((874 - 90) * share, 2));
+
+      follow.release();
+      cover.value = 500;
+      await settle();
+      expect(
+        dot(),
+        closeTo((874 - 90) * share, 2),
+        reason: 'a map looked around by hand stays where it was put',
+      );
+    });
+  }
+
   testWidgets('dragging the map lets go of you, as in Google Maps', (
     tester,
   ) async {

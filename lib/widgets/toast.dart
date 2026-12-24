@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+
+import '../i18n/i18n.dart';
+import '../theme.dart';
+import 'app_icons.dart';
+import 'design.dart';
+
+/// What a short message says: its edge and its glyph.
+enum ToastTone {
+  success(AppIcons.check),
+  error(AppIcons.warning),
+  info(AppIcons.info);
+
+  const ToastTone(this.glyph);
+
+  final IconData glyph;
+
+  /// The palette's word for it (AppPalette.statusMark, statusTint).
+  Color of(AppPalette pal) => switch (this) {
+    success => pal.ok,
+    error => pal.live,
+    info => pal.info,
+  };
+}
+
+/// The box a short message stands in (Figma Toast 385:450): a glyph, the
+/// words, and at most one thing to do about it.
+class ToastBody extends StatelessWidget {
+  const ToastBody(
+    this.text, {
+    super.key,
+    this.tone = ToastTone.info,
+    this.glyph,
+    this.detail,
+    this.tinted = false,
+    this.action,
+    this.onAction,
+    this.onClose,
+  });
+
+  final String text;
+  final ToastTone tone;
+
+  /// Instead of the tone's own: a flame on news of a fire.
+  final IconData? glyph;
+
+  /// A line under [text]: what an alert goes on to say.
+  final String? detail;
+
+  /// On its tone's tint, for news of a fire.
+  final bool tinted;
+
+  /// The word on its Text button, which sends the message away and does
+  /// [onAction].
+  final String? action;
+  final VoidCallback? onAction;
+
+  /// With it, a ✕ at the end.
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final status = tone.of(pal);
+    final box = pal.surfaceSubtle;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        16,
+        4,
+        onClose == null ? 16 : 4,
+        4,
+      ),
+      decoration: BoxDecoration(
+        color: tinted ? Color.alphaBlend(pal.statusTint(status), box) : box,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: pal.statusMark(status)),
+      ),
+      child: Row(
+        children: [
+          AppIcon(glyph ?? tone.glyph, size: 20, color: pal.onBackground),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(text, style: context.type.rowTitleLg),
+                  if (detail case final more?) ...[
+                    const SizedBox(height: 2),
+                    Text(more, style: context.type.bodySm),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (action case final word?)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 0, 4),
+              child: TextLink(
+                word,
+                padding: 12,
+                onTap: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  onAction?.call();
+                },
+              ),
+            ),
+          if (onClose != null)
+            IconButton(
+              tooltip: t('Close'),
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              padding: EdgeInsets.zero,
+              icon: AppIcon(AppIcons.close, size: 20, color: pal.label),
+              onPressed: onClose,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [body] over the app: 24 px from the sides, above the nav bar or the
+/// action bar. The snack bar itself is only its place and its time; Flutter
+/// announces it to a screen reader as a polite live region.
+SnackBar toastBar(
+  ToastBody body, {
+  required Duration duration,
+  bool persist = false,
+}) => SnackBar(
+  behavior: SnackBarBehavior.floating,
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  padding: EdgeInsets.zero,
+  margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+  duration: duration,
+  persist: persist,
+  content: body,
+);
+
+/// Short messages, one at a time: a new one takes the place of the one that
+/// is up. An [alert] is news rather than an answer. It sends a message away,
+/// and no message does that to it: they wait until it has gone.
+extension Toasts on ScaffoldMessengerState {
+  /// How long a message stays up, and one that says something failed: long
+  /// enough to read twice, with a ✕ to be done with it sooner.
+  static const Duration stays = Duration(seconds: 4);
+  static const Duration errorStays = Duration(seconds: 10);
+
+  /// The alerts up or waiting, so a message knows to leave them alone.
+  static final Expando<int> _alerts = Expando();
+
+  void toast(String text, [ToastTone tone = ToastTone.info]) {
+    if ((_alerts[this] ?? 0) == 0) clearSnackBars();
+    final failed = tone == ToastTone.error;
+    showSnackBar(
+      toastBar(
+        ToastBody(
+          text,
+          tone: tone,
+          onClose: failed ? hideCurrentSnackBar : null,
+        ),
+        duration: failed ? errorStays : stays,
+        // With a screen reader on, an error waits to be closed.
+        persist: failed && MediaQuery.accessibleNavigationOf(context),
+      ),
+    );
+  }
+
+  void alert(SnackBar banner) {
+    final waiting = _alerts[this] ?? 0;
+    if (waiting == 0) clearSnackBars();
+    _alerts[this] = waiting + 1;
+    showSnackBar(
+      banner,
+    ).closed.whenComplete(() => _alerts[this] = (_alerts[this] ?? 1) - 1);
+  }
+}

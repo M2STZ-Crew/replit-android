@@ -13,6 +13,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:replit/api/api_client.dart';
+import 'package:replit/location/last_place.dart';
 import 'package:replit/location/live_position.dart';
 import 'package:replit/location/place_names.dart';
 import 'package:replit/location/responder_tracker.dart';
@@ -25,6 +26,7 @@ import 'package:replit/updates/app_updates.dart';
 import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/map_layers.dart';
+import 'package:replit/widgets/you_are_here.dart';
 
 /// A location service that answers but never moves: sharing can start, and
 /// nothing is sent unless a test feeds it.
@@ -519,6 +521,15 @@ void main() {
       expect(chip('Fires').on, isTrue);
       expect(chip('Hydrants').tone, pal.water);
       expect(chip('Shelters').tone, pal.ok);
+      await tester.drag(
+        find.byWidgetPredicate(
+          (w) => w is MapLayerChip && w.label == 'Shelters',
+          skipOffstage: false,
+        ),
+        const Offset(-300, 0),
+        warnIfMissed: false,
+      );
+      await tester.pump();
       expect(chip('Risk zones').tone, pal.live);
 
       // The Areas' circles; the ripple over them is its own layer (v1.12.58).
@@ -527,10 +538,28 @@ void main() {
           .first
           .circles;
       expect(circles, isNotEmpty);
-      expect(circles.first.color, pal.accentInk.withValues(alpha: 0.10));
+      expect(circles.first.color, pal.incidentTint);
       expect(find.text('TANKER 1'), findsOneWidget);
       expect(find.text('Location sharing is off'), findsOneWidget);
       expect(find.text('AROUND YOU'), findsOneWidget);
+      await done(tester);
+    });
+
+    // Figma RES-11: the crew stands in the part of the map over the sheet.
+    testWidgets('opens on the last spot, clear of the sheet', (tester) async {
+      const here = LatLng(14.5378, 121.0014);
+      LastPlace.remember(here);
+      await shell(tester);
+      await tab(tester, 'Map');
+      final cover = tester.widget<MapCover>(find.byType(MapCover)).cover;
+      final camera = MapCamera.of(
+        tester.element(find.byType(MarkerLayer).first),
+      );
+      expect(cover.value, greaterThan(100));
+      expect(
+        metresBetween(middleInView(camera, cover.value), here),
+        lessThan(25),
+      );
       await done(tester);
     });
 
@@ -554,21 +583,28 @@ void main() {
       expect(find.text('Incident sounds'), findsOneWidget);
       expect(find.text('Voice directions'), findsOneWidget);
       expect(find.text('Map rotation'), findsOneWidget);
-      expect(
-        find.text('Affiliate registration'),
-        findsNothing,
-        reason: 'no registration URL yet (standby)',
-      );
-      // The Account rows every staff Profile has.
-      expect(find.text('Language'), findsOneWidget);
-      expect(find.text('Theme'), findsOneWidget);
+      // More comes right after the settings, as Figma RES-13 draws it.
       final more = find.widgetWithText(ListRow, 'What you can do');
+      final register = find.widgetWithText(ListRow, 'Affiliate registration');
+      expect(more, findsOneWidget);
+      expect(register, findsOneWidget);
+      // The Account rows every staff Profile has, last.
       await tester.scrollUntilVisible(
-        more,
+        find.text('Change password'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      expect(find.text('Change password'), findsOneWidget);
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Theme'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Language')).dy,
+        greaterThan(tester.getTopLeft(register).dy),
+      );
+      await tester.scrollUntilVisible(
+        more,
+        -200,
+        scrollable: find.byType(Scrollable).last,
+      );
       // The row may sit under the bar at this size; open it as a tap would.
       tester.widget<ListRow>(more).onTap!();
       await settle(tester);

@@ -29,7 +29,7 @@ void main() {
   });
 
   test('the sharing notification says what it is, with the app icon', () {
-    const config = LivePosition.sharingNotification;
+    final config = LivePosition.sharingNotification;
     expect(config.notificationTitle, 'Sharing your location with command');
     expect(
       config.notificationText,

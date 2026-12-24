@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -28,14 +29,16 @@ import '../widgets/map_marker.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_tiles.dart';
 import '../widgets/you_are_here.dart';
+import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
+import '../models/area_view.dart' show clockText;
 import '../widgets/alarm_status_banner.dart';
 import '../models/field_ops.dart' show ArrivalAnswers;
 import '../widgets/field_ops.dart' show ArrivalChoice, showArrivalSheet;
-
-Color _safeGreen = AppColors.ok;
+import '../widgets/toast.dart';
+import '../widgets/whole_words.dart';
 
 /// Where the directions lead: a citizen walking to a shelter, a responder
 /// or coordinator driving to a fire, or staff driving to a place on their
@@ -58,7 +61,8 @@ class FireRun {
 
   final String areaId;
 
-  /// "Area 1.2".
+  /// The fire's name as the server gives it, in English: "Near F. Victor
+  /// Street". Shown through [fireName].
   final String areaName;
 
   /// "F. Victor Street, Barangay 76", when the place is known.
@@ -85,7 +89,8 @@ class FireRun {
 /// Road directions from the phone's live position to a fire. The incident's
 /// coordinates must exist — callers offer the button only when they do.
 /// With [areaId] (or [run]), the destination follows the incident: as more
-/// reports join it, its centre moves, and the route moves with it.
+/// reports join it, its centre moves, and the route moves with it. [choose]
+/// offers every route first (COO-09) instead of driving at once.
 Future<void> openRouteToFire(
   BuildContext context, {
   required double lat,
@@ -93,6 +98,7 @@ Future<void> openRouteToFire(
   required String name,
   String? areaId,
   FireRun? run,
+  bool choose = false,
 }) {
   return Navigator.of(context).push(
     MaterialPageRoute(
@@ -102,6 +108,7 @@ Future<void> openRouteToFire(
         destName: name,
         to: DirectionsTo.fire,
         run: run,
+        choose: choose,
         refreshDestination: areaId == null || run != null
             ? null
             : () => _areaCentre(areaId),
@@ -151,9 +158,11 @@ Future<LatLng?> _areaCentre(String areaId) async {
 /// [LivePosition].
 ///
 /// - **Before Start**, every route the provider offered is on the map (the
-///   chosen one in blue, the others grey) and in a list with its time,
-///   distance and main road; the quickest is chosen, and tapping another
-///   chooses it. Times say whether they include live traffic.
+///   chosen one in coral, the others dotted grey) and on a sheet as a card
+///   with its time, distance and main road; the quickest is marked and
+///   chosen, and tapping another, card or line, chooses it (Figma COO-09).
+///   A Responder's run to a fire skips this and starts at once (RES-06); a
+///   Coordinator's does not ([choose]).
 /// - **After Start**, the map follows heading-up with the dot low on the
 ///   screen, the next maneuver is in a banner ("250 m — Turn left onto Taft
 ///   Avenue"), the voice says it, and the time, distance and arrival clock
@@ -181,6 +190,7 @@ class DirectionsScreen extends StatefulWidget {
     this.voice,
     this.to = DirectionsTo.shelter,
     this.run,
+    this.choose = false,
     this.placeKind,
   });
 
@@ -207,6 +217,10 @@ class DirectionsScreen extends StatefulWidget {
   /// The Area being driven to, when there is one.
   final FireRun? run;
 
+  /// To a fire: choose the road, then Start (Figma COO-09, after a
+  /// Coordinator's "Accept and go"). Anywhere else that is always so.
+  final bool choose;
+
   /// What a [DirectionsTo.place] is: its marker, colour and glyph.
   final MapMarkerKind? placeKind;
 
@@ -226,8 +240,8 @@ class DirectionsScreen extends StatefulWidget {
 class _DirectionsScreenState extends State<DirectionsScreen> {
   final MapController _map = MapController();
   final ValueNotifier<double> _cover = ValueNotifier(0);
-  final StreamController<LocationMarkerPosition?> _dot =
-      StreamController.broadcast();
+  late final StreamController<LocationMarkerPosition?> _dot =
+      StreamController.broadcast(onListen: _showLastDot);
   final StreamController<double?> _travel = StreamController.broadcast();
   late final MapFollow _follow = MapFollow(
     positions: _dot.stream,
@@ -268,7 +282,33 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
 
   bool get _driving => _toFire || _toPlace;
 
-  MapMarkerKind get _placeKind => widget.placeKind ?? MapMarkerKind.water;
+  /// The routes are being chosen: nobody is on the way yet.
+  bool get _choosing =>
+      !_noLocation &&
+      !_nav.navigating &&
+      !_nav.arrived &&
+      (!_toFire || widget.choose);
+
+  /// On the way, or there: the run panel is up.
+  bool get _onRun => !_noLocation && !_choosing;
+
+  /// What this leads to, in words: a fire by its street, anything else by
+  /// its name.
+  String get _where => switch (widget.run?.street) {
+    final street? => t('Near {street}', {'street': street}),
+    null => _fire,
+  };
+
+  /// The fire's own name in the app's language.
+  String get _fire => fireNameOr(widget.run?.areaName, widget.destName);
+
+  /// What the destination is drawn as: the fire, the staff's place, or the
+  /// shelter a resident walks to.
+  MapMarkerKind get _destKind => _toFire
+      ? MapMarkerKind.incident
+      : _toPlace
+      ? widget.placeKind ?? MapMarkerKind.water
+      : MapMarkerKind.shelter;
 
   TravelMode get _mode => _driving ? TravelMode.driving : TravelMode.walking;
 
@@ -289,15 +329,15 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
               service.routes(from, to, mode: _mode, headingDeg: headingDeg),
       liveAlternatives: _toFire,
     )..addListener(_changed);
-    // To a fire there is no route to choose first (V13, kept in V14): the
-    // run starts at once on the quickest, with the other way in grey.
-    if (_toFire) {
+    // A Responder's run starts at once on the quickest road, with the other
+    // way in grey (RES-04 leads to RES-06). A Coordinator chooses first.
+    if (_toFire && !widget.choose) {
       _nav.setNavigating(true);
-      _follow.navigate();
+      _follow.compass();
     }
     _displaySub = _nav.displays.listen((d) {
       _dot.add(
-        LocationMarkerPosition(
+        _lastDot = LocationMarkerPosition(
           latitude: d.point.latitude,
           longitude: d.point.longitude,
           accuracy: d.accuracy ?? double.nan,
@@ -340,15 +380,53 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
       ..dispose();
     _follow.dispose();
     _cover.dispose();
-    _alternativeHits.dispose();
+    _routeHits.dispose();
     unawaited(_dot.close());
     unawaited(_travel.close());
     super.dispose();
   }
 
+  LocationMarkerPosition? _lastDot;
+
+  /// The map is drawn after the first fix: it starts with that one, not with
+  /// the next.
+  void _showLastDot() {
+    if (_lastDot case final dot?) _dot.add(dot);
+  }
+
+  /// How close the run is seen: the next streets by road; with no road route,
+  /// far enough out that the fire shows whichever way the map turns.
+  double get _runZoom {
+    final route = _nav.route;
+    if (route == null || !route.approximate) return MapFollow.navigationZoom;
+    final metres = _nav.progress?.remainingMetres ?? route.length;
+    // From the person to the banner, less half the fire's marker.
+    const clear = 90.0;
+    final widest = 156543.03 * math.cos(_nav.destination.latitudeInRad);
+    return (math.log(widest * clear / math.max(metres, 1)) / math.ln2).clamp(
+      10.0,
+      MapFollow.navigationZoom,
+    );
+  }
+
+  double? _givenZoom;
+
+  /// Follows the run at [_runZoom] from its first route on. A zoom pinched by
+  /// hand stays until that changes by half a level.
+  void _followRun() {
+    if (_nav.route == null || !_onRun || _follow.mode != FollowMode.compass) {
+      return;
+    }
+    final zoom = _runZoom;
+    if (_givenZoom case final given? when (given - zoom).abs() < 0.5) return;
+    _givenZoom = zoom;
+    _follow.navigate(zoom: zoom);
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {});
+    _followRun();
     if (!_framed && _nav.routes.isNotEmpty) {
       _framed = true;
       if (!_nav.navigating) _fitRoute();
@@ -441,29 +519,61 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     }
   }
 
+  /// Every route offered, in the part of the map no card or sheet is over.
+  /// Framed again a frame later: the sheet that lists the routes has its size
+  /// only once it has been drawn.
   void _fitRoute() {
-    final route = _nav.route;
-    if (route == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        _map.fitCamera(
-          CameraFit.coordinates(
-            coordinates: [...route.points, _nav.destination],
-            padding: _framePadding,
-          ),
-        );
-      } catch (_) {
-        // The map is not laid out yet; its initial fit already frames it.
-      }
+      _frameRoutes();
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _frameRoutes())
+        ..scheduleFrame();
     });
   }
 
-  /// Room the route is framed in: clear of the header and of whatever card
-  /// or sheet is over the bottom of the map.
-  EdgeInsets get _framePadding => const EdgeInsets.fromLTRB(60, 120, 60, 320);
+  void _frameRoutes() {
+    if (!mounted || _nav.navigating || _nav.routes.isEmpty) return;
+    try {
+      _map.fitCamera(
+        CameraFit.coordinates(
+          coordinates: [
+            for (final route in _nav.routes) ...route.points,
+            _nav.destination,
+          ],
+          padding: _framePadding,
+        ),
+      );
+    } catch (_) {
+      // The map is not laid out yet; its initial fit already frames it.
+    }
+  }
 
-  /// Taps on the grey alternative line.
-  final LayerHitNotifier<bool> _alternativeHits = ValueNotifier(null);
+  /// Room the routes are framed in: clear of the header and of whatever sheet
+  /// is over the bottom of the map, and never less than a strip of map.
+  EdgeInsets get _framePadding {
+    final most = MediaQuery.sizeOf(context).height - 240;
+    final under = math.min(math.max(320.0, _cover.value + 40), most);
+    return EdgeInsets.fromLTRB(60, 120, 60, math.max(0, under));
+  }
+
+  /// Taps on a grey route: the other way on a run, any other while choosing.
+  final LayerHitNotifier<int> _routeHits = ValueNotifier(null);
+
+  /// The routes drawn in grey: every other one while choosing; on the run,
+  /// the one whose fork is still ahead.
+  List<int> get _others {
+    if (!_choosing) return [?_nav.alternative?.index];
+    return [
+      for (var i = 0; i < _nav.routes.length; i++)
+        if (i != _nav.active && !_nav.routes[i].approximate) i,
+    ];
+  }
+
+  void _tapRoute() {
+    final hit = _routeHits.value?.hitValues;
+    if (hit == null || hit.isEmpty) return;
+    _choosing ? _nav.select(hit.first) : _takeAlternative();
+  }
 
   /// When the alternative was taken, and the road it goes by, for the
   /// "Switched" chip (R06b).
@@ -483,8 +593,10 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   void _startOrStop() {
     final on = !_nav.navigating;
     _nav.setNavigating(on);
+    _givenZoom = null;
     if (on) {
-      _follow.navigate();
+      _follow.compass();
+      _followRun();
     } else {
       unawaited(_voice.stop());
       _follow.release();
@@ -504,7 +616,12 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   Widget _fullScreen(BuildContext context) {
     final origin = _origin;
     final navigating = _nav.navigating && !_nav.arrived;
-    final banner = navigating ? _banner() : null;
+    final lost = _signalLost;
+    final banner = lost
+        ? _signalLostBanner()
+        : navigating
+        ? _banner()
+        : null;
     return Scaffold(
       backgroundColor: context.pal.background,
       body: Stack(
@@ -512,10 +629,14 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
           if (origin != null || _noLocation)
             FlutterMap(
               mapController: _map,
+              // A run opens on the person and the next streets; anything else
+              // on the whole way there.
               options: MapOptions(
-                initialCenter: _nav.destination,
-                initialZoom: 16,
-                initialCameraFit: origin == null
+                initialCenter: _onRun
+                    ? origin ?? _nav.destination
+                    : _nav.destination,
+                initialZoom: _onRun ? MapFollow.navigationZoom : 16,
+                initialCameraFit: origin == null || _onRun
                     ? null
                     : CameraFit.coordinates(
                         coordinates: [origin, _nav.destination],
@@ -539,21 +660,25 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                     ],
                   ),
                 if (_toFire) FireRipple(centres: [_nav.destination]),
-                if (_toFire && _nav.alternative != null)
+                // The other ways, under the chosen one: dotted while they are
+                // being chosen (COO-09), solid on the run (COO-10).
+                if (_others case final others when others.isNotEmpty && !lost)
                   GestureDetector(
-                    onTap: () {
-                      if (_alternativeHits.value != null) _takeAlternative();
-                    },
-                    child: PolylineLayer<bool>(
-                      hitNotifier: _alternativeHits,
+                    onTap: _tapRoute,
+                    child: PolylineLayer<int>(
+                      hitNotifier: _routeHits,
                       minimumHitbox: 24,
                       polylines: [
-                        Polyline(
-                          points: _nav.alternative!.route.points,
-                          strokeWidth: 6,
-                          color: context.pal.muted.withValues(alpha: 0.85),
-                          hitValue: true,
-                        ),
+                        for (final i in others)
+                          Polyline(
+                            points: _nav.routes[i].points,
+                            strokeWidth: _choosing ? 4 : 6,
+                            color: context.pal.routeAlt,
+                            pattern: _choosing
+                                ? StrokePattern.dashed(segments: const [2, 8])
+                                : const StrokePattern.solid(),
+                            hitValue: i,
+                          ),
                       ],
                     ),
                   ),
@@ -561,7 +686,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                 // one (R06e) — the Area pin and the person stay live.
                 if (_nav.routes.isNotEmpty &&
                     !(_toFire && _nav.route!.approximate))
-                  PolylineLayer(polylines: _lines()),
+                  PolylineLayer(polylines: _lines(lost: lost)),
                 MarkerLayer(
                   rotate: true,
                   markers: [
@@ -578,79 +703,73 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                         ),
                     Marker(
                       point: _nav.destination,
-                      width: _driving ? MapMarker.target : 36,
-                      height: _driving ? MapMarker.target : 36,
-                      child: _driving
-                          ? MapMarker(
-                              kind: _toFire
-                                  ? MapMarkerKind.incident
-                                  : _placeKind,
-                              label: widget.destName,
-                              selected: true,
-                            )
-                          : _destMarker(),
+                      width: MapMarker.target,
+                      height: MapMarker.target,
+                      child: MapMarker(
+                        kind: _destKind,
+                        label: _where,
+                        // COO-09's larger one while choosing; on the way it
+                        // is the person who stands out (COO-10).
+                        selected: !_onRun,
+                      ),
                     ),
                   ],
                 ),
                 YouAreHereLayer(
                   follow: _follow,
                   navigating: navigating,
+                  stale: lost,
                   cover: _cover,
                 ),
-                // Choosing a route, the sheet covers where these sit; on
-                // the run, the banner's own controls take their place.
-                if (!_toFire || _noLocation)
+                // Beside Back while a shelter or a place is being chosen;
+                // COO-09 has none, and the run has its own under the banner.
+                if (_noLocation || (_choosing && !_toFire))
                   MapLocationButtons(
                     follow: _follow,
-                    alignment: const Alignment(1, -0.1),
+                    alignment: Alignment.topRight,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      MediaQuery.viewPaddingOf(context).top + 8,
+                      16,
+                      16,
+                    ),
                   ),
                 MapTiles.attribution(),
               ],
             ),
-          if (_onFireRun)
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ?banner,
-                    if (banner == null) const _GlassBack(),
+          const MapVeil(height: 120),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  banner ?? const _GlassBack(),
+                  if (_onRun) ...[
                     const SizedBox(height: 16),
                     Align(
                       alignment: Alignment.centerRight,
                       child: _rotationButton(),
                     ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: _MapControl(
-                        icon: AppIcons.layers,
-                        label: t('Map layers'),
-                        onTap: _pickLayers,
+                    if (_toFire) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _MapControl(
+                          icon: AppIcons.layers,
+                          label: t('Map layers'),
+                          onTap: _pickLayers,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ),
-              ),
-            )
-          else
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child:
-                    banner ??
-                    Row(
-                      children: [
-                        const BackWell(),
-                        const SizedBox(width: 12),
-                        Expanded(child: _titlePill()),
-                      ],
-                    ),
+                ],
               ),
             ),
-          if (_nav.loading)
+          ),
+          // While choosing, the sheet says it is looking.
+          if (_nav.loading && _onRun)
             Positioned(
               top: 0,
               left: 0,
@@ -661,22 +780,28 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                 backgroundColor: Colors.transparent,
               ),
             ),
-          if (_onFireRun)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
+          // Never over Back, however large the phone's text: a sheet with no
+          // room left scrolls.
+          Positioned(
+            top: MediaQuery.viewPaddingOf(context).top + 72,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Align(
+              alignment: Alignment.bottomCenter,
               child: MapCover(
                 cover: _cover,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_fireRouteState() case final state?)
+                    if (_fireRouteState(lost: lost) case final state?)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: state is InlineAlert ? 24 : 16,
+                          ).copyWith(bottom: 8),
                           child: state,
                         ),
                       ),
@@ -685,53 +810,31 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                         padding: const EdgeInsets.only(right: 16),
                         child: _recentre(),
                       ),
-                    _runPanel(),
+                    Flexible(
+                      child: _noLocation
+                          ? _noLocationSheet()
+                          : _choosing
+                          ? _routeSheet()
+                          : _runPanel(),
+                    ),
                   ],
                 ),
               ),
-            )
-          else
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: MapCover(
-                cover: _cover,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [if (navigating) _recentre(), _routeCard()],
-                ),
-              ),
             ),
+          ),
         ],
       ),
     );
   }
 
-  /// The routes on the map: alternatives grey and underneath, the chosen one
-  /// in blue on top — walked part faded, live traffic coloured over the part
-  /// ahead. Grey means "another route", never traffic.
-  List<Polyline> _lines() {
-    final routes = _nav.routes;
+  /// The route being followed, over the grey ones: the part behind faded,
+  /// live traffic coloured over the part ahead. Coral wherever it leads
+  /// (color/map/route); grey means "another route", never traffic. With the
+  /// signal [lost], only the way from the last known place, in grey dots.
+  List<Polyline> _lines({required bool lost}) {
     final active = _nav.route!;
     final p = _nav.progress;
-    // To a fire (06 · C10) the route is coral and the alternative grey; to
-    // a shelter the chosen one is blue and the others grey.
-    final chosenColour = _toFire ? context.pal.accent : context.pal.info;
-    // To a fire the one alternative is drawn in its own tappable layer.
-    final lines = <Polyline>[
-      if (!_toFire)
-        for (var i = 0; i < routes.length; i++)
-          if (i != _nav.active && !routes[i].approximate)
-            Polyline(
-              points: routes[i].points,
-              strokeWidth: 5,
-              color: context.pal.muted.withValues(alpha: 0.6),
-              borderStrokeWidth: 1,
-              borderColor: Colors.black38,
-            ),
-    ];
+    final lines = <Polyline>[];
     final seg = p == null ? 0 : _segmentAt(active, p.along);
     final behind = p == null
         ? const <LatLng>[]
@@ -739,6 +842,17 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final ahead = p == null
         ? active.points
         : [_pointAt(active, p.along), ...active.points.sublist(seg + 1)];
+    if (lost) {
+      return [
+        if (ahead.length >= 2)
+          Polyline(
+            points: ahead,
+            strokeWidth: 6,
+            color: context.pal.routeAlt,
+            pattern: StrokePattern.dashed(segments: const [2, 8]),
+          ),
+      ];
+    }
     if (behind.length >= 2) {
       lines.add(
         Polyline(
@@ -753,9 +867,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         Polyline(
           points: ahead,
           strokeWidth: 6,
-          color: chosenColour,
-          borderStrokeWidth: 1.5,
-          borderColor: Colors.black54,
+          color: context.pal.mapIncident,
           pattern: active.approximate
               ? StrokePattern.dashed(segments: const [12, 8])
               : const StrokePattern.solid(),
@@ -796,7 +908,8 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   }
 
   Color? _trafficColour(Congestion level) => switch (level) {
-    Congestion.moderate => context.pal.warn,
+    // A line, not a word: the amber itself, which light mode darkens in text.
+    Congestion.moderate => context.pal.statusMark(context.pal.warn),
     Congestion.heavy => context.pal.live,
     Congestion.severe => const Color(0xFF8E1B1B),
     _ => null,
@@ -825,95 +938,15 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   }
 
   // ----------------------------------------------------------- banner ---
-  /// The next maneuver, Google Maps style, or null when there is none to
-  /// show (a straight line has no turns).
+  /// The next maneuver, where to head while there is no road route, or null
+  /// when there is nothing to show yet.
   Widget? _banner() {
     final route = _nav.route;
+    if (route == null) return null;
+    if (route.approximate) return _noRouteBanner();
     final p = _nav.progress;
-    if (_toFire && route != null && route.approximate) return _noRouteBanner();
-    if (route == null || p == null || p.nextStep == null) return null;
-    final step = route.steps[p.nextStep!];
-    final dest = _toFire ? 'the fire' : widget.destName;
-    if (_toFire) return _fireBanner(route, p.nextStep!, p.metresToNext, dest);
-    // A second maneuver close behind the first is worth knowing now.
-    final after = p.nextStep! + 1 < route.steps.length
-        ? route.steps[p.nextStep! + 1]
-        : null;
-    final soon = after != null && after.at - step.at <= 100;
-    return Semantics(
-      liveRegion: true,
-      child: Panel(
-        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-        color: context.pal.info,
-        border: Colors.transparent,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                ManeuverArrow(type: step.type, modifier: step.modifier),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        bannerDistance(p.metresToNext),
-                        key: const ValueKey('maneuver-distance'),
-                        style: context.type.numeral.copyWith(
-                          color: Colors.white,
-                          fontSize: 24,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        instructionFor(step, destination: dest),
-                        key: const ValueKey('maneuver-text'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.type.label.copyWith(
-                          color: Colors.white,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (soon) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(
-                    t('Then'),
-                    style: context.type.meta.copyWith(color: Colors.white70),
-                  ),
-                  const SizedBox(width: 8),
-                  ManeuverArrow(
-                    type: after.type,
-                    modifier: after.modifier,
-                    size: 20,
-                    color: Colors.white70,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      instructionFor(after, destination: dest),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.meta.copyWith(color: Colors.white70),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    if (p == null || p.nextStep == null) return null;
+    return _turnBanner(route, p.nextStep!, p.metresToNext);
   }
 
   /// Back to the navigation view after looking around the map by hand.
@@ -928,13 +961,14 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
             button: true,
             label: t('Re-center'),
             excludeSemantics: true,
+            onTap: () => _follow.navigate(zoom: _runZoom),
             child: Material(
               color: context.pal.surfaceSolid,
               shape: StadiumBorder(side: BorderSide(color: context.pal.line)),
               child: InkWell(
                 key: const ValueKey('recentre'),
                 customBorder: const StadiumBorder(),
-                onTap: _follow.navigate,
+                onTap: () => _follow.navigate(zoom: _runZoom),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 18,
@@ -961,81 +995,25 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     );
   }
 
-  Widget _titlePill() {
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        color: context.pal.surfaceSolid,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: context.pal.outline),
-      ),
-      child: Row(
-        children: [
-          Icon(AppIcons.navigation, color: context.pal.accent, size: 16),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              widget.destName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.pal.onBackground,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  /// On the way with no fix for this long, the signal is lost (RES-07).
+  static const Duration _signalLostAfter = Duration(seconds: 15);
+
+  /// What is on the map is where they last were: the banner says so in place
+  /// of a turn, the way ahead is dotted, and the dot is dimmed.
+  bool get _signalLost {
+    final fix = _nav.lastFix;
+    return _nav.navigating &&
+        !_nav.arrived &&
+        fix != null &&
+        DateTime.now().difference(fix.time) > _signalLostAfter;
   }
 
-  Widget _destMarker() => Container(
-    decoration: BoxDecoration(
-      color: _toFire ? context.pal.live : _safeGreen,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: Colors.white, width: 2),
-      boxShadow: [
-        BoxShadow(
-          color: (_toFire ? context.pal.live : _safeGreen).withValues(
-            alpha: 0.6,
-          ),
-          blurRadius: 12,
-        ),
-      ],
-    ),
-    child: Icon(
-      _toFire ? AppIcons.localFireDepartment : AppIcons.home,
-      color: Colors.white,
-      size: 20,
-    ),
-  );
-
-  Color get _tone => _toFire
-      ? context.pal.live
-      : _toPlace
-      ? _placeKind.tone(context.pal)
-      : _safeGreen;
-
-  Widget get _destIcon => _toFire
-      ? IconWell(
-          tint: context.pal.live,
-          icon: AppIcons.localFireDepartment,
-          size: 40,
-          glyph: 20,
-        )
-      : _toPlace
-      ? IconWell(tint: _tone, icon: _placeKind.glyph, size: 40, glyph: 20)
-      : IconWell(tint: _safeGreen, asset: Art.evac, size: 40, glyph: 20);
-
-  // ------------------------------------------------------------- card ---
+  // ------------------------------------------------------------ sheets ---
   /// What to tell them under the numbers, if anything: most urgent first.
   String? get _note {
     if (_nav.rerouting) return t('Finding a new route from where you are…');
     final problem = _nav.problem;
-    if (problem != null) return problem;
+    if (problem != null) return t(problem);
     final route = _nav.route;
     if (route != null && route.approximate) {
       // Said plainly: this is a straight line, not a route. Someone going to
@@ -1045,15 +1023,9 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         'roads toward the marker.',
       );
     }
-    final fix = _nav.lastFix;
-    if (_nav.navigating &&
-        fix != null &&
-        DateTime.now().difference(fix.time) > const Duration(seconds: 15)) {
-      return t('Waiting for GPS — the position shown may be old.');
-    }
     if (_nav.weakSignal) {
       return t('Weak GPS signal — your position may be off by {m} m.', {
-        'm': fix?.accuracy?.round() ?? 0,
+        'm': _nav.lastFix?.accuracy?.round() ?? 0,
       });
     }
     if (_nav.offRoute) {
@@ -1084,204 +1056,169 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         : null;
   }
 
-  Widget _routeCard() {
-    if (_noLocation) return _noLocationCard();
-    if (_nav.arrived) return _arrivedCard();
-    return _nav.navigating ? _navigatingCard() : _previewCard();
+  /// Over the map's foot, edge to edge: the routes, and the run.
+  Widget _sheet(BuildContext context, Widget content) {
+    final framed = DecoratedBox(
+      decoration: BoxDecoration(
+        color: MapGlass.strong(context),
+        border: Border(top: BorderSide(color: context.pal.line)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          12,
+          24,
+          12 + MediaQuery.viewPaddingOf(context).bottom,
+        ),
+        child: content,
+      ),
+    );
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppRadius.sheet),
+      ),
+      child: MapGlass.blurs(context)
+          ? BackdropFilter(filter: MapGlass.blur, child: framed)
+          : framed,
+    );
   }
 
-  Widget _noLocationCard() {
-    return Panel(
-      padding: const EdgeInsets.all(20),
-      color: context.pal.surfaceSolid.withValues(alpha: 0.94),
-      border: context.pal.warn.withValues(alpha: 0.6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(AppIcons.locationOff, color: context.pal.warn),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Eyebrow(
-                  t('Your location is off'),
-                  color: context.pal.warn,
-                ),
+  Widget _noLocationSheet() {
+    return _sheet(
+      context,
+      SingleChildScrollView(
+        primary: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 4),
+            SheetTitles(
+              eyebrow: t('Your location is off'),
+              eyebrowColour: context.pal.warn,
+              title: _where.toUpperCase(),
+              body: t(
+                'We cannot see where you are, so there is no route to draw. '
+                'Turn on location and allow RepLiT to use it, then try again. '
+                'The map shows where {place} is.',
+                {'place': _toFire ? fireAt(null) : widget.destName},
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            t(
-              'We cannot see where you are, so there is no route to draw. '
-              'Turn on location and allow RepLiT to use it, then try again. '
-              'The map shows where {place} is.',
-              {'place': widget.destName},
+              compact: true,
+              gap: 12,
             ),
-            style: context.type.bodySm,
-          ),
-          const SizedBox(height: 16),
-          AppButton(
-            t('Try again'),
-            height: 48,
-            onPressed: _refineLocationThenRoute,
-          ),
-        ],
+            const SizedBox(height: 16),
+            AppButton(
+              t('Try again'),
+              run: true,
+              onPressed: _refineLocationThenRoute,
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _arrivedCard() {
-    return Panel(
-      padding: const EdgeInsets.all(20),
-      color: context.pal.surfaceSolid.withValues(alpha: 0.94),
-      border: _tone,
-      child: Row(
-        children: [
-          _destIcon,
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Eyebrow(
-                  _toFire ? t('You are at the fire') : t('You have arrived'),
-                  color: _tone,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.destName.toUpperCase(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.type.cardTitle.copyWith(fontSize: 16),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Before Start: where to, every route offered, and Start.
-  Widget _previewCard() {
-    final note = _note;
-    final traffic = _trafficNote;
+  /// COO-09 — before Start: where it leads, every route as a card, the
+  /// quickest marked and already chosen, and Start. It drags down out of the
+  /// way, to its title, to see the routes on the map.
+  Widget _routeSheet() {
     final routes = _nav.routes;
-    final real = routes.where((r) => !r.approximate).length;
-    return Panel(
-      padding: const EdgeInsets.all(20),
-      color: context.pal.surfaceSolid.withValues(alpha: 0.94),
-      border: _tone.withValues(alpha: 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    // A fire's straight line is no route: the card says so (R06e).
+    final failed = _toFire && routes.isNotEmpty && routes.first.approximate;
+    final estimates = [?_trafficNote, ?_widthNote];
+    final note = failed ? null : _note;
+    return DragDownSheet(
+      key: const ValueKey('route-sheet'),
+      subject: 'the routes',
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              _destIcon,
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Eyebrow(
-                      _toFire
-                          ? t('Route to the fire')
-                          : _toPlace
-                          ? t('Driving directions')
-                          : t('Route to safety'),
-                      color: _tone,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.destName.toUpperCase(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.cardTitle.copyWith(fontSize: 16),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          const _Grabber(),
+          const SizedBox(height: 12),
+          SheetTitles(
+            eyebrow: _toFire
+                ? t('Route to the fire')
+                : _toPlace
+                ? t('Driving directions')
+                : t('Route to safety'),
+            title: _where.toUpperCase(),
+            body: estimates.isEmpty ? null : estimates.join(' '),
+            compact: true,
+            gap: 12,
           ),
-          const SizedBox(height: 14),
-          if (_nav.loading && routes.isEmpty)
-            Text(t('Finding the best route…'), style: context.type.meta)
-          else if (real > 1)
-            for (var i = 0; i < routes.length; i++) ...[
-              _routeOption(i),
-              if (i + 1 < routes.length) const SizedBox(height: 8),
-            ]
-          else
-            _metrics(),
-          if (traffic != null) ...[
-            const SizedBox(height: 12),
-            Text(traffic, style: context.type.meta),
-          ],
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 12),
+          // Over the cards, so they and Start stay where the thumb is.
           if (note != null) ...[
-            const SizedBox(height: 10),
-            Text(note, style: context.type.meta.copyWith(height: 16 / 11)),
+            InlineAlert(body: note, tone: AlertTone.warning),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 16),
+          // Start stays in view; the routes scroll when there is no room.
+          Flexible(
+            child: SingleChildScrollView(
+              primary: false,
+              child: failed
+                  ? _routeFailedCard()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (routes.isEmpty) const _FindingRoute(),
+                        for (var i = 0; i < routes.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 12),
+                          _routeOption(i),
+                        ],
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
           AppButton(
             t('Start'),
-            height: 48,
+            run: true,
             onPressed: routes.isEmpty ? null : _startOrStop,
           ),
         ],
       ),
+      frame: _sheet,
     );
   }
 
-  /// One of the offered routes: time, distance, its main road; tap to take it.
+  /// One of the offered routes. The chosen one counts down as the person
+  /// moves; the others say what the provider said.
   Widget _routeOption(int i) {
     final route = _nav.routes[i];
     final chosen = i == _nav.active;
-    final via = route.summary.isEmpty
-        ? ''
-        : t(' · via {road}', {'road': route.summary});
-    return Panel(
+    final p = chosen ? _nav.progress : null;
+    final alone = _nav.routes.length == 1;
+    final hint = [
+      if (!_driving) t('On foot'),
+      if (route.summary.isNotEmpty) t('via {road}', {'road': route.summary}),
+    ].join(' · ');
+    return _RouteOption(
       key: ValueKey('route-$i'),
-      onTap: () => _nav.select(i),
-      radius: AppRadius.control,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      color: chosen ? context.pal.info.withValues(alpha: 0.12) : null,
-      border: chosen ? context.pal.info : context.pal.line,
-      child: Row(
-        children: [
-          Text(
-            t('~{n} min', {'n': _minutes(route.duration)}),
-            style: context.type.numeral.copyWith(fontSize: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              '${formatDistance(route.length)}$via',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.type.meta,
-            ),
-          ),
-          if (i == _nav.fastest) ...[
-            const SizedBox(width: 8),
-            Tag('Fastest', color: context.pal.ok),
-          ],
-        ],
-      ),
+      time: t('~{n} min', {
+        'n': _minutes(p?.remainingSeconds ?? route.duration),
+      }),
+      distance: formatDistance(p?.remainingMetres ?? route.length),
+      hint: hint.isEmpty ? null : hint,
+      fastest: !alone && i == _nav.fastest,
+      chosen: chosen,
+      onTap: alone ? null : () => _nav.select(i),
     );
   }
-
-  /// On the way to a fire, or there (06 · C10): the run panel replaces the
-  /// card, the C10 banner the shelter one.
-  bool get _onFireRun => _toFire && !_noLocation;
 
   /// C10 — the next turn: its arrow on the brand plate, how far, the
   /// instruction in plain words (the same sentence the voice says), the one
   /// after it, and the voice toggle.
-  Widget _fireBanner(NavRoute route, int next, double metres, String dest) {
+  Widget _turnBanner(NavRoute route, int next, double metres) {
+    final dest = _toFire ? 'the fire' : widget.destName;
     final step = route.steps[next];
     final after = next + 1 < route.steps.length ? route.steps[next + 1] : null;
     final then = after == null || after.type == 'arrive'
@@ -1289,132 +1226,97 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         : instructionFor(after, destination: dest);
     // PRD v14 §4.9.2: the lanes for the next maneuver, under the instruction,
     // once it is close enough to change lanes for.
-    final lanes = laneStripVisible(step, metres) ? step.lanes : null;
+    final lanes = _driving && laneStripVisible(step, metres)
+        ? step.lanes
+        : null;
     final useLanes = lanes == null ? null : laneInstruction(step);
+    return _bannerFrame(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              _TurnPlate(type: step.type, modifier: step.modifier),
+              const SizedBox(width: 16),
+              Expanded(
+                // Read out as it changes; the voice toggle stays its own node.
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        bannerDistance(metres),
+                        key: const ValueKey('maneuver-distance'),
+                        style: context.type.numeralXl,
+                      ),
+                      const SizedBox(height: 2),
+                      _Instruction(
+                        // Still ahead, however far: the voice's words too.
+                        step.type == 'arrive'
+                            ? 'You will arrive at $dest'
+                            : instructionFor(step, destination: dest),
+                      ),
+                      if (then != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Then ${then[0].toLowerCase()}${then.substring(1)}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.detail.copyWith(
+                            color: context.pal.label,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _voiceToggle(),
+            ],
+          ),
+          if (lanes != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                LaneStrip(lanes: lanes),
+                if (useLanes != null) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        useLanes,
+                        key: const ValueKey('lane-text'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.type.detail.copyWith(
+                          color: context.pal.textSoft,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The banner's glass over the top of the map.
+  Widget _bannerFrame(Widget child) {
     final body = DecoratedBox(
       decoration: BoxDecoration(
         color: MapGlass.strong(context),
         borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: context.pal.line),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: AppColors.wellFire,
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  alignment: Alignment.center,
-                  child: ManeuverArrow(
-                    type: step.type,
-                    modifier: step.modifier,
-                    size: 32,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  // Read out as it changes; the voice toggle stays its own node.
-                  child: Semantics(
-                    liveRegion: true,
-                    container: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          bannerDistance(metres),
-                          key: const ValueKey('maneuver-distance'),
-                          style: context.type.numeralXl,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          instructionFor(step, destination: dest),
-                          key: const ValueKey('maneuver-text'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.type.instruction,
-                        ),
-                        if (then != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Then ${then[0].toLowerCase()}${then.substring(1)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.type.detail.copyWith(
-                              color: context.pal.label,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _voice.enabled,
-                  builder: (context, on, _) => Semantics(
-                    container: true,
-                    button: true,
-                    toggled: on,
-                    label: on
-                        ? t('Voice guidance on')
-                        : t('Voice guidance off'),
-                    onTap: () => _voice.setEnabled(!on),
-                    excludeSemantics: true,
-                    child: InkResponse(
-                      onTap: () => _voice.setEnabled(!on),
-                      radius: 24,
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: Icon(
-                          on ? AppIcons.volumeUp : AppIcons.volumeOff,
-                          size: 24,
-                          color: on
-                              ? context.pal.onBackground
-                              : context.pal.label,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (lanes != null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  LaneStrip(lanes: lanes),
-                  if (useLanes != null) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ExcludeSemantics(
-                        child: Text(
-                          useLanes,
-                          key: const ValueKey('lane-text'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.type.detail.copyWith(
-                            color: context.pal.textSoft,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: Padding(padding: const EdgeInsets.all(16), child: child),
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.panel),
@@ -1423,6 +1325,31 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
           : body,
     );
   }
+
+  /// Whether the turns are spoken, kept on this phone.
+  Widget _voiceToggle() => ValueListenableBuilder<bool>(
+    valueListenable: _voice.enabled,
+    builder: (context, on, _) => Semantics(
+      container: true,
+      button: true,
+      toggled: on,
+      label: on ? t('Voice guidance on') : t('Voice guidance off'),
+      onTap: () => _voice.setEnabled(!on),
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: () => _voice.setEnabled(!on),
+        radius: 24,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Icon(
+            on ? AppIcons.volumeUp : AppIcons.volumeOff,
+            size: 24,
+            color: on ? context.pal.onBackground : context.pal.label,
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// Heading-up while driving (the map turns with you); tap for north-up,
   /// and again to turn with you once more.
@@ -1443,7 +1370,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                 _map.rotate(0);
               } catch (_) {}
             } else {
-              _follow.navigate();
+              _follow.navigate(zoom: _runZoom);
             }
           },
         );
@@ -1479,7 +1406,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
               ListRow(
                 title: label,
                 leading: IconPlate(_waterKind(key).glyph),
-                trailing: Switch(
+                trailing: AppSwitch(
                   value: _water.contains(key),
                   onChanged: (_) => set(() => _toggleWater(key)),
                 ),
@@ -1522,9 +1449,9 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _water.remove(key));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(t('Could not load that layer.'))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).toast(t('Could not load that layer.'), ToastTone.error);
       }
     }
   }
@@ -1537,8 +1464,9 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await mark();
-      messenger.showSnackBar(
-        SnackBar(content: Text(t('You are on scene. Marked arrived.'))),
+      messenger.toast(
+        t('You are on scene. Marked arrived.'),
+        ToastTone.success,
       );
       navigator.pop(true);
     } on ApiException catch (e) {
@@ -1547,19 +1475,18 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
       if (e.statusCode == 409) {
         await _refreshDestination();
         if (_areaStatus == 'arrived') {
-          messenger.showSnackBar(
-            SnackBar(content: Text(t('You are on scene.'))),
-          );
+          messenger.toast(t('You are on scene.'), ToastTone.success);
           navigator.pop(true);
           return;
         }
       }
       if (mounted) setState(() => _arriving = false);
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.toast(e.message, ToastTone.error);
     } catch (_) {
       if (mounted) setState(() => _arriving = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text(t('Could not mark arrived. Check signal.'))),
+      messenger.toast(
+        t('Could not mark arrived. Check signal.'),
+        ToastTone.error,
       );
     }
   }
@@ -1573,10 +1500,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final decline = run?.declineNoFire;
     if (run == null || decline == null) return _markArrived();
     final metres = _nav.progress?.remainingMetres;
-    final street = run.street;
-    final where = street == null
-        ? run.areaName
-        : t('Near {street}', {'street': street});
+    final where = _where;
     final choice = await showArrivalSheet(
       context,
       eyebrow: metres == null || metres <= 0
@@ -1603,7 +1527,8 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   /// Mark arrived for someone who is responding.
   ///
   /// Like the map's own sheet, it drags down out of the way (or folds with a
-  /// tap on its top) to just the handle and the status row, and back up.
+  /// tap on its top) to just the handle and the status row, and back up. On
+  /// the way to a shelter or a place, where and how far stay showing too.
   Widget _runPanel() {
     final run = widget.run;
     final p = _nav.progress;
@@ -1613,80 +1538,81 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final arrived = _nav.arrived;
     final onScene = _areaStatus == 'arrived';
     final straight = route?.approximate ?? false;
-    // With no road route the failure card says it (R06e).
-    final note = straight ? null : _note;
-    final notes = [?_trafficNote, ?_widthNote, ?note];
-    final where = run == null ? '' : ' — ${run.areaName}';
+    final lost = _signalLost;
+    // With no road route to a fire the failure card says it (R06e); with no
+    // signal the banner does, and there are no times to qualify (R07).
+    final note = straight && _toFire ? null : _note;
+    final notes = lost ? const [] : [?_trafficNote, ?_widthNote, ?note];
+    final eta = _toFire ? null : _nav.eta;
+    final then = run != null
+        ? ' — $_fire'
+        : eta != null
+        ? ' — ${t('arrive {time}', {'time': clockText(eta)})}'
+        : '';
+    final line = arrived
+        ? (_toFire ? '${t('You are at the fire')}$then' : null)
+        : lost && metres != null
+        ? t('Last known: {distance} from {place}', {
+            'distance': formatDistance(metres),
+            'place': _toFire ? fireAt(run?.areaName) : widget.destName,
+          })
+        : straight && metres != null
+        ? '${t('{distance} straight line', {'distance': formatDistance(metres)})}$then'
+        : '${t('{distance}, about {n} min', {'distance': metres == null ? '—' : formatDistance(metres), 'n': seconds == null ? '—' : _minutes(seconds)})}$then';
+    final trip = [
+      Text(
+        (run?.place ?? widget.destName).toUpperCase(),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: context.type.headline,
+      ),
+      if (line != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          line,
+          style: context.type.body.copyWith(color: context.pal.textSoft),
+        ),
+      ],
+    ];
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Center(
-          child: Container(
-            width: 36,
-            height: 5,
-            decoration: BoxDecoration(
-              color: const Color(0xFF979797),
-              borderRadius: BorderRadius.circular(3),
+        const _Grabber(),
+        const SizedBox(height: 12),
+        if (!_toFire) ...[
+          Eyebrow(
+            arrived ? t('You have arrived') : t('On your way'),
+            color: context.pal.accentInk,
+          ),
+          const SizedBox(height: 12),
+          ...trip,
+        ],
+        // One row while it fits; the alarm level goes under it when the
+        // phone is sharing too, never cut short.
+        if (run != null)
+          ValueListenableBuilder<String?>(
+            valueListenable: ResponderTracker.instance.sharingFor,
+            builder: (context, sharing, _) => Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                LifecycleChip(_areaStatus ?? 'en_route'),
+                if (sharing == run.areaId) const _SharingChip(),
+                if (_alarm case final alarm? when alarm.known)
+                  AlarmBadge(alarm, staff: true),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            if (run != null) LifecycleChip(_areaStatus ?? 'en_route'),
-            if (run != null)
-              if (_alarm case final alarm? when alarm.known) ...[
-                const SizedBox(width: 8),
-                Flexible(child: AlarmBadge(alarm)),
-              ],
-            const Spacer(),
-            ValueListenableBuilder<String?>(
-              valueListenable: ResponderTracker.instance.sharingFor,
-              builder: (context, sharing, _) =>
-                  run == null || sharing != run.areaId
-                  ? const SizedBox.shrink()
-                  : Row(
-                      children: [
-                        Icon(
-                          AppIcons.podcasts,
-                          size: 16,
-                          color: context.pal.live,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          t('Sharing your location'),
-                          style: context.type.detail.copyWith(
-                            color: context.pal.label,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
       ],
     );
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 12),
-        Text(
-          (run?.place ?? widget.destName).toUpperCase(),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.type.headline,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          arrived
-              ? '${t('You are at the fire')}$where'
-              : straight && metres != null
-              ? '${t('{distance} straight line', {'distance': formatDistance(metres)})}$where'
-              : '${t('{distance}, about {n} min', {'distance': metres == null ? '—' : formatDistance(metres), 'n': seconds == null ? '—' : _minutes(seconds)})}$where',
-          style: context.type.body.copyWith(color: context.pal.textSoft),
-        ),
+        if (_toFire) ...[const SizedBox(height: 12), ...trip],
         for (final n in notes) ...[
           const SizedBox(height: 8),
           Text(n, style: context.type.caption),
@@ -1712,54 +1638,31 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     );
     return DragDownSheet(
       key: const ValueKey('run-panel'),
-      subject: t('the trip details'),
+      subject: 'the trip details',
       // While driving to it, the panel gets out of the map's way: 3 s after
       // it opens, or as soon as the vehicle moves; a swipe brings it back.
-      autoFoldAfter: _nav.navigating && !arrived && !onScene
+      autoFoldAfter: _driving && _nav.navigating && !arrived && !onScene
           ? const Duration(seconds: 3)
           : null,
       moving: (_nav.lastFix?.speed ?? 0) >= _drivingSpeed,
       header: header,
-      body: body,
-      frame: (context, content) {
-        final framed = DecoratedBox(
-          decoration: BoxDecoration(
-            color: MapGlass.strong(context),
-            border: Border(top: BorderSide(color: context.pal.line)),
-          ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              12,
-              24,
-              12 + MediaQuery.viewPaddingOf(context).bottom,
-            ),
-            child: content,
-          ),
-        );
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.sheet),
-          ),
-          child: MapGlass.blurs(context)
-              ? BackdropFilter(filter: MapGlass.blur, child: framed)
-              : framed,
-        );
-      },
+      body: SingleChildScrollView(primary: false, child: body),
+      frame: _sheet,
     );
   }
 
   /// R06–R06e: under the map, what there is besides the coral route — one
   /// other way to tap (or this chip, for a screen reader), the switch just
   /// made, the search for one, none, or no road route at all.
-  Widget? _fireRouteState() {
+  Widget? _fireRouteState({required bool lost}) {
     final route = _nav.route;
     if (!_toFire || route == null || _nav.arrived || !_nav.navigating) {
       return null;
     }
     if (route.approximate) {
-      return _nav.loading ? null : _routeFailedCard();
+      return _nav.loading ? null : _routeFailedCard(glass: true);
     }
+    if (lost) return null;
     final pal = context.pal;
     final remaining = _nav.progress?.remainingSeconds ?? route.duration;
     final other = _nav.alternative;
@@ -1771,7 +1674,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
           : t(' via {road}', {'road': _switchedVia});
       return _RouteChip(
         key: const ValueKey('route-switched'),
-        leading: _RouteChip.swatch(pal.accent),
+        leading: _RouteChip.swatch(pal.mapIncident),
         title: '${t('Switched · {n} min', {'n': _minutes(remaining)})}$via',
         detail: other == null
             ? t('Keep to the coral line')
@@ -1784,14 +1687,14 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
       final time = minutes > 0
           ? '+$minutes min'
           : minutes < 0
-          ? '${-minutes} min faster'
+          ? t('{n} min faster', {'n': -minutes})
           : t('Same time');
       final title = via == null
           ? time
           : '$time${t(' · via {road}', {'road': via})}';
       return _RouteChip(
         key: const ValueKey('route-alternative'),
-        leading: _RouteChip.swatch(pal.muted),
+        leading: _RouteChip.swatch(pal.routeAlt),
         title: title,
         detail: t('Tap the grey line to switch'),
         onTap: _takeAlternative,
@@ -1803,17 +1706,14 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     if (_nav.lookingForAlternative) {
       return _RouteChip(
         key: const ValueKey('route-looking'),
-        leading: SizedBox.square(
-          dimension: 16,
-          child: CircularProgressIndicator(strokeWidth: 2, color: pal.label),
-        ),
+        leading: Spinner(color: pal.onBackground),
         title: t('Looking for an alternative…'),
         detail: t('The coral line is still your route'),
       );
     }
     return _RouteChip(
       key: const ValueKey('route-none'),
-      leading: Icon(AppIcons.info, size: 18, color: pal.label),
+      leading: Icon(AppIcons.info, size: 18, color: pal.onBackground),
       title: t('No other route right now'),
       detail: t('Keep to the coral line'),
     );
@@ -1821,245 +1721,299 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
 
   /// R06e — no road route: say so, keep the pin and the person live, and
   /// let them try again or go by sight.
-  Widget _routeFailedCard() {
-    final pal = context.pal;
-    return Container(
-      key: const ValueKey('route-failed'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          pal.live.withValues(alpha: 0.14),
-          MapGlass.strong(context),
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(color: pal.live.withValues(alpha: 0.6)),
+  Widget _routeFailedCard({bool glass = false}) => InlineAlert(
+    key: const ValueKey('route-failed'),
+    tone: AlertTone.danger,
+    glass: glass,
+    title: t("Couldn't load a route"),
+    body: t(
+      'The fire\'s pin and your position are still live. Try again or drive there by sight.',
+    ),
+    action: t('Try again'),
+    onAction: () => unawaited(_nav.retry()),
+  );
+
+  /// R07's banner, in the next turn's place: a turn counted from an old
+  /// position would be a wrong one.
+  Widget _signalLostBanner() => Semantics(
+    liveRegion: true,
+    container: true,
+    child: InlineAlert(
+      key: const ValueKey('signal-lost'),
+      tone: AlertTone.warning,
+      glass: true,
+      title: t('GPS signal lost'),
+      body: t(
+        'Showing your last known position. Directions resume when the signal '
+        'returns.',
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(AppIcons.warning, size: 20, color: pal.onBackground),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(t("Couldn't load a route"), style: context.type.label),
-                const SizedBox(height: 4),
-                Text(
-                  t(
-                    'The fire\'s pin and your position are still live. Try again or drive there by sight.',
-                  ),
-                  style: context.type.detail.copyWith(color: pal.textSoft),
-                ),
-                const SizedBox(height: 8),
-                TextLink(t('Try again'), onTap: () => unawaited(_nav.retry())),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 
   /// R06e's banner: where to head, with no turns until a route loads.
   Widget _noRouteBanner() {
-    final place = widget.run?.place ?? widget.destName;
-    final body = DecoratedBox(
-      decoration: BoxDecoration(
-        color: MapGlass.strong(context),
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        border: Border.all(color: context.pal.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: AppColors.wellFire,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              alignment: Alignment.center,
-              child: const ManeuverArrow(
-                type: 'depart',
-                size: 32,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                container: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '—',
-                      key: const ValueKey('maneuver-distance'),
-                      style: context.type.numeralXl,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      t('Head to {place}', {'place': place}),
-                      key: const ValueKey('maneuver-text'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.instruction,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      t('Turn-by-turn returns when a route loads'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.detail.copyWith(
-                        color: context.pal.label,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.panel),
-      child: MapGlass.blurs(context)
-          ? BackdropFilter(filter: MapGlass.blur, child: body)
-          : body,
-    );
-  }
-
-  /// Under way: time, distance and arrival; voice; Stop.
-  Widget _navigatingCard() {
-    final note = _note;
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      color: context.pal.surfaceSolid.withValues(alpha: 0.94),
-      border: _tone.withValues(alpha: 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+    final run = widget.run;
+    final place = run?.street ?? run?.place ?? widget.destName;
+    return _bannerFrame(
+      Row(
         children: [
-          Eyebrow(t('On your way'), color: _tone),
-          const SizedBox(height: 12),
-          _metrics(arrival: true),
-          if (note != null) ...[
-            const SizedBox(height: 12),
-            Text(note, style: context.type.meta.copyWith(height: 16 / 11)),
-          ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              ValueListenableBuilder<bool>(
-                valueListenable: _voice.enabled,
-                builder: (context, on, _) => Semantics(
-                  button: true,
-                  toggled: on,
-                  label: on ? t('Voice guidance on') : t('Voice guidance off'),
-                  excludeSemantics: true,
-                  child: IconWellButton(
-                    icon: AppIcons.volumeUp,
-                    size: 48,
-                    tint: on ? context.pal.info : context.pal.muted,
-                    onTap: () => _voice.setEnabled(!on),
+          const _TurnPlate(type: 'depart'),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              container: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '—',
+                    key: const ValueKey('maneuver-distance'),
+                    style: context.type.numeralXl,
                   ),
-                ),
+                  const SizedBox(height: 2),
+                  _Instruction(t('Head to {place}', {'place': place})),
+                  const SizedBox(height: 2),
+                  Text(
+                    t('Turn-by-turn returns when a route loads'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.type.detail.copyWith(
+                      color: context.pal.label,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppButton.secondary(
-                  t('Stop'),
-                  height: 48,
-                  onPressed: _startOrStop,
-                ),
-              ),
-            ],
+            ),
           ),
+          const SizedBox(width: 8),
+          _voiceToggle(),
         ],
       ),
-    );
-  }
-
-  Widget _metrics({bool arrival = false}) {
-    final p = _nav.progress;
-    final route = _nav.route;
-    final metres = p?.remainingMetres ?? route?.length;
-    final seconds = p?.remainingSeconds ?? route?.duration;
-    final eta = _nav.eta;
-    return Row(
-      children: [
-        Expanded(
-          child: _metric(
-            AppIcons.straighten,
-            metres == null ? '—' : formatDistance(metres),
-            'to go',
-          ),
-        ),
-        Expanded(
-          child: _metric(
-            _driving ? AppIcons.directionsCar : AppIcons.directionsWalk,
-            seconds == null ? '—' : '~${_minutes(seconds)} min',
-            _driving ? 'driving' : 'on foot',
-          ),
-        ),
-        if (arrival)
-          Expanded(
-            child: _metric(
-              AppIcons.schedule,
-              eta == null ? '—' : _clock(eta),
-              'arrive',
-            ),
-          ),
-      ],
     );
   }
 
   static int _minutes(double seconds) => (seconds / 60).ceil();
+}
 
-  static String _clock(DateTime t) {
-    final local = t.toLocal();
-    final h = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    final m = local.minute.toString().padLeft(2, '0');
-    return '$h:$m ${local.hour < 12 ? 'AM' : 'PM'}';
-  }
+/// The turn banner's instruction, 24 px over two lines in Figma. The street
+/// is what a driver looks for, so a name too long for that is not cut: the
+/// words get smaller first, then a third line.
+class _Instruction extends StatelessWidget {
+  const _Instruction(this.text);
 
-  Widget _metric(IconData icon, String value, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: context.pal.accent, size: 19),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.type.numeral.copyWith(fontSize: 18),
-              ),
-              const SizedBox(height: 4),
-              Eyebrow(label, color: context.pal.muted),
-            ],
+  final String text;
+
+  static const _key = ValueKey('maneuver-text');
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        for (final size in const [24.0, 22.0, 20.0]) {
+          final style = context.type.instruction.copyWith(fontSize: size);
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 2,
+          )..layout(maxWidth: box.maxWidth);
+          final fits =
+              !painter.didExceedMaxLines &&
+              painter.minIntrinsicWidth <= box.maxWidth;
+          painter.dispose();
+          if (fits) return Text(text, key: _key, maxLines: 2, style: style);
+        }
+        return WholeWords(
+          child: Text(
+            text,
+            key: _key,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: context.type.instruction.copyWith(fontSize: 20),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-/// One road route to the fire (Route option, 06 · C09): its time, distance
-/// and the badge the provider's numbers earn it, with its main road under.
-/// Radio behaviour; the whole card is the target.
+/// The bar a sheet over the map is dragged by (36 by 5).
+class _Grabber extends StatelessWidget {
+  const _Grabber();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 36,
+      height: 5,
+      decoration: BoxDecoration(
+        color: context.pal.borderStrong,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    ),
+  );
+}
+
+/// One of the routes offered (Figma Route option, COO-09): its time and
+/// distance, "Fastest" when the provider's own times say so, and its main
+/// road under them. Radio behaviour; the whole card is the target. The only
+/// route there is has no ring and is not pressed ([onTap] null).
+class _RouteOption extends StatelessWidget {
+  const _RouteOption({
+    super.key,
+    required this.time,
+    required this.distance,
+    required this.hint,
+    required this.fastest,
+    required this.chosen,
+    required this.onTap,
+  });
+
+  final String time;
+  final String distance;
+  final String? hint;
+  final bool fastest;
+  final bool chosen;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final shape = BorderRadius.circular(AppRadius.card);
+    final choice = onTap != null;
+    return Semantics(
+      button: choice,
+      checked: choice ? chosen : null,
+      inMutuallyExclusiveGroup: choice,
+      label: [time, distance, if (fastest) t('Fastest'), ?hint].join(', '),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: shape,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: shape,
+          highlightColor: pal.pressed,
+          splashColor: pal.pressed,
+          child: AnimatedContainer(
+            duration: Motion.of(context).state,
+            curve: Motion.standard,
+            constraints: BoxConstraints(minHeight: hint == null ? 56 : 72),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: chosen ? pal.selectedFill : pal.surface,
+              borderRadius: shape,
+              border: Border.all(
+                color: chosen ? pal.selectedEdge : pal.line,
+                width: chosen ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: hint == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                if (choice) ...[
+                  RadioRing(selected: chosen),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(time, style: context.type.numeralSm),
+                          Text(distance, style: context.type.rowValue),
+                          if (fastest)
+                            Tag(t('Fastest'), color: pal.accentInk, dot: true),
+                        ],
+                      ),
+                      if (hint case final hint?) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          hint,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.bodySm,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// In the first card's place until there is a route to show.
+class _FindingRoute extends StatelessWidget {
+  const _FindingRoute();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 72),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    decoration: BoxDecoration(
+      color: context.pal.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      border: Border.all(color: context.pal.line),
+    ),
+    child: Row(
+      children: [
+        const Spinner(),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            t('Finding the best route…'),
+            style: context.type.rowValue,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The next turn's arrow on its plate (Figma Maneuver banner, Direction
+/// plate): color/brand/primary-deep, the arrow in the text colour.
+class _TurnPlate extends StatelessWidget {
+  const _TurnPlate({required this.type, this.modifier});
+
+  final String type;
+  final String? modifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: pal.brandDeep,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      alignment: Alignment.center,
+      child: ManeuverArrow(
+        type: type,
+        modifier: modifier,
+        size: 32,
+        color: pal.onBackground,
+      ),
+    );
+  }
+}
+
 /// The chip under the map on the road to a fire (R06–R06d): a mark, what
 /// there is, and what to do about it. Tappable when [onTap] is given.
 class _RouteChip extends StatelessWidget {
@@ -2072,9 +2026,9 @@ class _RouteChip extends StatelessWidget {
     this.semanticsLabel,
   });
 
-  /// A short bar in a route's colour.
+  /// A short bar in a route's colour (Figma Route alternative, Line).
   static Widget swatch(Color colour) => Container(
-    width: 16,
+    width: 18,
     height: 4,
     decoration: BoxDecoration(
       color: colour,
@@ -2099,16 +2053,16 @@ class _RouteChip extends StatelessWidget {
       child: Material(
         color: MapGlass.strong(context),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
           side: BorderSide(color: pal.line),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: 50),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+              padding: const EdgeInsets.fromLTRB(11, 8, 13, 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2164,7 +2118,7 @@ class _GlassBack extends StatelessWidget {
             border: Border.all(color: context.pal.line),
           ),
           alignment: Alignment.center,
-          child: Icon(
+          child: AppIcon(
             AppIcons.chevronLeft,
             size: 24,
             color: context.pal.onBackground,
@@ -2221,7 +2175,7 @@ class _MapControl extends StatelessWidget {
             border: Border.all(color: context.pal.line),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, size: 24, color: context.pal.onBackground),
+          child: AppIcon(icon, size: 24, color: context.pal.onBackground),
         ),
       ),
     );
@@ -2235,6 +2189,38 @@ class _MapControl extends StatelessWidget {
         child: MapGlass.blurs(context)
             ? BackdropFilter(filter: MapGlass.blur, child: button)
             : button,
+      ),
+    );
+  }
+}
+
+/// "Sharing your location" on the run panel (Figma COO-10, RES-06): this
+/// phone's place goes to command while its unit is on the way.
+class _SharingChip extends StatelessWidget {
+  const _SharingChip();
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 2, 8, 2),
+      decoration: BoxDecoration(
+        color: pal.statusTint(pal.live),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border: Border.all(color: pal.statusMark(pal.live)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.sensors, size: 16, color: pal.onBackground),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              t('Sharing your location'),
+              style: context.type.detail.copyWith(color: pal.label),
+            ),
+          ),
+        ],
       ),
     );
   }

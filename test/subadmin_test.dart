@@ -273,7 +273,7 @@ void main() {
       expect(layers.map((l) => l.key), contains('cisterns'));
     });
 
-    test('a shelter outside Pasay is marked as such', () async {
+    test('a shelter in another city is drawn like the rest', () async {
       final api = ApiClient(
         client: MockClient(
           (req) async => http.Response(
@@ -297,7 +297,7 @@ void main() {
       );
       final evac = opsLayers(api).firstWhere((l) => l.key == 'evac');
       final points = await evac.load!();
-      expect(points.map((p) => p.outside), [false, true]);
+      expect(points.map((p) => p.row!['id']), ['s1', 's2']);
     });
   });
 

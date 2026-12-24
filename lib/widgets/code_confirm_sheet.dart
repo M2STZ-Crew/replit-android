@@ -97,16 +97,6 @@ class _CodeConfirmSheetState extends State<CodeConfirmSheet> {
   @override
   Widget build(BuildContext context) {
     final navigator = Navigator.of(context);
-    final cancel = AppButton.secondary(
-      t('Cancel'),
-      onPressed: () => navigator.pop(false),
-    );
-    final send = AppButton(
-      t('Send {code}', {'code': widget.number}),
-      onPressed: _armed ? () => navigator.pop(true) : null,
-    );
-    // Side by side, or one above the other once the type is set large.
-    final large = MediaQuery.textScalerOf(context).scale(14) > 16.5;
     return SheetFrame(
       children: [
         SheetTitles(
@@ -126,19 +116,14 @@ class _CodeConfirmSheetState extends State<CodeConfirmSheet> {
             ),
           ].join(' '),
         ),
-        const SizedBox(height: 20),
-        if (large) ...[
-          send,
-          const SizedBox(height: 10),
-          cancel,
-        ] else
-          Row(
-            children: [
-              Expanded(child: cancel),
-              const SizedBox(width: 12),
-              Expanded(child: send),
-            ],
-          ),
+        const SizedBox(height: 16),
+        AppButton(
+          t('Send {code}', {'code': widget.number}),
+          run: true,
+          onPressed: _armed ? () => navigator.pop(true) : null,
+        ),
+        const SizedBox(height: 10),
+        AppButton.secondary(t('Cancel'), onPressed: () => navigator.pop(false)),
       ],
     );
   }

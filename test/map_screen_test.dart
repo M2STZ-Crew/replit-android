@@ -25,6 +25,7 @@ import 'package:replit/theme.dart';
 import 'package:replit/updates/app_updates.dart';
 import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/map_layers.dart';
+import 'package:replit/widgets/you_are_here.dart';
 
 /// The citizen map ("04 Map" and "05 Map — offline queue"): what the sheet
 /// says with signal, and what it says without.
@@ -458,6 +459,26 @@ void main() {
       );
       expect(find.byType(SkeletonShimmer), findsNWidgets(2));
       expect(_checking(), findsOneWidget);
+    });
+
+    // Figma CIT-04: in the part of the map over the sheet, and still there
+    // once the GPS says the resident has not moved (v2.0.2).
+    testWidgets('in the middle of what the sheet leaves in view', (
+      tester,
+    ) async {
+      const here = LatLng(14.5378, 121.0014);
+      LatLng middle() {
+        final cover = tester.widget<MapCover>(find.byType(MapCover)).cover;
+        final camera = MapCamera.of(
+          tester.element(find.byType(MarkerLayer).first),
+        );
+        return middleInView(camera, cover.value);
+      }
+
+      LastPlace.remember(here);
+      GeolocatorPlatform.instance = _WaitingGeo();
+      await pump(tester);
+      expect(metresBetween(middle(), here), lessThan(25));
     });
 
     testWidgets('the last street names a fix on the same spot at once', (

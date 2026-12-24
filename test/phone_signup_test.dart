@@ -362,7 +362,7 @@ void main() {
       expect(find.text('Bago ka sa app?'), findsOneWidget);
       expect(find.text('Gumawa ng account'), findsOneWidget);
       expect(
-        find.text('Gusto mo bang maging affiliate? Magparehistro dito'),
+        find.text('Gusto mong maging affiliate? Magparehistro'),
         findsOneWidget,
       );
     });

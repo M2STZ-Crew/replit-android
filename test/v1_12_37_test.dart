@@ -90,11 +90,10 @@ void main() {
   });
 
   // "on that coordinator side where "LIT" placeholder in CIAR loading. put
-  // the face of lit inside of it" (answered: a still face).
+  // the face of lit inside of it" (answered: a still face). Figma COO-14 has
+  // drawn him writing since (v2.0.2).
   group('Lit writes the CIAR', () {
-    testWidgets('his face is in the circle while it is written', (
-      tester,
-    ) async {
+    testWidgets('he is drawn while it is written', (tester) async {
       await pump(
         tester,
         const CiarStatusCard(
@@ -103,11 +102,9 @@ void main() {
         ),
       );
       expect(find.text('Writing the CIAR'), findsOneWidget);
-      expect(find.byKey(const ValueKey('lit-face')), findsOneWidget);
+      expect(find.byKey(const ValueKey('lit-writing')), findsOneWidget);
       expect(find.text('Lit'), findsNothing, reason: 'no placeholder word');
-      final face = tester.widget<Image>(find.byKey(const ValueKey('lit-face')));
-      expect((face.image as ResizeImage).imageProvider, isA<AssetImage>());
-      expect(File(LitPlaceholder.face).existsSync(), isTrue);
+      expect(File(LitWriting.drawing).existsSync(), isTrue);
     });
 
     testWidgets('and gone once it is attached', (tester) async {
@@ -119,7 +116,7 @@ void main() {
           lockedAt: '10:24 PM',
         ),
       );
-      expect(find.byKey(const ValueKey('lit-face')), findsNothing);
+      expect(find.byKey(const ValueKey('lit-writing')), findsNothing);
     });
   });
 }

@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
+import '../i18n/i18n.dart';
+import '../theme.dart';
+import 'app_icon.dart';
+import 'app_icons.dart';
+
 /// The one place the app decides what a map is made of.
 ///
 /// Every screen that draws a map — the citizen home, the SOS capture mini-map,
@@ -73,10 +78,40 @@ class MapTiles {
 
   /// Attribution is a licence condition for both providers, not decoration.
   /// [alignment] moves it off a corner a screen uses for something else.
+  ///
+  /// The library's own button is black, so on the dark map nobody could see
+  /// there was a credit to open; this one is in the map's own ink. Its logo
+  /// is not asked for by anyone, and stays off the map.
   static Widget attribution({
     AttributionAlignment alignment = AttributionAlignment.bottomLeft,
-  }) => RichAttributionWidget(
-    alignment: alignment,
-    attributions: [TextSourceAttribution(credit)],
+  }) => Builder(
+    builder: (context) {
+      final pal = context.pal;
+      Widget button(IconData icon, String label, VoidCallback onTap) =>
+          IconButton(
+            tooltip: label,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+            icon: AppIcon(icon, size: 20, color: pal.onBackground),
+            onPressed: onTap,
+          );
+      return RichAttributionWidget(
+        alignment: alignment,
+        showFlutterMapAttribution: false,
+        // Lifts the words clear of the button under them.
+        permanentHeight: 36,
+        popupBackgroundColor: pal.surface,
+        popupBorderRadius: BorderRadius.circular(AppRadius.control),
+        openButton: (_, open) => button(AppIcons.info, t('Map credits'), open),
+        closeButton: (_, close) => button(AppIcons.close, t('Close'), close),
+        attributions: [
+          TextSourceAttribution(
+            credit,
+            prependCopyright: false,
+            textStyle: context.type.detail.copyWith(color: pal.onBackground),
+          ),
+        ],
+      );
+    },
   );
 }

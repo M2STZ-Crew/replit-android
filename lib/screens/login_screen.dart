@@ -20,6 +20,7 @@ import 'role_gate.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/toast.dart';
 
 /// "02 Sign in" from the REPLIT-OVERHAUL Figma.
 ///
@@ -73,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final notice = widget.notice;
     if (notice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showError(notice, long: true);
+        if (mounted) _showError(notice);
       });
     }
   }
@@ -92,15 +93,15 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (_byEmail && email.isEmpty) {
-      _showError('Please enter your email.');
+      _showError(t('Please enter your email.'));
       return;
     }
     if (!_byEmail && !looksLikePhMobile(phone)) {
-      _showError('Enter your mobile number, like 0917 123 4567.');
+      _showError(t('Enter your mobile number, like 0917 123 4567.'));
       return;
     }
     if (password.isEmpty) {
-      _showError('Please enter your password.');
+      _showError(t('Please enter your password.'));
       return;
     }
     setState(() => _loading = true);
@@ -126,7 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       if (WebOnly.account(me)) {
         await WebOnly.signOut(_api);
-        _showError(WebOnly.message, long: true);
+        _showError(WebOnly.message);
         return;
       }
       if (me != null) {
@@ -147,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       final slowDown = slowDownMessage(e);
       if (slowDown != null) {
-        _showError(slowDown, long: true);
+        _showError(slowDown);
         return;
       }
       _showError(
@@ -261,9 +262,9 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     if (!mounted) return;
     setState(() => _loading = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(t('Your account is restored. Signing you in…'))),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).toast(t('Your account is restored. Signing you in…'), ToastTone.success);
     await _submit();
   }
 
@@ -293,18 +294,8 @@ class _LoginScreenState extends State<LoginScreen> {
   static Future<bool> _openInBrowser(Uri uri) =>
       launchUrl(uri, mode: LaunchMode.externalApplication);
 
-  /// [long]: a message to read and act on (an Admin sent to the web),
-  /// shown for longer than a typing mistake.
-  void _showError(String message, {bool long = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: context.pal.live,
-        duration: long
-            ? const Duration(seconds: 10)
-            : const Duration(seconds: 4),
-      ),
-    );
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).toast(message, ToastTone.error);
   }
 
   Future<void> _recoverDialog() async {
@@ -359,18 +350,16 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (email == null || email.isEmpty) return;
     if (!email.contains('@') || !email.contains('.')) {
-      _showError('Please enter a valid email address.');
+      _showError(t('Please enter a valid email address.'));
       return;
     }
     try {
       final message = await _api.requestPasswordReset(email);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context).toast(message, ToastTone.success);
       }
     } catch (_) {
-      _showError('Could not send the reset email. Check your connection.');
+      _showError(t('Could not send the reset email. Check your connection.'));
     }
   }
 
@@ -488,6 +477,7 @@ class _LoginScreenState extends State<LoginScreen> {
               t('Sign in'),
               run: true,
               busy: _loading,
+              busyLabel: t('Signing in…'),
               onPressed: _loading ? null : _submit,
             ),
             if (_slow) ...[

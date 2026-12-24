@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
+import '../widgets/toast.dart';
 
 /// One photo, taken in the app and handed back as JPEG bytes: the decline
 /// report's "Add a photo" (Figma RES-15). The back camera and a shutter, then
@@ -133,9 +134,9 @@ class _QuickPhotoScreenState extends State<QuickPhotoScreen>
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t('Could not capture the photo. Try again.'))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).toast(t('Could not capture the photo. Try again.'), ToastTone.error);
     }
   }
 
@@ -153,7 +154,10 @@ class _QuickPhotoScreenState extends State<QuickPhotoScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkGround(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final still = _still;
     final error = _error;
     final c = _controller;
@@ -174,7 +178,7 @@ class _QuickPhotoScreenState extends State<QuickPhotoScreen>
     } else if (c != null && c.value.isInitialized) {
       view = Center(child: CameraPreview(c));
     } else {
-      view = const Center(child: CircularProgressIndicator());
+      view = Center(child: Spinner(size: 32, label: t('Starting the camera')));
     }
     return Scaffold(
       backgroundColor: Colors.black,
@@ -250,7 +254,9 @@ class _Shutter extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: t('Take the photo'),
+    enabled: !busy,
     excludeSemantics: true,
+    onTap: busy ? null : onTap,
     child: GestureDetector(
       onTap: busy ? null : onTap,
       child: Container(

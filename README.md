@@ -1,7 +1,7 @@
 # RepLiT — Mobile
 
 **Report Location and Incident In Time** — the resident and responder app for
-the Fire Volunteer emergency-response system in Pasay City.
+the Fire Volunteer emergency-response system in Metro Manila.
 
 One codebase serves four roles, chosen after sign-in from `GET /auth/me`:
 

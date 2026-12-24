@@ -232,7 +232,7 @@ void main() {
       AppUpdates.supportedOverride = false;
       addTearDown(() => AppUpdates.supportedOverride = null);
       await pump(tester, ProfileScreen(api: api()));
-      final footer = find.text('REPLIT · PASAY CITY · V1.11.0');
+      final footer = find.text('REPLIT · METRO MANILA · V1.11.0');
       await tester.scrollUntilVisible(
         footer,
         200,

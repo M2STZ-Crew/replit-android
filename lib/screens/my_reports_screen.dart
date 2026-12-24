@@ -17,12 +17,12 @@ import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
 
 /// What each agency a report asked for is called on its card, and its glyph.
-const Map<String, ({String word, String glyph})> _agencies = {
-  'fire_volunteer': (word: 'Fire', glyph: Art.agFire),
-  'bfp': (word: 'Fire', glyph: Art.agFire),
-  'medical': (word: 'Medical', glyph: Art.agMedical),
-  'police': (word: 'Police', glyph: Art.agPolice),
-  'barangay': (word: 'Barangay', glyph: Art.agBarangay),
+const Map<String, ({String word, IconData glyph})> _agencies = {
+  'fire_volunteer': (word: 'Fire', glyph: AppIcons.localFireDepartment),
+  'bfp': (word: 'Fire', glyph: AppIcons.localFireDepartment),
+  'medical': (word: 'Medical', glyph: AppIcons.medicalServices),
+  'police': (word: 'Police', glyph: AppIcons.localPolice),
+  'barangay': (word: 'Barangay', glyph: AppIcons.accountBalance),
 };
 
 const List<String> _months = [
@@ -81,7 +81,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error = 'Could not load your reports. Check your connection.',
+          () =>
+              _error = t('Could not load your reports. Check your connection.'),
         );
       }
     } finally {
@@ -371,7 +372,10 @@ class _ReportCard extends StatelessWidget {
       'rejected' => t('Closed — it could not be confirmed'),
       'merged' => t('Joined to a neighbouring incident'),
       _ when designation == null => t('Waiting to be grouped with others'),
-      _ => [designation, if (band != null) '$band confidence'].join(' · '),
+      _ => [
+        designation,
+        if (band != null) t('{bandWord} confidence', {'bandWord': t(band)}),
+      ].join(' · '),
     };
 
     return Semantics(
@@ -380,7 +384,9 @@ class _ReportCard extends StatelessWidget {
       child: Panel(
         onTap: onTap,
         radius: AppRadius.panel,
-        border: over ? null : tone.withValues(alpha: 0.45),
+        border: over
+            ? null
+            : context.pal.statusMark(tone).withValues(alpha: 0.45),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,7 +395,9 @@ class _ReportCard extends StatelessWidget {
               children: [
                 IconWell(
                   tint: tone,
-                  asset: asked.isEmpty ? Art.incident : asked.first.glyph,
+                  icon: asked.isEmpty
+                      ? AppIcons.localFireDepartment
+                      : asked.first.glyph,
                   size: 34,
                   glyph: 17,
                 ),
@@ -429,10 +437,7 @@ class _ReportCard extends StatelessWidget {
             if (AlarmStatus.of(report) case final alarm
                 when report['area_status'] != null && alarm.known) ...[
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AlarmBadge(alarm),
-              ),
+              Align(alignment: Alignment.centerLeft, child: AlarmBadge(alarm)),
             ],
             // QA H-16 (v1.12.44): the photo the report was sent with.
             if (_photoUrl(report) case final url?) ...[
@@ -443,7 +448,9 @@ class _ReportCard extends StatelessWidget {
             Divider(
               height: 1,
               thickness: 1,
-              color: over ? context.pal.line : tone.withValues(alpha: 0.16),
+              color: over
+                  ? context.pal.line
+                  : context.pal.statusMark(tone).withValues(alpha: 0.16),
             ),
             const SizedBox(height: 13),
             Row(

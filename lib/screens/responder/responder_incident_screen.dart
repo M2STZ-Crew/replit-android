@@ -19,7 +19,6 @@ import '../../models/field_ops.dart'
         SentRequest,
         helpWhere;
 import '../../models/fleet_unit.dart';
-import '../../models/water_source.dart';
 import '../../navigation/routing_service.dart';
 import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
@@ -37,8 +36,7 @@ import '../../widgets/field_ops.dart'
         requestMetas,
         requestRecipientLine,
         showArrivalSheet,
-        showRequestSheet,
-        showWaterReadingSheet;
+        showRequestSheet;
 import '../../widgets/map_marker.dart' show MapMarkerKind;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
@@ -53,6 +51,8 @@ import '../../models/fire_code_rules.dart';
 import '../../widgets/code_confirm_sheet.dart';
 import '../coordinator/codes_tab.dart';
 import '../../widgets/alarm_status_banner.dart';
+import '../../widgets/toast.dart';
+import '../../widgets/used_water_row.dart';
 
 /// One Area, as a responder sees it (REPLIT (MAIN) 07).
 ///
@@ -423,7 +423,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     if (!_mayDecline(area)) return _markArrived(area);
     final where = await _nearStreet(area);
     if (!mounted) return;
-    final choice = await showArrivalSheet(context, eyebrow: where);
+    final choice = await showArrivalSheet(
+      context,
+      eyebrow: '$where · ${clockText(DateTime.now())}',
+    );
     if (!mounted || choice == null) return;
     if (choice == ArrivalChoice.noFire) return _declineHere(area);
     ArrivalAnswers.thereIsAFire(area.id);
@@ -500,15 +503,15 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     }
   }
 
-  void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(m, tone);
 
   // ----------------------------------------------------------- actions ---
   Future<void> _action(Future<Object?> Function() call, String done) async {
     setState(() => _busy = true);
     try {
       await call();
-      if (mounted) _toast(done);
+      if (mounted) _toast(done, ToastTone.success);
     } on ApiException catch (e) {
       // Refused because the screen was behind (someone acted first): the
       // read below shows what is true now.
@@ -575,7 +578,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       await _api.selfDispatch(widget.incidentId);
       await _load(silent: true);
       if (!mounted) return;
-      _toast(t('You are going. Your location is shared while you go.'));
+      _toast(
+        t('You are going. Your location is shared while you go.'),
+        ToastTone.success,
+      );
       setState(() => _busy = false);
       await _navigate();
     } on ApiException catch (e) {
@@ -673,7 +679,12 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     setState(() => _pressing = true);
     try {
       await _api.pressFireCode(id, areaId: widget.incidentId);
-      if (mounted) _toast(t('{label} sent to command.', {'label': label}));
+      if (mounted) {
+        _toast(
+          t('{label} sent to command.', {'label': label}),
+          ToastTone.success,
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -755,7 +766,12 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       if (level == null) {
         if (waiting == null) return;
         await _api.cancelAlarmRequest(waiting.id);
-        if (mounted) _toast(t('Escalation taken back. BFP no longer sees it.'));
+        if (mounted) {
+          _toast(
+            t('Escalation taken back. BFP no longer sees it.'),
+            ToastTone.success,
+          );
+        }
         return;
       }
       await _api.createAlarmRequest(
@@ -768,6 +784,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           t('Asked BFP for {alarmWord}. You are told when they answer.', {
             'alarmWord': alarmWord(level),
           }),
+          ToastTone.success,
         );
       }
     } on ApiException catch (e) {
@@ -823,7 +840,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       type: type,
       eyebrow: [
         '${area.name} — ${t('On scene')}',
-        if (area.fireType case final fire?) fire.type.label,
+        if (area.fireType case final fire?) t(fire.type.label),
       ].join(' · '),
       recipient: requestRecipientLine(),
       describeError: (e) => e is ApiException ? e.message : null,
@@ -846,64 +863,14 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   /// "Used a hydrant?": the water sources within 1 km of the fire, nearest
   /// first, then how much is left in the one the unit drew from.
   Future<void> _recordWater(AreaView area) async {
-    var failed = 0;
-    Future<List<WaterSource>> layer(WaterKind kind) async {
-      try {
-        final rows = await switch (kind) {
-          WaterKind.hydrant => _api.getHydrants(),
-          WaterKind.cistern => _api.getUndergroundCisterns(),
-          WaterKind.water => _api.getBodiesOfWater(),
-        };
-        return [
-          for (final r in rows.whereType<Map<String, dynamic>>())
-            ?WaterSource.from(kind, r),
-        ];
-      } catch (_) {
-        failed++;
-        return const [];
-      }
-    }
-
-    final all = [
-      for (final list in await Future.wait([
-        for (final kind in WaterKind.values) layer(kind),
-      ]))
-        ...list,
-    ];
-    if (!mounted) return;
-    if (failed == WaterKind.values.length) {
-      _toast(t('Could not load the water sources. Check your signal.'));
-      return;
-    }
-    final fire = area.centre;
-    final from = fire ?? _here;
-    final List<WaterSource> sources;
-    if (from == null) {
-      sources = all.take(8).toList();
-    } else {
-      final metres = {for (final s in all) s.id: metresBetween(from, s.point)};
-      sources =
-          (all.where((s) => metres[s.id]! <= 1000).toList()
-                ..sort((a, b) => metres[a.id]!.compareTo(metres[b.id]!)))
-              .take(8)
-              .toList();
-    }
-    final saved = await showWaterReadingSheet(
+    final saved = await recordUsedWater(
       context,
-      sources: sources,
-      fire: fire,
-      describeError: (e) => e is ApiException ? e.message : null,
-      onSave: (source, pct, note) async {
-        await _api.recordWaterLevel(
-          widget.incidentId,
-          sourceType: source.kind.readingType,
-          sourceId: source.id,
-          levelPct: pct,
-          note: note,
-        );
-      },
+      api: _api,
+      incidentId: widget.incidentId,
+      fire: area.centre,
+      here: _here,
     );
-    if (saved == null || !mounted) return;
+    if (!saved || !mounted) return;
     _showBanner(t('Water level saved for the CIAR'));
   }
 
@@ -1062,7 +1029,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             'formatDistance': formatDistance(metresBetween(here, centre)),
           });
     // The server's full place (v1.12.45), else the phone's lookup.
-    final subtitle = [?(area.placeLine ?? place.line), ?away].join(' — ');
+    final subtitle = [?(area.address ?? place.line), ?away].join(' — ');
     final reported = area.reportedAt;
     final asked = askedFor(area.requested);
     final routing = routingLabel(
@@ -1234,7 +1201,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         _header(
           eyebrow: [
             '${area.name} — ${LifecycleChip.word(_status)}',
-            if (area.fireType case final fire? when !over) fire.type.label,
+            if (area.fireType case final fire? when !over) t(fire.type.label),
           ].join(' · '),
           title: title,
           subtitle: subtitle.isEmpty ? null : subtitle,
@@ -1302,16 +1269,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             ),
             if (_fireCrew) ...[
               const SizedBox(height: 12),
-              ListRow(
-                key: const ValueKey('used-a-hydrant'),
-                leading: const IconPlate(AppIcons.fireHydrant),
-                title: t('Used a hydrant?'),
-                subtitle: t(
-                  'Update how much water is left — it goes into the CIAR',
-                ),
-                chevron: true,
-                onTap: () => _recordWater(area),
-              ),
+              UsedWaterRow(onTap: () => _recordWater(area)),
             ],
           ],
           const SizedBox(height: 16),
@@ -1401,8 +1359,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         .firstOrNull;
     final arrived = mine ?? area.at('arrived_at');
     final out = area.at('resolved_at');
-    final closed = _status == 'closed';
-    final filed = area.at('closed_at');
+    final filed = _status == 'closed' || area.ciarPending;
     return [
       ProgressStep(
         state: arrived == null ? ProgressState.pending : ProgressState.done,
@@ -1418,7 +1375,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       ProgressStep(
         state: out == null ? ProgressState.pending : ProgressState.done,
         title: out == null
-            ? t('Fire out')
+            ? LifecycleChip.word('fire_out')
             : t('Fire out {clockText}', {'clockText': clockText(out)}),
         detail: out == null
             ? t('The Captain calls it on scene')
@@ -1434,13 +1391,11 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             : t('Your location is no longer shared'),
       ),
       ProgressStep(
-        state: closed ? ProgressState.done : ProgressState.pending,
-        title: closed && filed != null
-            ? t('Post-incident report {clockText}', {
-                'clockText': clockText(filed),
-              })
-            : t('Post-incident report'),
-        detail: t('The Captain files it for the whole team — not yours to do'),
+        state: filed ? ProgressState.done : ProgressState.pending,
+        title: t('Post-incident report'),
+        detail: filed
+            ? t('Sent by the Captain, for the whole team')
+            : t('The Captain files it for the whole team — not yours to do'),
       ),
     ];
   }
@@ -1530,7 +1485,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           pal.ok,
           t('Fire is out'),
           t('Tell command — the Captain marks it'),
-          () => _pressCode('FC-3', t('Fire out')),
+          () => _pressCode('FC-3', LifecycleChip.word('fire_out')),
         ),
     ];
   }

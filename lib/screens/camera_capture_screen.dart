@@ -20,6 +20,7 @@ import 'sos_report_screen.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
+import '../widgets/toast.dart';
 
 /// A photo taken again from the report screen, with the place it names.
 typedef RetakenPhoto = ({List<int> bytes, String? address});
@@ -37,7 +38,10 @@ typedef RetakenPhoto = ({List<int> bytes, String? address});
 /// The design's "Skip the photo" affordance is not offered: the server rejects
 /// a report without one, and the photo is what it cross-references against the
 /// device fix. A button that cannot work is worse than no button.
-class CameraCaptureScreen extends StatefulWidget {
+///
+/// A viewfinder stays dark on the light ground too (as [IdCameraScreen]'s):
+/// what is drawn over it always takes the dark palette.
+class CameraCaptureScreen extends StatelessWidget {
   const CameraCaptureScreen({super.key, this.retake = false});
 
   /// Opened from the report screen to replace its photo: the capture pops
@@ -46,10 +50,20 @@ class CameraCaptureScreen extends StatefulWidget {
   final bool retake;
 
   @override
-  State<CameraCaptureScreen> createState() => _CameraCaptureScreenState();
+  Widget build(BuildContext context) =>
+      DarkGround(child: _CameraCapture(retake: retake));
 }
 
-class _CameraCaptureScreenState extends State<CameraCaptureScreen>
+class _CameraCapture extends StatefulWidget {
+  const _CameraCapture({required this.retake});
+
+  final bool retake;
+
+  @override
+  State<_CameraCapture> createState() => _CameraCaptureState();
+}
+
+class _CameraCaptureState extends State<_CameraCapture>
     with WidgetsBindingObserver {
   List<CameraDescription> _cameras = [];
   CameraController? _controller;
@@ -130,7 +144,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
       final cams = await availableCameras();
       if (cams.isEmpty) {
         if (mounted) {
-          setState(() => _camError = 'No camera found on this device.');
+          setState(() => _camError = t('No camera found on this device.'));
         }
         return;
       }
@@ -147,7 +161,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         );
       }
     } catch (_) {
-      if (mounted) setState(() => _camError = 'Camera unavailable.');
+      if (mounted) setState(() => _camError = t('Camera unavailable.'));
     }
   }
 
@@ -225,9 +239,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: context.pal.live),
-    );
+    ScaffoldMessenger.of(context).toast(message, ToastTone.error);
   }
 
   // ------------------------------------------------------------ actions ---
@@ -437,17 +449,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
         !_camReady ||
         !c.value.isInitialized ||
         c.value.previewSize == null) {
-      // The viewfinder's place while the camera starts; dark on either
-      // ground, as the viewfinder is.
+      // The viewfinder's place while the camera starts.
       return ColoredBox(
         color: Colors.black,
-        child: Theme(
-          data: buildAppTheme(),
-          child: LoadingView(
-            label: t('Starting the camera'),
-            mark: false,
-            scrollable: false,
-          ),
+        child: LoadingView(
+          label: t('Starting the camera'),
+          mark: false,
+          scrollable: false,
         ),
       );
     }
@@ -565,7 +573,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
                 const SizedBox(height: 5),
                 Text(
                   _position == null && problem != null
-                      ? '$problem Tap to retry.'
+                      ? t('{problem} Tap to retry.', {'problem': problem})
                       : _coords(),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -598,6 +606,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           _circleButton(
             _torch ? AppIcons.flashOn : AppIcons.flashOff,
             _toggleFlash,
+            label: _torch ? t('Turn the flash off') : t('Turn the flash on'),
             active: _torch,
           ),
           // What the LIT tutorial lights for its photo.
@@ -609,6 +618,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
           _circleButton(
             AppIcons.cameraswitch,
             _cameras.length < 2 ? null : _flip,
+            label: t('Switch camera'),
           ),
         ],
       ),
@@ -618,28 +628,34 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
   Widget _circleButton(
     IconData icon,
     VoidCallback? onTap, {
+    required String label,
     bool active = false,
   }) {
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: label,
+      enabled: onTap != null,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Opacity(
-        opacity: onTap == null ? 0.4 : 1,
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: active
-                ? context.pal.accent.withValues(alpha: 0.18)
-                : context.pal.glass,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: active ? context.pal.accent : context.pal.line,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? AppColors.disabledOpacity : 1,
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: active ? context.pal.selectedFill : context.pal.glass,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: active ? context.pal.selectedEdge : context.pal.line,
+              ),
             ),
-          ),
-          child: Icon(
-            icon,
-            color: active ? context.pal.accent : context.pal.onBackground,
-            size: 21,
+            child: AppIcon(
+              icon,
+              color: active ? context.pal.accent : context.pal.onBackground,
+              size: 21,
+            ),
           ),
         ),
       ),
@@ -673,14 +689,7 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
             ),
             child: _capturing
                 ? const Center(
-                    child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: AppColors.accentText,
-                      ),
-                    ),
+                    child: Spinner(size: 24, color: AppColors.accentText),
                   )
                 : const SizedBox.shrink(),
           ),

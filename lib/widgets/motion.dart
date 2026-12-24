@@ -7,9 +7,8 @@ import '../theme.dart';
 /// Every duration on screen comes from here, so the one rule that matters —
 /// the phone's "remove animations" setting — is honoured in one place. Under
 /// reduced motion nothing moves: presses and sheets snap, decorative fades
-/// stop, and a state change is at most a 150 ms cross-fade. Spinners and
-/// progress rings keep turning, because they report state rather than
-/// decorate it.
+/// stop, and a state change is at most a 150 ms cross-fade. A spinner stays
+/// still too: the words beside it carry the state (Figma Spinner, 380:2).
 @immutable
 class Motion {
   const Motion._(this.reduced);
@@ -110,7 +109,7 @@ const double kSheetMaxHeight = 0.9;
 
 /// [showModalBottomSheet] with the design's sheet timing — 280 ms in,
 /// decelerating; 200 ms out, accelerating; a snap under reduced motion —
-/// over the scrim (color/surface/scrim, black at 64 %).
+/// over the scrim (color/surface/scrim).
 ///
 /// Every drawer stops below the status bar and at [kSheetMaxHeight] of the
 /// screen (v1.12.59; 22 Nov 2026: "fire code drawer slider can be slide down
@@ -144,7 +143,7 @@ Future<T?> showAppSheet<T>({
   enableDrag: enableDrag,
   useRootNavigator: useRootNavigator,
   constraints: constraints,
-  barrierColor: AppColors.scrim,
+  barrierColor: context.pal.scrim,
   sheetAnimationStyle: Motion.of(context).sheet,
 );
 
@@ -159,6 +158,6 @@ Future<T?> showAppDialog<T>({
   builder: builder,
   barrierDismissible: barrierDismissible,
   useRootNavigator: useRootNavigator,
-  barrierColor: AppColors.scrim,
+  barrierColor: context.pal.scrim,
   animationStyle: Motion.of(context).sheet,
 );

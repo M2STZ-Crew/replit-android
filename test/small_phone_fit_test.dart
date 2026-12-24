@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:replit/api/api_client.dart';
+import 'package:replit/models/area_view.dart';
 import 'package:replit/models/guide_article.dart';
 import 'package:replit/screens/call_screen.dart';
 import 'package:replit/screens/change_password_screen.dart';
@@ -26,12 +28,16 @@ import 'package:replit/screens/profile_screen.dart';
 import 'package:replit/screens/register_screen.dart';
 import 'package:replit/screens/signed_in_elsewhere_screen.dart';
 import 'package:replit/screens/bfp/bfp_alarm_requests_screen.dart';
+import 'package:replit/screens/coordinator/add_water_screen.dart';
 import 'package:replit/screens/coordinator/area_decision_screen.dart';
+import 'package:replit/screens/responder/decline_report_screen.dart';
 import 'package:replit/screens/responder/responder_incident_screen.dart';
-import 'package:replit/screens/subadmin/ai_summaries_screen.dart';
+import 'package:replit/screens/subadmin/add_responder_screen.dart';
+import 'package:replit/screens/subadmin/incident_record_screen.dart';
+import 'package:replit/screens/subadmin/incident_records_screen.dart';
 import 'package:replit/screens/subadmin/pending_reports_screen.dart';
 import 'package:replit/screens/subadmin/post_incident_report_screen.dart';
-import 'package:replit/screens/subadmin/report_filed_screen.dart';
+import 'package:replit/screens/subadmin/report_sent_screen.dart';
 import 'package:replit/screens/subadmin/subadmin_incident_command_screen.dart';
 import 'package:replit/screens/subadmin/team_screen.dart';
 import 'package:replit/theme.dart';
@@ -88,13 +94,32 @@ void main() {
         SubAdminIncidentCommandScreen(areaId: 'a1', me: chief, api: offline()),
     'responder: incident': () =>
         ResponderIncidentScreen(incidentId: 'a1', myId: 'u1', api: offline()),
-    'chief: AI summaries': () => AiSummariesScreen(me: chief, api: offline()),
+    'chief: incident records': () => IncidentRecordsScreen(api: offline()),
+    'chief: incident record': () =>
+        IncidentRecordScreen(areaId: 'a1', api: offline()),
     'chief: pending reports': () => PendingReportsScreen(api: offline()),
     'chief: post-incident report': () =>
         PostIncidentReportScreen(areaId: 'a1', api: offline()),
-    'chief: report filed': () =>
-        ReportFiledScreen(areaId: 'a1', api: offline()),
+    'chief: report sent': () => ReportSentScreen(areaId: 'a1', api: offline()),
     'chief: team': () => TeamScreen(me: chief, api: offline()),
+    'chief: add a responder': () => AddResponderScreen(
+      api: offline(),
+      organisation: 'BFP Pasay City Fire Station',
+    ),
+    'chief: add a water source': () => AddWaterScreen(
+      api: offline(),
+      agency: 'Bureau of Fire Protection',
+      start: const LatLng(14.5378, 121.0014),
+    ),
+    'on scene: decline report': () => DeclineReportScreen(
+      area: AreaView({
+        'id': 'a1',
+        'designation': 'Near Taft Avenue corner Gil Puyat Avenue',
+      }),
+      api: offline(),
+      street: 'Taft Avenue corner Gil Puyat Avenue',
+      place: 'Taft Avenue corner Gil Puyat Avenue, Barangay 41',
+    ),
     'BFP: alarm requests': () => BfpAlarmRequestsScreen(api: offline()),
     'notifications, server down': () => NotificationsScreen(api: offline()),
     'notification settings': () => const NotificationSettingsScreen(),

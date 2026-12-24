@@ -15,6 +15,7 @@ import '../subadmin/coordinator_nav.dart';
 import '../../widgets/loading.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/no_emoji.dart';
+import '../../widgets/toast.dart';
 
 /// BFP's alarm request queue: Fire Volunteer coordinators (and their
 /// responders) ask BFP to raise an Area's alarm; a BFP Coordinator sets the
@@ -130,8 +131,8 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
     return list;
   }
 
-  void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(m, tone);
 
   // ------------------------------------------------------------ actions ---
   Future<void> _set(AlarmRequest r) async {
@@ -200,7 +201,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
     setState(() => _busyId = r.id);
     try {
       await call();
-      if (mounted) _toast(done);
+      if (mounted) _toast(done, ToastTone.success);
     } on ApiException catch (e) {
       // Answered on another phone, or the Area moved on: say what the
       // server said, and show the queue as it is now.

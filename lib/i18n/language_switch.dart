@@ -89,6 +89,7 @@ class _Segment extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
@@ -96,9 +97,11 @@ class _Segment extends StatelessWidget {
           duration: Motion.of(context).state,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? pal.accent.withValues(alpha: 0.16) : null,
+            color: selected ? pal.selectedFill : null,
             borderRadius: BorderRadius.circular(AppRadius.control - 3),
-            border: selected ? Border.all(color: pal.accent, width: 1.5) : null,
+            border: selected
+                ? Border.all(color: pal.selectedEdge, width: 1.5)
+                : null,
           ),
           child: Text(
             label,

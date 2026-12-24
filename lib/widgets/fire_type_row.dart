@@ -10,6 +10,7 @@ import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'field_ops.dart';
 import 'staff_shell.dart' show StaffAccount;
+import 'toast.dart';
 
 /// "What's burning?" on a live incident (PRD v14 §4.5.3; Figma C11 / R09,
 /// C18 / R08b): once a fire team is on scene it is asked, and it stays asked
@@ -54,18 +55,23 @@ class FireTypeRow extends StatelessWidget {
   }
 }
 
-/// Who said what is burning, and when (Figma RES-09): "Fire type set by you
-/// · 9:49 PM"; another team's person by name, then their team.
-String fireTypeSetLine(AreaView area) {
+/// Who said what is burning: "you", or the person by name, then their team.
+/// Empty when it is not on record.
+String fireTypeSetter(AreaView area) {
   final name = (area.raw['fire_type_set_by_name'] as String?)?.trim();
   final team = area.fireTypeOrgName?.trim();
   final me = (StaffAccount.current?['full_name'] as String?)?.trim();
-  final who = name != null && name.isNotEmpty && name == me
+  return name != null && name.isNotEmpty && name == me
       ? t('you')
       : [
           if (name != null && name.isNotEmpty) name,
           if (team != null && team.isNotEmpty) team,
         ].join(', ');
+}
+
+/// Who said it, and when (Figma RES-09): "Fire type set by you · 9:49 PM".
+String fireTypeSetLine(AreaView area) {
+  final who = fireTypeSetter(area);
   final at = area.at('fire_type_set_at');
   return [
     who.isEmpty
@@ -131,21 +137,17 @@ Future<bool> askFireType(
   final messenger = ScaffoldMessenger.of(context);
   try {
     await api.setFireType(area.id, picked);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(t('Fire type set: {label}.', {'label': picked.label})),
-      ),
+    messenger.toast(
+      t('Fire type set: {label}.', {'label': picked.label}),
+      ToastTone.success,
     );
     return true;
   } on ApiException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    messenger.toast(e.message, ToastTone.error);
   } catch (_) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          t('Could not save the fire type. Check your connection.'),
-        ),
-      ),
+    messenger.toast(
+      t('Could not save the fire type. Check your connection.'),
+      ToastTone.error,
     );
   }
   return false;

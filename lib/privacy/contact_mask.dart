@@ -154,6 +154,7 @@ class ContactMaskToggle extends StatelessWidget {
           (false, false) => t('Hide mobile number'),
         },
         excludeSemantics: true,
+        onTap: () => ContactMask.toggle(field),
         child: InkResponse(
           key: ValueKey('contact-mask-${field.name}'),
           onTap: () => ContactMask.toggle(field),

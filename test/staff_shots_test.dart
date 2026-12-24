@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:replit/location/live_position.dart';
 import 'package:replit/api/api_client.dart';
+import 'package:replit/i18n/i18n.dart';
 import 'package:replit/location/closed_alerts.dart';
 import 'package:replit/location/place_names.dart';
 import 'package:replit/location/responder_tracker.dart';
@@ -28,6 +29,7 @@ import 'package:replit/theme.dart';
 import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
+import 'drawing_words.dart';
 import 'real_font.dart';
 
 /// A location service at Pasay City centre that never moves.
@@ -394,6 +396,10 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({ClosedAlerts.offeredKey: true});
+    LanguageChoice.current.value = Platform.environment['SHOTS_LANG'] == 'tl'
+        ? AppLanguage.tl
+        : AppLanguage.en;
+    addTearDown(() => LanguageChoice.current.value = AppLanguage.en);
     GeolocatorPlatform.instance = _StillGeo(
       Position(
         latitude: 14.5378,
@@ -436,10 +442,7 @@ void main() {
     int frames = 12,
     Future<void> Function(WidgetTester tester)? act,
   }) async {
-    tester.view.physicalSize = const Size(804, 1748);
-    tester.view.devicePixelRatio = 2;
-    tester.view.padding = const FakeViewPadding(top: 88, bottom: 40);
-    tester.view.viewPadding = const FakeViewPadding(top: 88, bottom: 40);
+    drawingPhone(tester);
     addTearDown(tester.view.reset);
     final c = client ?? api();
     ResponderTracker.instance.api = c;
@@ -482,6 +485,7 @@ void main() {
       final file = File('$out/${name}_${light ? 'light' : 'dark'}.png');
       file.writeAsBytesSync(bytes!.buffer.asUint8List());
     });
+    writeWords('$out/${name}_${light ? 'light' : 'dark'}.txt');
     await ResponderTracker.instance.stop();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -504,7 +508,7 @@ void main() {
   );
 
   Future<void> fillDecline(WidgetTester tester) async {
-    await tester.tap(find.text('Other'));
+    await tester.tap(said('Other'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(
       find.byType(TextField),
@@ -512,7 +516,7 @@ void main() {
       'No fire in any house.',
     );
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('SEND DECLINE REPORT'));
+    await tester.tap(said('Send decline report', caps: true));
   }
 
   for (final light in [false, true]) {
@@ -527,7 +531,7 @@ void main() {
         client: api(areas: arrivals(), dispatches: [mine('active')]),
         light: light,
         act: (tester) async {
-          final here = find.text('I’M AT THE SCENE');
+          final here = said('I’m at the scene', caps: true);
           await tester.ensureVisible(here.first);
           await tester.tap(here.first);
         },
@@ -551,7 +555,7 @@ void main() {
         'r15v_decline_missing',
         decline,
         light: light,
-        act: (tester) => tester.tap(find.text('SEND DECLINE REPORT')),
+        act: (tester) => tester.tap(said('Send decline report', caps: true)),
       );
     });
     testWidgets('r16 close as declined ($mode)', skip: skip, (tester) async {
@@ -574,7 +578,7 @@ void main() {
           for (var i = 0; i < 6; i++) {
             await tester.pump(const Duration(milliseconds: 100));
           }
-          await tester.tap(find.text('YES, CLOSE AS DECLINED'));
+          await tester.tap(said('Yes, close as declined', caps: true));
           for (var i = 0; i < 4; i++) {
             await tester.pump(const Duration(milliseconds: 100));
             await tester.runAsync(
@@ -631,7 +635,7 @@ void main() {
         (c) => brief(c, 'a1'),
         light: light,
         act: (tester) async {
-          final go = find.text('I AM GOING');
+          final go = said('I am going', caps: true);
           await tester.ensureVisible(go.first);
           await tester.tap(go.first);
         },
@@ -706,7 +710,7 @@ void main() {
         (c) => ResponderShell(me: responder, api: c, startOn: ResponderTab.map),
         light: light,
         act: (tester) async {
-          await tester.tap(find.text('REPORT A FIRE'));
+          await tester.tap(said('Report a fire', caps: true));
           for (var i = 0; i < 6; i++) {
             await tester.pump(const Duration(milliseconds: 100));
             await tester.runAsync(
@@ -764,7 +768,7 @@ void main() {
         light: light,
         act: (tester) async {
           // Clear of the nav bar, which the tab draws under.
-          final row = find.text('What you can do');
+          final row = said('What you can do');
           await Scrollable.ensureVisible(
             tester.element(row.first),
             alignment: 0.4,
@@ -882,7 +886,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.text('High'));
+          await tester.tap(said('High'));
           await tester.pump(const Duration(milliseconds: 300));
           FocusManager.instance.primaryFocus?.unfocus();
         },
@@ -905,9 +909,9 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.text('High'));
+          await tester.tap(said('High'));
           await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.text('SEND REQUEST'));
+          await tester.tap(said('Send request', caps: true));
           for (var i = 0; i < 6; i++) {
             await tester.pump(const Duration(milliseconds: 100));
             await tester.runAsync(

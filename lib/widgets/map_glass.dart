@@ -41,3 +41,63 @@ abstract final class MapGlass {
     return pal.glassOverlay;
   }
 }
+
+/// The map's blur behind a glass panel, or none when the panel is solid
+/// (the accessibility setting for more contrast, see [MapGlass]).
+class MapBlur extends StatelessWidget {
+  const MapBlur({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MapGlass.blurs(context)
+      ? BackdropFilter.grouped(filter: MapGlass.blur, child: child)
+      : child;
+}
+
+/// A glass card over a map: its fill, its blur and its hairline.
+class MapGlassPanel extends StatelessWidget {
+  const MapGlassPanel({
+    super.key,
+    required this.child,
+    this.radius = AppRadius.panel,
+    this.padding = EdgeInsets.zero,
+    this.color,
+    this.edge,
+    this.height,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+
+  /// Defaults to [MapGlass.glass].
+  final Color? color;
+
+  /// Defaults to the palette's hairline.
+  final Color? edge;
+
+  /// The least height. The panel grows past it with its text: at 1.5 times
+  /// the system font size a fixed height would cut the second line off.
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius: shape,
+      child: MapBlur(
+        child: Container(
+          constraints: BoxConstraints(minHeight: height ?? 0),
+          padding: padding,
+          decoration: BoxDecoration(
+            color: color ?? MapGlass.glass(context),
+            borderRadius: shape,
+            border: Border.all(color: edge ?? context.pal.line),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

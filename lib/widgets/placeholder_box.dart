@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'app_icon.dart';
 import 'app_icons.dart';
 
 /// A neutral placeholder for images, logos, avatars, etc.
@@ -45,7 +46,7 @@ class PlaceholderBox extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: context.pal.faint, size: side * 0.28),
+            AppIcon(icon, color: context.pal.faint, size: side * 0.28),
             if (label.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(label, style: context.type.eyebrow),

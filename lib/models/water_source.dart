@@ -46,6 +46,13 @@ enum WaterKind {
     water => 'body_of_water',
     cistern => 'cistern',
   };
+
+  /// The kind a water reading names.
+  static WaterKind ofReading(String type) => switch (type) {
+    'cistern' => cistern,
+    'body_of_water' => water,
+    _ => hydrant,
+  };
 }
 
 /// A hydrant's or cistern's status, in the words of 19 Nov 2026: working,
@@ -90,6 +97,31 @@ enum WaterStatus {
 
   /// Whether a crew can count on it: only Working.
   bool get usable => this == operational;
+}
+
+/// How much water a source had left when a unit last drew from it at a fire,
+/// in 5 % steps (backend v1.12.57).
+class RecordedLevel {
+  const RecordedLevel({required this.pct, required this.at, this.by});
+
+  /// Null when the row has no level or no time.
+  static RecordedLevel? from(Object? row) {
+    if (row is! Map) return null;
+    final pct = row['level_pct'];
+    final at = DateTime.tryParse('${row['recorded_at']}');
+    if (pct is! num || at == null) return null;
+    return RecordedLevel(
+      pct: pct.toInt().clamp(0, 100),
+      at: at.toLocal(),
+      by: WaterSource._text(row['organization_name']),
+    );
+  }
+
+  final int pct;
+  final DateTime at;
+
+  /// The organisation whose unit recorded it.
+  final String? by;
 }
 
 /// One water source, with its record as the server sent it.
@@ -146,6 +178,24 @@ class WaterSource {
   String? get checkedBy =>
       _text(row['checked_by_org']) ?? _text(row['checked_by_name']);
 
+  /// The last three levels recorded here, newest first; none on a server
+  /// before v1.12.57, or where no unit has drawn water yet.
+  List<RecordedLevel> get levels => [
+    if (row['levels'] case final List<dynamic> rows)
+      for (final r in rows) ?RecordedLevel.from(r),
+  ];
+
+  /// The newest of the two ways a source is checked: its status set on the
+  /// ground, or a level recorded at a fire.
+  ({DateTime at, String? by})? get lastCheck {
+    final level = levels.firstOrNull;
+    final set = checkedAt;
+    if (level != null && (set == null || level.at.isAfter(set))) {
+      return (at: level.at, by: level.by);
+    }
+    return set == null ? null : (at: set, by: checkedBy);
+  }
+
   /// Checked on the ground in the last 6 months (backend v1.12.46); gray on
   /// every map until then.
   bool get verified => row['verified'] == true;
@@ -156,6 +206,17 @@ class WaterSource {
     WaterKind.hydrant => code ?? kind.noun,
     _ => name ?? code ?? kind.noun,
   };
+
+  /// What a list calls it: its name or its code with the street it stands
+  /// on, "H-074 · Taft Avenue". Most hydrants have neither, only a city.
+  String get listTitle {
+    final code = this.code;
+    final name = this.name;
+    if (name != null) return code == null ? name : '$code · $name';
+    final parts = address?.split(',') ?? const <String>[];
+    final street = parts.length > 1 ? parts.first.trim() : '';
+    return [code ?? kind.noun, if (street.isNotEmpty) street].join(' · ');
+  }
 
   static String? _text(Object? value) {
     if (value is! String) return null;

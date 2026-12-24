@@ -131,7 +131,7 @@ void main() {
     ) async {
       await sheet(tester, {...area, 'fire_type': null});
       expect(find.text('What is burning comes first'), findsOneWidget);
-      expect(find.byType(RadioRow), findsNothing);
+      expect(find.byType(PickChip), findsNothing);
     });
 
     testWidgets('once they have, the levels are offered', (tester) async {
@@ -142,7 +142,7 @@ void main() {
         'alarm_level': 'positive_fire_alarm',
       });
       expect(find.text('What is burning comes first'), findsNothing);
-      expect(find.byType(RadioRow), findsWidgets);
+      expect(find.byType(PickChip), findsWidgets);
     });
 
     testWidgets('an older server that sends no fire type is not locked', (

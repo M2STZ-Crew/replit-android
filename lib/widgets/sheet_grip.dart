@@ -131,10 +131,14 @@ class SheetGrip extends StatelessWidget {
 /// v1.12.59 (22 Nov 2026; answered "All drawers + X"): in a drawer that may
 /// be dismissed, Close sits at the top right for anyone who can't swipe, and
 /// a pull down at the top of the list slides the drawer away ([SheetScroll]).
+///
+/// v2.0.2: a long drawer's [head] stays under the handle too, with Close
+/// as a button beside it (Figma COO-11b).
 class FrozenHandleSheet extends StatelessWidget {
   const FrozenHandleSheet({
     super.key,
     required this.children,
+    this.head,
     this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
     this.handlePadding = const EdgeInsets.only(top: 10, bottom: 16),
     this.handleColor,
@@ -142,6 +146,10 @@ class FrozenHandleSheet extends StatelessWidget {
   });
 
   final List<Widget> children;
+
+  /// The drawer's heading, kept in view while [children] scroll under it.
+  final Widget? head;
+
   final EdgeInsets padding;
   final EdgeInsets handlePadding;
 
@@ -160,7 +168,7 @@ class FrozenHandleSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _SheetTop(padding: handlePadding, color: handleColor),
+        _SheetTop(padding: handlePadding, color: handleColor, head: head),
         Flexible(
           child: SheetScroll(
             padding: padding,
@@ -179,10 +187,11 @@ class FrozenHandleSheet extends StatelessWidget {
 /// The handle and, where the drawer may be dismissed, Close. All of it takes
 /// the drag, not only the 4 px pill.
 class _SheetTop extends StatelessWidget {
-  const _SheetTop({required this.padding, this.color});
+  const _SheetTop({required this.padding, this.color, this.head});
 
   final EdgeInsets padding;
   final Color? color;
+  final Widget? head;
 
   @override
   Widget build(BuildContext context) {
@@ -203,6 +212,36 @@ class _SheetTop extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
             ),
           );
+    if (head case final head?) {
+      return ColoredBox(
+        color: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(child: handle),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: head),
+                  if (closable) ...[
+                    const SizedBox(width: 12),
+                    Tooltip(
+                      message: t('Close'),
+                      excludeFromSemantics: true,
+                      child: BackWell.close(key: FrozenHandleSheet.closeKey),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ColoredBox(
       color: Colors.transparent,
       child: closable
@@ -227,7 +266,7 @@ class _SheetTop extends StatelessWidget {
                         width: kMinInteractiveDimension,
                         height: kMinInteractiveDimension,
                       ),
-                      icon: Icon(
+                      icon: AppIcon(
                         AppIcons.close,
                         size: 22,
                         color: context.pal.label,

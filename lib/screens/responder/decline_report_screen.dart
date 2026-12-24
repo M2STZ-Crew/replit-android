@@ -14,15 +14,18 @@ import '../../widgets/design.dart';
 import '../../widgets/field_ops.dart' show showDeclineConfirm;
 import '../../widgets/no_emoji.dart';
 import '../quick_photo_screen.dart';
+import '../../widgets/toast.dart';
 
 /// Opens the decline report for [area] (Figma J4). Completes with true only
-/// once the incident is declined and its unit has pressed Back to Duty.
+/// once the incident is declined and its unit has pressed Back to Duty (a
+/// Coordinator, Back to Queue: [toQueue], where they land).
 Future<bool> openDeclineReport(
   BuildContext context, {
   required AreaView area,
   required ApiClient api,
   String? street,
   String? place,
+  bool toQueue = false,
 }) async {
   final declined = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -31,6 +34,7 @@ Future<bool> openDeclineReport(
         api: api,
         street: street,
         place: place,
+        toQueue: toQueue,
       ),
     ),
   );
@@ -52,6 +56,7 @@ class DeclineReportScreen extends StatefulWidget {
     required this.api,
     this.street,
     this.place,
+    this.toQueue = false,
   });
 
   final AreaView area;
@@ -62,6 +67,9 @@ class DeclineReportScreen extends StatefulWidget {
 
   /// "F. Victor Street, Barangay 76": the header's address line.
   final String? place;
+
+  /// The receipt leads to the Coordinator's Queue (COO-21c), not to Duty.
+  final bool toQueue;
 
   @override
   State<DeclineReportScreen> createState() => _DeclineReportScreenState();
@@ -96,9 +104,8 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
   /// The server asks for at least three letters ("a few words").
   bool get _hasNarrative => _narrative.text.trim().length >= 3;
 
-  void _toast(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) =>
+      ScaffoldMessenger.of(context).toast(message, ToastTone.error);
 
   Future<void> _takePhoto() async {
     final bytes = await Navigator.of(context).push<Uint8List>(
@@ -177,6 +184,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
                     t('Send decline report'),
                     run: true,
                     busy: _sending,
+                    busyLabel: t('Sending…'),
                     onPressed: _sending ? null : _send,
                   ),
                 ],
@@ -184,7 +192,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
             : Padding(
                 padding: EdgeInsets.fromLTRB(24, 12, 24, 16 + inset),
                 child: AppButton(
-                  t('Back to duty'),
+                  widget.toQueue ? t('Back to queue') : t('Back to duty'),
                   run: true,
                   onPressed: () => Navigator.of(context).pop(true),
                 ),
@@ -199,7 +207,6 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
 
   // ------------------------------------------------ RES-15 / 15v the form ---
   Widget _form() {
-    final pal = context.pal;
     final noCategory = _tried && _category == null;
     final noNarrative = _tried && !_hasNarrative;
     final missing = (noCategory ? 1 : 0) + (noNarrative ? 1 : 0);
@@ -304,32 +311,15 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (noNarrative)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          AppIcons.warning,
-                          size: 14,
-                          color: pal.live,
+                FieldNote(
+                  noNarrative
+                      ? t('Say what you found — a few words is enough.')
+                      : t(
+                          'Every organisation that saw this incident can '
+                          'read it.',
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          t('Say what you found — a few words is enough.'),
-                          style: context.type.detail.copyWith(color: pal.live),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text(
-                    t('Every organisation that saw this incident can read it.'),
-                    style: context.type.detail.copyWith(color: pal.label),
-                  ),
+                  wrong: noNarrative,
+                ),
                 const SizedBox(height: 16),
                 SectionHeader(t('Photo'), meta: t('Optional')),
                 const SizedBox(height: 12),

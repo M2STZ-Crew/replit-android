@@ -1,0 +1,312 @@
+import 'package:flutter/material.dart';
+
+import '../i18n/i18n.dart';
+import '../models/alarm_status.dart';
+import '../theme.dart';
+import 'alarm_status_banner.dart';
+import 'app_icon.dart';
+import 'design.dart' show CoralPlate;
+import 'map_glass.dart';
+import 'skeleton.dart';
+
+/// The cards every map screen shares (REPLIT (MAIN) 04 · Map place card and
+/// Area row): the resident's map, the Coordinator's and the Responder's.
+
+/// Where you are, or who you are, over a map (04 · Map place card): a 44 px
+/// coral plate, a name in capitals and one line under it.
+class MapPlaceCard extends StatelessWidget {
+  const MapPlaceCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.line,
+    this.lineColour,
+    this.finding = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String line;
+
+  /// The line's colour when it is a state ("Location sharing is on").
+  final Color? lineColour;
+
+  /// The place is still being found: a shimmering bar stands for the line.
+  final bool finding;
+
+  static const double _padding = 14;
+  static const double _plate = 44;
+
+  /// How tall it is at the phone's text size, for what a map draws under it.
+  static double heightOf(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double lines(TextStyle s) => scaler.scale(s.fontSize!) * s.height!;
+    final text = lines(AppText.subtitle) + 4 + lines(AppText.caption);
+    return 2 + 2 * _padding + (text > _plate ? text : _plate);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return MapGlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: _padding),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CoralPlate(icon, size: _plate, radius: AppRadius.control),
+          const SizedBox(width: 14),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.type.subtitle,
+                ),
+                const SizedBox(height: 4),
+                if (finding)
+                  const SkeletonShimmer(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 3),
+                      child: SkeletonBar(width: 150),
+                    ),
+                  )
+                else
+                  // The words are longer in one language than in the other:
+                  // the line shrinks a little before any of it is cut.
+                  LayoutBuilder(
+                    builder: (context, box) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth / 0.9,
+                        ),
+                        child: Text(
+                          line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.caption.copyWith(
+                            color: lineColour ?? pal.label,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One row of a map's sheet (04 · Area row): a 32 px plate, a name and a
+/// line under it, and what is true of it at the end.
+class MapRow extends StatelessWidget {
+  const MapRow({
+    super.key,
+    required this.icon,
+    required this.tint,
+    required this.title,
+    required this.line,
+    this.signal,
+    this.alarm,
+    this.edge,
+    this.onTap,
+  });
+
+  final IconData icon;
+
+  /// The plate's tone: [AppPalette.wellFor].
+  final Color tint;
+  final String title;
+  final String line;
+
+  /// At the end of the row: an [AreaSignal], or one word.
+  final Widget? signal;
+
+  /// A fire's alarm status, on its own line under the name (v1.12.60).
+  final AlarmStatus? alarm;
+  final Color? edge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final shape = BorderRadius.circular(AppRadius.card);
+    final alarm = this.alarm;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: shape,
+      child: InkWell(
+        borderRadius: shape,
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: pal.surface,
+            borderRadius: shape,
+            border: Border.all(color: edge ?? pal.line),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: pal.wellFor(tint),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: AppIcon(icon, size: 16, color: pal.onBackground),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // A corner's name takes two lines: which streets
+                        // meet is what tells two fires apart.
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.rowTitle.copyWith(
+                            height: 15 / 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          line,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.caption,
+                        ),
+                        if (alarm != null && alarm.known) ...[
+                          const SizedBox(height: 4),
+                          AlarmBadge(alarm),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (signal != null) ...[const SizedBox(width: 12), signal!],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a fire stands, at the end of its [MapRow]: its status, how many
+/// reported it, and the confidence they add up to as three short bars.
+class AreaSignal extends StatelessWidget {
+  const AreaSignal({
+    super.key,
+    required this.status,
+    required this.band,
+    required int this.reports,
+  });
+
+  /// Two fires side by side (Figma COO-07): the confidence in words, since
+  /// the reports are on the row's own line.
+  const AreaSignal.confidence({
+    super.key,
+    required this.status,
+    required this.band,
+  }) : reports = null;
+
+  /// The status in words: "On the way".
+  final String status;
+
+  /// The server's confidence band: high, medium or low.
+  final String? band;
+  final int? reports;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final style = context.type.eyebrow.copyWith(height: 12 / 10);
+    final filled = switch (band) {
+      'high' => 3,
+      'medium' => 2,
+      'low' => 1,
+      _ => 0,
+    };
+    final confidence = t(band ?? 'unknown');
+    final reports = this.reports;
+    final said = switch (reports) {
+      null => null,
+      1 => t('1 report'),
+      _ => t('{reports} reports', {'reports': reports}),
+    };
+    return Semantics(
+      label: [
+        status,
+        ?said,
+        t('{bandWord} confidence', {'bandWord': confidence}),
+      ].join(', '),
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            status.toUpperCase(),
+            style: style.copyWith(color: pal.accentInk),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            (said ?? confidence).toUpperCase(),
+            style: style.copyWith(color: pal.muted),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
+                Container(
+                  width: 9,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: i < filled ? pal.accent : pal.lineStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One word at the end of a [MapRow]: "QUEUED", "SPACE FOR 200".
+class MapRowWord extends StatelessWidget {
+  const MapRowWord(this.word, {super.key, this.colour});
+
+  final String word;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    word.toUpperCase(),
+    style: context.type.eyebrow.copyWith(
+      height: 12 / 10,
+      color: colour ?? context.pal.muted,
+    ),
+  );
+}

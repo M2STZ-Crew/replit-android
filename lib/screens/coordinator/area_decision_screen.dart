@@ -14,11 +14,14 @@ import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../directions_screen.dart';
+import '../subadmin/incident_record_screen.dart';
 import 'report_detail_screen.dart';
 import '../../widgets/loading.dart';
 import '../../widgets/no_emoji.dart';
+import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/alarm_status_banner.dart';
+import '../../widgets/toast.dart';
 
 /// An Area and the decision on it (06 · C04): where it is, how sure the
 /// system is and why, the summary, every report, and the one decision —
@@ -41,7 +44,8 @@ class AreaDecisionScreen extends StatefulWidget {
   final ApiClient? api;
 
   /// Show the Area in LIVE. Null outside the coordinator shell.
-  final void Function(String areaId)? onLive;
+  /// With [route], the road there opens over LIVE: this coordinator is going.
+  final void Function(String areaId, {bool route})? onLive;
 
   @override
   State<AreaDecisionScreen> createState() => _AreaDecisionScreenState();
@@ -134,12 +138,12 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
         setState(() => _summaryNotYours = true);
       }
     } catch (_) {
-      // The card says there is none; the reports are the record.
+      // Shown when it comes; the reports are the record.
     }
   }
 
-  void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(m, tone);
 
   // ----------------------------------------------------------- actions ---
 
@@ -169,12 +173,22 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
         _changed = true;
         if (choice.unit != null) await GoSheet.remember(choice.unit!);
         if (!mounted) return;
-        _toast(t('You are responding. Your location is shared while you go.'));
-        _goLive();
+        // COO-05 leads to COO-09. The road opening says it went through; a
+        // message would sit over Start.
+        if (widget.onLive == null) {
+          _toast(
+            t('You are responding. Your location is shared while you go.'),
+            ToastTone.success,
+          );
+        }
+        _goLive(route: true);
         return;
       }
       if (mounted) {
-        _toast(t('Accepted. Every agency asked for sees it acknowledged.'));
+        _toast(
+          t('Accepted. Every agency asked for sees it acknowledged.'),
+          ToastTone.success,
+        );
       }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -215,6 +229,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
             : t('{name} rejected. It has left the live feed.', {
                 'name': area.name,
               }),
+        ToastTone.success,
       );
       navigator.pop(true);
     } on ApiException catch (e) {
@@ -231,10 +246,10 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
     }
   }
 
-  void _goLive() {
+  void _goLive({bool route = false}) {
     final onLive = widget.onLive;
     Navigator.of(context).pop(true);
-    onLive?.call(widget.areaId);
+    onLive?.call(widget.areaId, route: route);
   }
 
   void _route() {
@@ -243,6 +258,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
     openRouteToArea(
       context,
       area,
+      choose: true,
       markArrived: _responding && area.status == 'en_route'
           ? () => _api.markArrived(widget.areaId)
           : null,
@@ -301,7 +317,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
     final eyebrow = [area.name, ?place.place?.split(',').first].join(' · ');
     final subtitle = [
       // The server's full place (v1.12.45), else the phone's lookup.
-      ?(area.placeLine ?? place.line),
+      ?(area.address ?? place.line),
       if (c != null) degrees(c.latitude, c.longitude),
     ].join(' · ');
     return Column(
@@ -309,7 +325,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
       children: [
         DetailHeader(
           eyebrow: eyebrow,
-          title: place.street ?? area.name,
+          title: t('Fire report'),
           subtitle: subtitle.isEmpty ? null : subtitle,
           onBack: () => Navigator.of(context).pop(_changed),
         ),
@@ -338,7 +354,8 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
       _ => pal.live,
     };
     final n = _reports.isEmpty ? area.reports : _reports.length;
-    final gap = const SizedBox(height: 16);
+    final over = const {'post_incident_report', 'closed'}.contains(area.status);
+    const gap = SizedBox(height: 16);
     return [
       AlarmStatusBanner(area.alarm, staff: true, compact: true),
       Wrap(
@@ -364,28 +381,47 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
         gap,
       ],
       ConfidenceMeter(area: area),
-      gap,
-      SummaryCard(
-        text: _summary,
-        meta: _summaryAt == null ? null : whenText(_summaryAt!),
-        empty: _summaryNotYours
-            ? t(
-                'The summary and the post-incident reports are for the teams '
-                'that responded.',
-              )
-            : t('No summary yet. The reports below are the full record.'),
-      ),
+      // Only once there is one: a fire still burning has none to wait for.
+      if (_summary case final text? when text.trim().isNotEmpty) ...[
+        gap,
+        SummaryCard(
+          text: text.trim(),
+          meta: _summaryAt == null ? null : whenText(_summaryAt!),
+        ),
+      ] else if (_summaryNotYours && over) ...[
+        gap,
+        InlineAlert(
+          body: t(
+            'The summary and the post-incident reports are for the teams '
+            'that responded.',
+          ),
+        ),
+      ],
+      // Its CIAR, for the teams that responded (backend v1.12.57).
+      if (_powers.coordinates && !_summaryNotYours && over) ...[
+        gap,
+        ListRow(
+          leading: const IconPlate(AppIcons.description),
+          title: t('Incident record'),
+          subtitle: area.status == 'closed'
+              ? t('The CIAR, in six parts')
+              : t('Where its CIAR stands'),
+          chevron: true,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  IncidentRecordScreen(areaId: widget.areaId, api: _api),
+            ),
+          ),
+        ),
+      ],
       gap,
       SectionHeader(
         t('Reports'),
         meta: t('{n} · photos are staff-only', {'n': n}),
       ),
-      const SizedBox(height: 12),
-      for (final (i, r) in _reports.indexed) ...[
-        _reportRow(r, i),
-        const SizedBox(height: 8),
-      ],
-      const SizedBox(height: 8),
+      gap,
+      for (final (i, r) in _reports.indexed) ...[_reportRow(r, i), gap],
       if (area.status == 'rejected' || area.status == 'merged')
         InlineAlert(
           tone: AlertTone.danger,
@@ -419,7 +455,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
       title: t('Resident · {pct}% verified', {'pct': pct}),
       subtitle: [
         if (at != null) clockText(at),
-        if (photo) 'photo',
+        if (photo) t('photo'),
         if (asked.isNotEmpty) t('asked {asked}', {'asked': asked}),
       ].join(' · '),
       chevron: true,
@@ -503,15 +539,15 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
   }
 }
 
-/// Road directions to an Area (06 · C09), named as the route sheet says it:
-/// "Area 1.2, F. Victor Street", or the Area alone when the street is not
-/// known.
+/// Road directions to a fire. A Coordinator picks the road first ([choose],
+/// Figma COO-09); a Responder's run starts at once (RES-06).
 ///
-/// [markArrived] is given only to someone responding: it puts Mark arrived
-/// on the run panel (C10).
+/// [markArrived] is given only to someone responding: it puts "I'm at the
+/// scene" on the run panel (COO-10).
 Future<void> openRouteToArea(
   BuildContext context,
   AreaView area, {
+  bool choose = false,
   Future<void> Function()? markArrived,
   Future<bool> Function()? declineNoFire,
 }) async {
@@ -523,10 +559,11 @@ Future<void> openRouteToArea(
     context,
     lat: c.latitude,
     lng: c.longitude,
-    name: place.street == null ? area.name : '${area.name}, ${place.street}',
+    name: area.name,
+    choose: choose,
     run: FireRun(
       areaId: area.id,
-      areaName: area.name,
+      areaName: area.designation,
       place: place.line,
       street: place.street,
       markArrived: markArrived,
@@ -566,7 +603,7 @@ class GoSheet extends StatefulWidget {
   /// Medical or Barangay coordinator's Accept only acknowledges.
   final bool canGo;
 
-  /// Whose acknowledgement it is, for the one that only acknowledges.
+  /// Whose acknowledgement it is.
   final String? organisation;
 
   static const String _lastUnitKey = 'coordinator.last_unit';
@@ -628,26 +665,38 @@ class GoSheetState extends State<GoSheet> {
     });
   }
 
+  /// What accepting does (Figma COO-05): whose acknowledgement it is, who
+  /// sees it, and that going comes with it.
+  String _whatAcceptDoes() {
+    final org = widget.organisation?.trim();
+    final asked = askedAgencies(widget.area.requested);
+    return [
+      t('Accepting acknowledges {fire} for {team}.', {
+        'fire': fireAt(widget.area.designation),
+        'team': org == null || org.isEmpty ? t('your organization') : org,
+      }),
+      if (asked.length > 1)
+        t('{agencies} see it at once.', {'agencies': andList(asked)})
+      else if (asked.length == 1)
+        t('{agency} sees it at once.', {'agency': asked.single}),
+      if (widget.canGo)
+        t(
+          'If you are going too, you are dispatched in the same tap — '
+          'Acknowledged, then On route.',
+        ),
+    ].join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final area = widget.area;
-    final asked = askedFor(area.requested);
     if (!widget.canGo) {
-      final org = widget.organisation?.trim();
       return SheetFrame(
         children: [
           SheetTitles(
             eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
             title: t('Accept {name}?', {'name': area.name}),
-            body: t(
-              'Accepting acknowledges it for {value}. Every agency the reporter asked for{value2} sees it as acknowledged.',
-              {
-                'value': org == null || org.isEmpty
-                    ? t('your organization')
-                    : org,
-                'value2': asked.isEmpty ? '' : ' — $asked —',
-              },
-            ),
+            body: _whatAcceptDoes(),
           ),
           const SizedBox(height: 16),
           AppButton(
@@ -677,17 +726,14 @@ class GoSheetState extends State<GoSheet> {
                   'It is verified already. Going puts it on the way for the '
                   'reporter and shares your location until you arrive.',
                 )
-              : t(
-                  'Accepting verifies the incident. Every agency the reporter asked for{value} sees it as verified.',
-                  {'value': asked.isEmpty ? '' : ' — $asked —'},
-                ),
+              : _whatAcceptDoes(),
         ),
         const SizedBox(height: 16),
         if (!widget.alreadyAccepted) ...[
           ListRow(
             title: t('I am going too'),
             subtitle: t('Dispatch a unit with this Accept'),
-            trailing: Switch(
+            trailing: AppSwitch(
               value: _going,
               onChanged: (v) => setState(() => _going = v),
             ),
@@ -862,26 +908,25 @@ class _RejectSheetState extends State<RejectSheet> {
         ),
         const SizedBox(height: 16),
         SectionHeader(t('Why')),
-        const SizedBox(height: 4),
+        const SizedBox(height: 16),
         Text(
           t(
             'Only “Prank or misuse” gives the reporter a strike. An honest '
             'mistake never does.',
           ),
-          style: context.type.bodySm,
+          style: context.type.bodySm.copyWith(color: context.pal.textSoft),
         ),
-        const SizedBox(height: 8),
-        for (final r in _reasons)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: RadioRow(
-              label: t(r),
-              selected: r == _reason,
-              onTap: () => setState(() => _reason = r),
-            ),
+        const SizedBox(height: 16),
+        for (final (i, r) in _reasons.indexed) ...[
+          if (i > 0) const SizedBox(height: 4),
+          SettingOption(
+            title: t(r),
+            selected: r == _reason,
+            onTap: () => setState(() => _reason = r),
           ),
+        ],
         if (_isPrank) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           InlineAlert(
             tone: AlertTone.warning,
             title: t('The first resident who reported it gets a strike'),
@@ -891,7 +936,7 @@ class _RejectSheetState extends State<RejectSheet> {
               'not affected, and 911 is never blocked.',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           LabeledField(
             label: t('What showed it was a prank? They read this'),
             builder: (focus) => TextField(
@@ -900,29 +945,32 @@ class _RejectSheetState extends State<RejectSheet> {
               controller: _found,
               focusNode: focus,
               maxLength: 400,
-              minLines: 1,
-              maxLines: 3,
+              minLines: 4,
+              maxLines: 8,
               textCapitalization: TextCapitalization.sentences,
               style: context.type.input,
               decoration: InputDecoration(
                 hintText: t('No fire, and the photo was from the internet'),
+                counterText: '',
+                constraints: const BoxConstraints(minHeight: 128),
               ),
             ),
           ),
+          const SizedBox(height: 16),
           ListRow(
             title: t('Serious case'),
             subtitle: t(
               'A truck went out, or a real household was targeted: at least '
               'the 3rd strike',
             ),
-            trailing: Switch(
+            trailing: AppSwitch(
               value: _serious,
               onChanged: (v) => setState(() => _serious = v),
             ),
             onTap: () => setState(() => _serious = !_serious),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         AppButton.danger(
           t('Reject {name}', {'name': area.name}),
           run: true,

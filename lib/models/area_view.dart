@@ -30,6 +30,14 @@ class AreaView {
     return line == null || line.isEmpty ? null : fireName(line);
   }
 
+  /// [placeLine] as an address, for a screen whose eyebrow already says
+  /// "near" (Figma COO-04, RES-03): "F. Victor Street, Barangay 76 Zone 10,
+  /// Pasay".
+  String? get address {
+    final line = withoutNear((raw['place_line'] as String?) ?? '');
+    return line.isEmpty ? null : line;
+  }
+
   String get status => (raw['status'] as String?) ?? 'reported';
 
   /// The fire codes pressed on it, newest first (backend v1.12.46).
@@ -54,8 +62,8 @@ class AreaView {
   /// "Medium" — the band in words.
   String get bandWord {
     final b = band;
-    if (b == null || b.isEmpty) return 'Unscored';
-    return '${b[0].toUpperCase()}${b.substring(1)}';
+    if (b == null || b.isEmpty) return t('Unscored');
+    return t('${b[0].toUpperCase()}${b.substring(1)}');
   }
 
   /// "Medium 0.46".
@@ -124,9 +132,9 @@ class AreaView {
   /// Under way: accepted, or crews on the way or on scene.
   bool get active => const {'verified', 'en_route', 'arrived'}.contains(status);
 
-  /// The fire is out and the Post-Incident Report is owed.
-  bool get toFile =>
-      const {'fire_out', 'post_incident_report'}.contains(status);
+  /// Every Post-Incident Report is in; the incident closes when its CIAR is
+  /// attached (backend v1.12.57).
+  bool get ciarPending => raw['ciar_pending'] == true;
 
   /// On the ground: someone is on the way or there.
   bool get live => const {'en_route', 'arrived'}.contains(status);
@@ -145,32 +153,35 @@ String agencyWord(String agency) => switch (agency) {
   _ => agency,
 };
 
-/// "Fire, Medical" — what a reporter asked for, with the two fire agencies
-/// said once as "Fire".
-String askedFor(Iterable<String> agencies) {
-  final words = <String>{
-    for (final a in agencies)
-      a == 'fire_volunteer' || a == 'bfp' ? 'Fire' : agencyWord(a),
-  };
-  return words.join(', ');
-}
+/// What a reporter asked for, with the two fire agencies said once as "Fire".
+List<String> askedAgencies(Iterable<String> agencies) => {
+  for (final a in agencies)
+    a == 'fire_volunteer' || a == 'bfp' ? t('Fire') : agencyWord(a),
+}.toList();
+
+/// [askedAgencies] as "Fire, Medical".
+String askedFor(Iterable<String> agencies) =>
+    askedAgencies(agencies).join(', ');
 
 /// "Fire Volunteer and Medical".
 String andList(List<String> words) => switch (words.length) {
   0 => '',
   1 => words.single,
-  _ => '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}',
+  _ => t('{list} and {last}', {
+    'list': words.sublist(0, words.length - 1).join(', '),
+    'last': words.last,
+  }),
 };
 
 /// "just now", "2 min ago", "3 h ago", "yesterday", "14 Sep".
-String agoText(DateTime t, {DateTime? now}) {
+String agoText(DateTime at, {DateTime? now}) {
   final n = now ?? DateTime.now();
-  final d = n.difference(t);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-  if (d.inHours < 24) return '${d.inHours} h ago';
-  if (d.inHours < 48) return 'yesterday';
-  return dayText(t);
+  final d = n.difference(at);
+  if (d.inMinutes < 1) return t('just now');
+  if (d.inMinutes < 60) return t('{n} min ago', {'n': d.inMinutes});
+  if (d.inHours < 24) return t('{n} h ago', {'n': d.inHours});
+  if (d.inHours < 48) return t('yesterday');
+  return dayText(at);
 }
 
 const _months = [
@@ -179,7 +190,7 @@ const _months = [
 ];
 
 /// "14 Sep".
-String dayText(DateTime t) => '${t.day} ${_months[t.month - 1]}';
+String dayText(DateTime at) => '${at.day} ${t(_months[at.month - 1])}';
 
 /// "9:41 PM".
 String clockText(DateTime t) {
@@ -189,12 +200,12 @@ String clockText(DateTime t) {
 }
 
 /// "today 9:41 PM", "yesterday 5:40 PM", "14 Sep".
-String whenText(DateTime t, {DateTime? now}) {
+String whenText(DateTime at, {DateTime? now}) {
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(t.year, t.month, t.day);
+  final day = DateTime(at.year, at.month, at.day);
   final days = today.difference(day).inDays;
-  if (days == 0) return 'today ${clockText(t)}';
-  if (days == 1) return 'yesterday ${clockText(t)}';
-  return dayText(t);
+  if (days == 0) return t('today {time}', {'time': clockText(at)});
+  if (days == 1) return t('yesterday {time}', {'time': clockText(at)});
+  return dayText(at);
 }

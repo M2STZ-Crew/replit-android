@@ -3,12 +3,11 @@
 /// arrival, the decline report, on-scene requests, the neighbourhood safety
 /// answers, citizen fire-out votes, the CIAR's state and water levels.
 ///
-/// None of these is sent anywhere by this file. The safety roll call and the
-/// fire-out vote have endpoints since backend v1.12.55 (ApiClient
-/// respondToAlert, getRollCall, voteFireOut); there is still no decline,
-/// admin-request, water-level or CIAR endpoint (PRD v13 §17.3). The widgets
-/// built on these models take a callback for every act, so whoever wires an
-/// endpoint owns the call and its result; see
+/// None of these is sent anywhere by this file. Every one has its endpoint:
+/// the roll call and the fire-out vote since backend v1.12.55, declining,
+/// on-scene requests and water levels since v1.12.56, the CIAR since v1.12.57
+/// (models/ciar.dart). The widgets built on these models take a callback for
+/// every act, so whoever wires an endpoint owns the call and its result; see
 /// docs/FRONTEND_INTEGRATION_HANDOFF.md.
 library;
 
@@ -109,7 +108,8 @@ class FireClassification {
   };
 
   /// "Structural — Residential", or "Rubbish".
-  String get label => subtype == null ? type.label : '${type.label} — $subtype';
+  String get label =>
+      subtype == null ? t(type.label) : '${t(type.label)} — ${t(subtype!)}';
 
   @override
   bool operator ==(Object other) =>
@@ -315,6 +315,7 @@ class SentRequest {
     this.requestedByName,
     this.createdAt,
     this.answeredAt,
+    this.passedOn = const [],
   });
 
   /// Null for a row without an id or a kind this app does not know.
@@ -338,17 +339,45 @@ class SentRequest {
       requestedByName: text(raw['requested_by_name']),
       createdAt: at(raw['created_at']),
       answeredAt: at(raw['answered_at']),
+      passedOn: [
+        for (final p in (raw['passed_on'] as List?) ?? const [])
+          if (p is Map)
+            PassedOnRequest(
+              organization: text(p['organization_name']),
+              status: text(p['status']) ?? 'sent',
+              answeredAt: at(p['answered_at']),
+            ),
+      ],
     );
   }
 
   final String id;
   final FieldRequestType type;
 
-  /// sent, acknowledged (the Admin has seen it), done or cancelled.
+  /// sent, acknowledged (the Admin has seen it), declined, done or cancelled.
   final String status;
   final String? requestedBy;
   final String? requestedByName;
   final DateTime? createdAt;
+  final DateTime? answeredAt;
+
+  /// The organizations the Admin passed it on to, and what each answered
+  /// (backend v1.12.57). Empty while the Admin keeps it.
+  final List<PassedOnRequest> passedOn;
+}
+
+/// An on-scene request as another organization has it.
+class PassedOnRequest {
+  const PassedOnRequest({
+    required this.organization,
+    required this.status,
+    this.answeredAt,
+  });
+
+  final String? organization;
+
+  /// sent, acknowledged, accepted, declined, done or cancelled.
+  final String status;
   final DateTime? answeredAt;
 }
 
@@ -377,8 +406,9 @@ class SafetyRollCall {
   final int notInArea;
 }
 
-/// Where the CIAR is (PRD v13 §4.8). There is no regenerate: it is immutable.
-enum CiarState { generating, failed, ready }
+/// Where the CIAR is (PRD v13 §4.8): waiting for every team's report, being
+/// written, stopped, or locked. There is no regenerate: it is immutable.
+enum CiarState { waiting, generating, failed, ready }
 
 /// Water levels move in 5 % steps from 0 to 100 (PRD v13 §4.9.6).
 abstract final class WaterLevel {

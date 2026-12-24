@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../diagnostics/report_timing.dart';
+import '../i18n/i18n.dart';
 
 /// The location an SOS report is sent with.
 ///
@@ -66,7 +67,9 @@ class SosLocation {
   Future<Position?> _acquire(bool requestPermission) async {
     problem.value = null;
     if (!await Geolocator.isLocationServiceEnabled()) {
-      problem.value = 'Location is off. Turn it on so responders can find you.';
+      problem.value = t(
+        'Location is off. Turn it on so responders can find you.',
+      );
       return null;
     }
     var perm = await Geolocator.checkPermission();
@@ -76,8 +79,9 @@ class SosLocation {
     if (perm == LocationPermission.denied ||
         perm == LocationPermission.deniedForever) {
       if (requestPermission) {
-        problem.value =
-            'Location permission is off. Allow it so responders can find you.';
+        problem.value = t(
+          'Location permission is off. Allow it so responders can find you.',
+        );
       }
       return null;
     }
@@ -111,8 +115,10 @@ class SosLocation {
         ReportTiming.instance.mark('location_fallback');
         return fallback;
       }
-      problem.value =
-          'Could not pinpoint your location. Move near a window or outdoors and try again.';
+      problem.value = t(
+        'Could not pinpoint your location. Move near a window or outdoors and '
+        'try again.',
+      );
       return null;
     }
   }

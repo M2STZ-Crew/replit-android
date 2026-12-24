@@ -21,6 +21,7 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/toast.dart';
 
 /// How far from a fire a neighbour is asked about it: the server's
 /// NEIGHBORHOOD_RADIUS_M (app/workers/neighborhood.py; PRD v14 §4.2).
@@ -188,9 +189,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     } catch (_) {
       // Said below.
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(t('Could not open the dialer for 911.'))),
-    );
+    messenger.toast(t('Could not open the dialer for 911.'), ToastTone.error);
   }
 
   LatLng? get _centre {
@@ -241,9 +240,8 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
   /// "F. Victor Street, Barangay 76 · 9:41 PM": where, from the server's
   /// place line (the eyebrow already says "near"), and when it was reported.
   String get _place {
-    var line = ((_area?['place_line'] as String?) ?? '').trim();
-    if (line.startsWith('Near ')) line = line.substring(5);
-    line = line.isEmpty ? (_street ?? '') : fireName(line);
+    var line = withoutNear((_area?['place_line'] as String?) ?? '');
+    if (line.isEmpty) line = _street ?? '';
     final at = DateTime.tryParse('${_area?['reported_at']}')?.toLocal();
     return [
       if (line.isNotEmpty) line,
@@ -289,22 +287,20 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
       // Not recorded: the alerts would keep coming, so say so and stay.
       if (!mounted) return;
       setState(() => _sending = false);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'Your answer did not reach RepLiT, so you may be asked again. '
-              'Check your connection and try once more.',
-            ),
-          ),
+      messenger.toast(
+        t(
+          'Your answer did not reach RepLiT, so you may be asked again. '
+          'Check your connection and try once more.',
         ),
+        ToastTone.error,
       );
       return;
     }
     if (!mounted) return;
     Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(content: Text(t("You won't be asked about this one again."))),
+    messenger.toast(
+      t("You won't be asked about this one again."),
+      ToastTone.info,
     );
   }
 
@@ -337,9 +333,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
               onSafety: asking ? _say : null,
               choices: _choices,
               answer: _answer,
-              answeredAt: _answeredAt == null
-                  ? null
-                  : clockText(_answeredAt!),
+              answeredAt: _answeredAt == null ? null : clockText(_answeredAt!),
               pendingAnswer: _sendingAnswer,
               safetyError: _answerError,
               onCall911: _call911,
@@ -350,10 +344,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
                 !_choices.contains(SafetyAnswer.needHelp))
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextLink(
-                  t('Need help now? Call 911'),
-                  onTap: _call911,
-                ),
+                child: TextLink(t('Need help now? Call 911'), onTap: _call911),
               ),
             const SizedBox(height: 12),
             Text(

@@ -7,10 +7,12 @@ import '../models/area_view.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'design.dart';
+import 'map_glass.dart';
 import 'sheet_grip.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm_status.dart';
 import 'alarm_status_banner.dart';
+import 'whole_words.dart';
 
 /// The REPLIT (MAIN) 04 components the Coordinator Experience (06) is built
 /// from and the rest of the app had not needed yet: the tab and detail screen
@@ -130,7 +132,7 @@ class DetailHeader extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: context.type.body.copyWith(color: context.pal.textSoft),
             ),
@@ -151,17 +153,23 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = Eyebrow(title, color: context.pal.accentInk);
+    final note = meta;
     return Semantics(
       header: true,
-      child: Row(
-        children: [
-          Expanded(child: Eyebrow(title, color: context.pal.accentInk)),
-          if (meta != null) ...[
-            const SizedBox(width: 12),
-            Eyebrow(meta!, color: context.pal.label),
-          ],
-        ],
-      ),
+      child: note == null
+          ? name
+          // Side by side; one under the other where a narrow phone, or a
+          // longer language, leaves no room for both.
+          : OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 12,
+              overflowSpacing: 4,
+              children: [
+                name,
+                Eyebrow(note, color: context.pal.label),
+              ],
+            ),
     );
   }
 }
@@ -220,12 +228,10 @@ class CountSegment extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 64),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: selected
-                  ? pal.accent.withValues(alpha: 0.16)
-                  : pal.surface,
+              color: selected ? pal.selectedFill : pal.surface,
               borderRadius: shape,
               border: Border.all(
-                color: selected ? pal.accent : pal.line,
+                color: selected ? pal.selectedEdge : pal.line,
                 width: selected ? 1.5 : 1,
               ),
             ),
@@ -243,12 +249,14 @@ class CountSegment extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.type.label.copyWith(
-                    color: selected ? pal.accentInk : pal.textSoft,
+                WholeWords(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.type.label.copyWith(
+                      color: selected ? pal.accentInk : pal.textSoft,
+                    ),
                   ),
                 ),
               ],
@@ -276,10 +284,15 @@ class InlineAlert extends StatelessWidget {
     this.action,
     this.onAction,
     this.icon,
+    this.glass = false,
   });
 
   final String body;
   final AlertTone tone;
+
+  /// Over a map: its tint on the map's glass, the map blurred behind it
+  /// (Figma's Surface=Glass). Solid everywhere else.
+  final bool glass;
   final String? title;
 
   /// The glyph, when the tone's own is not the right word for it (the SOS
@@ -294,28 +307,29 @@ class InlineAlert extends StatelessWidget {
     final (colour, glyph) = switch (tone) {
       AlertTone.info => (pal.info, AppIcons.info),
       AlertTone.warning => (pal.warn, AppIcons.warning),
-      AlertTone.danger => (pal.live, AppIcons.error),
-      AlertTone.success => (pal.ok, AppIcons.checkCircle),
+      AlertTone.danger => (pal.live, AppIcons.warning),
+      AlertTone.success => (pal.ok, AppIcons.check),
     };
-    final tinted = tone != AlertTone.info;
-    // color/status/*-tint: live at 12 %, the others at 14 %.
-    final tint = tone == AlertTone.danger ? 0.12 : 0.14;
-    return Container(
+    final shape = BorderRadius.circular(AppRadius.card);
+    final alert = Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: tinted
-            ? Color.alphaBlend(colour.withValues(alpha: tint), pal.background)
-            : pal.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colour),
+        color: tone == AlertTone.info && !glass
+            ? pal.surface
+            : Color.alphaBlend(
+                pal.statusTint(colour),
+                glass ? MapGlass.strong(context) : pal.background,
+              ),
+        borderRadius: shape,
+        border: Border.all(color: pal.statusMark(colour)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // color/icon/primary: the tint and the edge carry the tone.
           ExcludeSemantics(
-            child: Icon(icon ?? glyph, size: 20, color: pal.onBackground),
+            child: AppIcon(icon ?? glyph, size: 20, color: pal.onBackground),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -341,6 +355,11 @@ class InlineAlert extends StatelessWidget {
         ],
       ),
     );
+    if (!glass || !MapGlass.blurs(context)) return alert;
+    return ClipRRect(
+      borderRadius: shape,
+      child: BackdropFilter(filter: MapGlass.blur, child: alert),
+    );
   }
 }
 
@@ -353,12 +372,14 @@ class AgencyPlate extends StatelessWidget {
     super.key,
     this.agency = 'fire_volunteer',
     this.size = 40,
+    this.glyph = 20,
     this.icon,
     this.edge = false,
   });
 
   final String agency;
   final double size;
+  final double glyph;
 
   /// A glyph other than the agency's own: the person on Profile's identity
   /// row (Figma RES-13).
@@ -370,7 +391,7 @@ class AgencyPlate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final (tile, glyph) = switch (agency) {
+    final (tile, own) = switch (agency) {
       'police' => (pal.plateFor('police'), AppIcons.localPolice),
       'medical' => (pal.plateFor('medical'), AppIcons.medicalServices),
       'barangay' => (pal.plateFor('barangay'), AppIcons.accountBalance),
@@ -386,16 +407,122 @@ class AgencyPlate extends StatelessWidget {
           border: edge ? Border.all(color: AppColors.gradientStart) : null,
         ),
         alignment: Alignment.center,
-        child: Icon(icon ?? glyph, size: size / 2, color: Colors.white),
+        child: AppIcon(icon ?? own, size: glyph, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// One agency to ask for (Figma Agency card 382:198): its plate, its name
+/// and a tick, on the selected fill and edge once chosen. The report form's
+/// four, and the ones that can still be added to a live report.
+class AgencyCard extends StatelessWidget {
+  const AgencyCard({
+    super.key,
+    required this.agency,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.locked = false,
+    this.minHeight = 60,
+  });
+
+  final String agency;
+  final String label;
+  final bool selected;
+
+  /// Always chosen: a lock where the others have their tick. [onTap] then
+  /// says why it will not untick.
+  final bool locked;
+  final double minHeight;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final on = locked || selected;
+    final shape = BorderRadius.circular(AppRadius.control);
+    return Semantics(
+      button: !locked,
+      checked: on,
+      label: locked ? t('{agency}, always included', {'agency': label}) : label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: shape,
+        child: InkWell(
+          borderRadius: shape,
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: minHeight),
+            padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
+            decoration: BoxDecoration(
+              // color/action/selected and the selected edge when chosen,
+              // whichever the agency.
+              color: on ? pal.selectedFill : pal.surface,
+              borderRadius: shape,
+              border: Border.all(
+                color: on ? pal.selectedEdge : pal.line,
+                width: on ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                AgencyPlate(agency: agency, size: 32),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      label.toUpperCase(),
+                      style: context.type.cardTitleSm,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: locked
+                      ? AppIcon(
+                          AppIcons.lock,
+                          key: const ValueKey('agency-locked'),
+                          size: 16,
+                          color: pal.accentInk,
+                        )
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: on ? pal.primarySolid : pal.inputBg,
+                            borderRadius: BorderRadius.circular(4),
+                            border: on
+                                ? null
+                                : Border.all(color: pal.lineStrong, width: 1.5),
+                          ),
+                          child: on
+                              ? AppIcon(
+                                  AppIcons.check,
+                                  size: 16,
+                                  color: pal.onBackground,
+                                )
+                              : null,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
 /// A 40px icon on a plate, for rows that are not an agency's (04 · Icon
-/// plate). Pass 5: the glyph is always white; a tone is carried by the plate
-/// and a 1px edge in the tone — the accent on its deep brown, the statuses on
-/// their tint. Untinted, it sits on the subtle surface with no edge.
+/// plate). Pass 5: the glyph is always in icon/primary; a tone is carried by
+/// the plate and a 1px edge in the tone — the accent on its deep brown, the
+/// statuses on their tint. Untinted, it sits on the subtle surface with no
+/// edge.
 class IconPlate extends StatelessWidget {
   const IconPlate(this.icon, {super.key, this.tint, this.tile = false});
 
@@ -421,7 +548,8 @@ class IconPlate extends StatelessWidget {
       // light) under a coral edge.
       plate = pal.isLight ? pal.accent : pal.wellFor(t);
     } else if (solid) {
-      plate = t;
+      // color/tile/*: danger is the text tone, the others their mark.
+      plate = t == pal.live ? t : pal.statusMark(t);
     } else {
       plate = pal.statusTint(t);
     }
@@ -434,17 +562,18 @@ class IconPlate extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           border: t == null
               ? null
-              : Border.all(color: accent ? AppColors.gradientStart : t),
+              : Border.all(
+                  color: accent ? AppColors.gradientStart : pal.statusMark(t),
+                ),
         ),
         alignment: Alignment.center,
-        child: Icon(
+        child: AppIcon(
           icon,
           size: 20,
-          color: t == null
-              ? pal.onBackground
-              : accent || solid
-              ? (pal.isLight ? Colors.white : pal.onBackground)
-              : pal.glyphOn(t),
+          // color/icon/on-tile on the light theme's solid plates.
+          color: pal.isLight && (accent || solid)
+              ? Colors.white
+              : pal.onBackground,
         ),
       ),
     );
@@ -498,10 +627,10 @@ class AreaCard extends StatelessWidget {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.card);
     final (fill, edge, width) = switch (emphasis) {
-      AreaEmphasis.attention => (pal.surface, pal.accent, 1.5),
+      AreaEmphasis.attention => (pal.surface, pal.selectedEdge, 1.5),
       AreaEmphasis.live => (
-        Color.alphaBlend(pal.live.withValues(alpha: 0.12), pal.surface),
-        pal.live,
+        Color.alphaBlend(pal.statusTint(pal.live), pal.surface),
+        pal.statusMark(pal.live),
         1.5,
       ),
       AreaEmphasis.normal => (pal.surface, pal.line, 1.0),
@@ -534,7 +663,7 @@ class AreaCard extends StatelessWidget {
                     children: [
                       LifecycleChip(status),
                       if (alarm case final alarm? when alarm.known)
-                        AlarmBadge(alarm),
+                        AlarmBadge(alarm, staff: true),
                     ],
                   ),
                 ),
@@ -568,14 +697,16 @@ class AreaCard extends StatelessWidget {
                 ),
                 if (facts.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final (i, (label, value)) in facts.indexed) ...[
-                        if (i > 0) const SizedBox(width: 8),
-                        Expanded(child: _Fact(label, value)),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, (label, value)) in facts.indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(child: _Fact(label, value)),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ],
                 if (note != null) ...[
@@ -629,7 +760,8 @@ class _Fact extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: context.pal.background,
+        // color/surface/inset.
+        color: context.pal.inputBg,
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Column(
@@ -640,10 +772,12 @@ class _Fact extends StatelessWidget {
             style: context.type.caption.copyWith(color: context.pal.label),
           ),
           const SizedBox(height: 2),
-          Text(
-            value,
-            style: context.type.rowValue.copyWith(
-              color: context.pal.onBackground,
+          WholeWords(
+            child: Text(
+              value,
+              style: context.type.rowValue.copyWith(
+                color: context.pal.onBackground,
+              ),
             ),
           ),
         ],
@@ -692,7 +826,7 @@ class ConfidenceMeter extends StatelessWidget {
           });
     final value = context.type.rowValue.copyWith(color: pal.onBackground);
     Widget row(String label, String figure) => Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.only(top: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -736,7 +870,7 @@ class ConfidenceMeter extends StatelessWidget {
                   child: Container(
                     height: 6,
                     decoration: BoxDecoration(
-                      color: i < filled ? pal.accent : pal.lineStrong,
+                      color: i < filled ? pal.gradientStart : pal.lineStrong,
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
@@ -746,7 +880,6 @@ class ConfidenceMeter extends StatelessWidget {
           ),
         ),
         if (breakdown) ...[
-          const SizedBox(height: 2),
           row(
             t('Corroboration (×0.4)'),
             reports >= 10
@@ -769,9 +902,13 @@ class ConfidenceMeter extends StatelessWidget {
 /// below, so position and colour are never the only cue. The report still
 /// owed after the fire sits inside Fire out.
 class LifecycleRail extends StatelessWidget {
-  const LifecycleRail({super.key, required this.status});
+  const LifecycleRail({super.key, required this.status, this.resident = false});
 
   final String status;
+
+  /// Read by a resident: in Tagalog "Patay na ang sunog" where the crews say
+  /// "Fire out" ([LifecycleChip.word]).
+  final bool resident;
 
   static const steps = [
     'Reported',
@@ -804,6 +941,8 @@ class LifecycleRail extends StatelessWidget {
     _ => 0,
   };
 
+  String _word(String step) => step == 'Fire out' && !resident ? step : t(step);
+
   /// Figma's rail gives Acknowledged at least 85 px, so its name is never
   /// cut; the other five steps share the rest.
   static const double _acknowledgedMin = 85;
@@ -816,6 +955,42 @@ class LifecycleRail extends StatelessWidget {
     return [for (var i = 0; i < n; i++) i == 1 ? _acknowledgedMin : rest];
   }
 
+  /// Between one name and the next, and one bar and the next.
+  static const double _gap = 4;
+
+  /// The room each name asks for, when Figma's widths would cut one: in
+  /// Tagalog, in larger text or on a narrow phone. The longest goes onto a
+  /// second line first. Wider than [total] only when even that is not
+  /// enough: the row is then drawn smaller. Null while Figma's widths do.
+  static List<double>? _ownWidths(double total, List<TextPainter> names) {
+    final n = names.length;
+    final figma = _widths(total, 0, n);
+    final need = [for (final name in names) name.width.ceil() + _gap];
+    var fits = true;
+    for (var i = 0; i < n; i++) {
+      fits = fits && need[i] <= figma[i];
+    }
+    if (fits) return null;
+    double sum() => need.fold(0, (a, b) => a + b);
+    final longest = [for (var i = 0; i < n; i++) i]
+      ..sort((a, b) => need[b].compareTo(need[a]));
+    final folded = <int>[];
+    for (final i in longest) {
+      if (sum() <= total) break;
+      need[i] = names[i].minIntrinsicWidth.ceil() + _gap;
+      folded.add(i);
+    }
+    // What is left goes to the folded names first: "Patay na" over "ang
+    // sunog", not three lines of a word each.
+    var spare = math.max(0.0, total - sum());
+    for (final i in folded) {
+      final more = math.min(spare, names[i].width.ceil() + _gap - need[i]);
+      need[i] += more;
+      spare -= more;
+    }
+    return [for (final width in need) width + spare / n];
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
@@ -824,7 +999,7 @@ class LifecycleRail extends StatelessWidget {
     final declined = status == 'declined';
     return Semantics(
       label: t('Progress: {value}, step {value2} of {count}', {
-        'value': t(steps[at]),
+        'value': _word(steps[at]),
         'value2': at + 1,
         'count': steps.length,
       }),
@@ -835,21 +1010,49 @@ class LifecycleRail extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Eyebrow(t('Progress'), color: pal.label)),
-              Text(t(steps[at]).toUpperCase(), style: context.type.subtitle),
+              Text(
+                _word(steps[at]).toUpperCase(),
+                style: context.type.subtitle,
+              ),
             ],
           ),
           const SizedBox(height: 8),
           LayoutBuilder(
             builder: (context, box) {
-              final rail = _widths(box.maxWidth, 4, steps.length);
-              final names = _widths(box.maxWidth, 0, steps.length);
+              final total = box.maxWidth;
+              TextStyle style(int i) => i == at
+                  ? context.type.labelSm.copyWith(color: pal.onBackground)
+                  : context.type.caption.copyWith(color: pal.label);
+              final painters = [
+                for (var i = 0; i < steps.length; i++)
+                  TextPainter(
+                    text: TextSpan(text: _word(steps[i]), style: style(i)),
+                    textDirection: TextDirection.ltr,
+                    textScaler: MediaQuery.textScalerOf(context),
+                  )..layout(),
+              ];
+              final own = _ownWidths(total, painters);
+              for (final painter in painters) {
+                painter.dispose();
+              }
+              final names = own ?? _widths(total, 0, steps.length);
+              final shrink = math.min(
+                1.0,
+                total / names.fold(0.0, (a, b) => a + b),
+              );
+              final rail = own == null
+                  ? _widths(total, _gap, steps.length)
+                  : [
+                      for (var i = 0; i < own.length; i++)
+                        own[i] * shrink - (i < own.length - 1 ? _gap : 0),
+                    ];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       for (var i = 0; i < steps.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 4),
+                        if (i > 0) const SizedBox(width: _gap),
                         Container(
                           width: rail[i],
                           height: 4,
@@ -869,26 +1072,19 @@ class LifecycleRail extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      for (var i = 0; i < steps.length; i++)
-                        SizedBox(
-                          width: names[i],
-                          child: Text(
-                            t(steps[i]),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.fade,
-                            style: i == at
-                                ? context.type.labelSm.copyWith(
-                                    color: pal.onBackground,
-                                  )
-                                : context.type.caption.copyWith(
-                                    color: pal.label,
-                                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topLeft,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < steps.length; i++)
+                          SizedBox(
+                            width: names[i],
+                            child: Text(_word(steps[i]), style: style(i)),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               );
@@ -900,34 +1096,18 @@ class LifecycleRail extends StatelessWidget {
   }
 }
 
-/// The Area summary (§4.8): plain operator text. A missing summary points to
-/// the report list, so it never blocks a decision.
+/// The Area summary (§4.8): plain operator text, once there is one.
 class SummaryCard extends StatelessWidget {
-  const SummaryCard({
-    super.key,
-    this.text,
-    this.meta,
-    this.writing = false,
-    this.empty = 'No summary yet. The reports below are the full record.',
-  });
+  const SummaryCard({super.key, required this.text, this.meta});
 
-  /// The summary, or null when there is none.
-  final String? text;
+  final String text;
 
   /// When it was written.
   final String? meta;
 
-  /// The server is writing it now.
-  final bool writing;
-
-  /// What the card says when there is no summary: where the record is
-  /// instead.
-  final String empty;
-
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final ready = text != null && text!.trim().isNotEmpty;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -950,19 +1130,7 @@ class SummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            ready
-                ? text!.trim()
-                : writing
-                ? t(
-                    'Lit is writing the summary. The reports below are the full '
-                    'record until it is ready.',
-                  )
-                : empty,
-            style: context.type.body.copyWith(
-              color: ready ? pal.textSoft : pal.label,
-            ),
-          ),
+          Text(text, style: context.type.body.copyWith(color: pal.textSoft)),
         ],
       ),
     );
@@ -1085,18 +1253,25 @@ class _ListRowState extends State<ListRow> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.type.listTitle,
+                          // Three lines: beside a value, a corner's name
+                          // ("Taft Avenue corner F. Victor Street") needs
+                          // them on a narrow phone.
+                          WholeWords(
+                            child: Text(
+                              title,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.type.listTitle,
+                            ),
                           ),
                           if (subtitle != null) ...[
                             const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              style: context.type.bodySm.copyWith(
-                                color: widget.subtitleColor,
+                            WholeWords(
+                              child: Text(
+                                subtitle,
+                                style: context.type.bodySm.copyWith(
+                                  color: widget.subtitleColor,
+                                ),
                               ),
                             ),
                           ],
@@ -1110,10 +1285,10 @@ class _ListRowState extends State<ListRow> {
                     if (chevron) ...[
                       const SizedBox(width: 12),
                       ExcludeSemantics(
-                        child: Icon(
+                        child: AppIcon(
                           AppIcons.chevronRight,
                           size: 20,
-                          color: pal.label,
+                          color: pal.onBackground,
                         ),
                       ),
                     ],
@@ -1160,7 +1335,6 @@ class RadioRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
@@ -1174,30 +1348,7 @@ class RadioRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 44),
           child: Row(
             children: [
-              AnimatedContainer(
-                duration: Motion.of(context).state,
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: pal.background,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? pal.accent : pal.lineStrong,
-                    width: selected ? 2 : 1.5,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: selected
-                    ? Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: pal.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      )
-                    : null,
-              ),
+              RadioRing(selected: selected),
               const SizedBox(width: 12),
               Expanded(child: Text(label, style: context.type.rowTitleLg)),
             ],
@@ -1208,12 +1359,52 @@ class RadioRow extends StatelessWidget {
   }
 }
 
+/// The 22 px ring of a radio choice, with its dot when picked: a [RadioRow]'s
+/// and a Route option's.
+class RadioRing extends StatelessWidget {
+  const RadioRing({super.key, required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return AnimatedContainer(
+      duration: Motion.of(context).state,
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: pal.background,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? pal.accent : pal.lineStrong,
+          width: selected ? 2 : 1.5,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: selected
+          ? Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: pal.accent,
+                shape: BoxShape.circle,
+              ),
+            )
+          : null,
+    );
+  }
+}
+
 /// A bottom sheet's frame: the surface, the grabber, 24px sides, and the
 /// home-indicator clearance below.
 class SheetFrame extends StatelessWidget {
-  const SheetFrame({super.key, required this.children});
+  const SheetFrame({super.key, required this.children, this.head});
 
   final List<Widget> children;
+
+  /// A long drawer's [SheetHeading], which stays while [children] scroll.
+  final Widget? head;
 
   @override
   Widget build(BuildContext context) {
@@ -1228,10 +1419,45 @@ class SheetFrame extends StatelessWidget {
       // The grabber stays put; a long sheet scrolls under it.
       child: FrozenHandleSheet(
         padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + inset),
+        head: head,
         children: children,
       ),
     );
   }
+}
+
+/// A long drawer's heading, set like a tab's (Figma COO-11b): what it is
+/// about, its name, and what it does.
+class SheetHeading extends StatelessWidget {
+  const SheetHeading({
+    super.key,
+    required this.eyebrow,
+    required this.title,
+    required this.body,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Eyebrow(eyebrow, color: context.pal.accentInk),
+      const SizedBox(height: 4),
+      Semantics(
+        header: true,
+        child: Text(title.toUpperCase(), style: context.type.title),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        body,
+        style: context.type.body.copyWith(color: context.pal.textSoft),
+      ),
+    ],
+  );
 }
 
 /// A sheet's titles: the eyebrow (what it is about), the question, and what
@@ -1241,14 +1467,23 @@ class SheetTitles extends StatelessWidget {
     super.key,
     required this.eyebrow,
     required this.title,
-    required this.body,
+    this.body,
     this.eyebrowColour,
-  });
+    this.compact = false,
+    double? gap,
+  }) : gap = gap ?? (compact ? 6 : 8);
 
   final String eyebrow;
   final String title;
-  final String body;
+  final String? body;
   final Color? eyebrowColour;
+
+  /// A sheet that is filled in, not answered (Figma Request sheet, Fire
+  /// type sheet, COO-19c): a smaller body.
+  final bool compact;
+
+  /// Between the three lines.
+  final double gap;
 
   @override
   Widget build(BuildContext context) {
@@ -1256,25 +1491,36 @@ class SheetTitles extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Eyebrow(eyebrow, color: eyebrowColour ?? context.pal.accentInk),
-        const SizedBox(height: 8),
+        SizedBox(height: gap),
         Semantics(
           header: true,
           child: Text(title, style: context.type.sheetTitle),
         ),
-        const SizedBox(height: 8),
-        Text(body, style: context.type.bodyLarge),
+        if (body case final body?) ...[
+          SizedBox(height: gap),
+          Text(
+            body,
+            style: compact
+                ? context.type.body.copyWith(color: context.pal.textSoft)
+                : context.type.bodyLarge,
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Opens [SheetFrame] content as a bottom sheet over the scrim.
+/// Opens [SheetFrame] content as a bottom sheet over the scrim. One that is
+/// not [dismissible] has no Close and closes with its own button.
 Future<T?> showFrameSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  bool dismissible = true,
 }) => showAppSheet<T>(
   context: context,
   isScrollControlled: true,
+  isDismissible: dismissible,
+  enableDrag: dismissible,
   backgroundColor: Colors.transparent,
   builder: builder,
 );
@@ -1283,9 +1529,13 @@ Future<T?> showFrameSheet<T>(
 /// primary action, an optional secondary under it, above the home
 /// indicator.
 class ActionBar extends StatelessWidget {
-  const ActionBar({super.key, required this.children});
+  const ActionBar({super.key, required this.children, this.edge = true});
 
   final List<Widget> children;
+
+  /// The line over it. A screen that is read, not filled in, has none
+  /// (COO-14 to COO-14d).
+  final bool edge;
 
   @override
   Widget build(BuildContext context) {
@@ -1293,7 +1543,7 @@ class ActionBar extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: context.pal.background,
-        border: Border(top: BorderSide(color: context.pal.line)),
+        border: edge ? Border(top: BorderSide(color: context.pal.line)) : null,
       ),
       padding: EdgeInsets.fromLTRB(24, 16, 24, 16 + inset),
       child: Column(
@@ -1351,8 +1601,17 @@ String cardPlace(AreaView area, PlaceName place) {
   return full ?? '$name — ${placeLine(area, place)}';
 }
 
-/// One box of a multi-select list (Checkbox): a 22px box and its label, the
-/// whole 44px row the target. Checked fills coral with a dark check.
+/// [cardPlace] over a screen's title (Figma COO-13): "Near F. Victor Street ·
+/// Barangay 76 Zone 10, Pasay"; the fire's name alone until its place is
+/// known.
+String placeEyebrow(AreaView area, PlaceName place) =>
+    area.placeLine == null && place.place == null
+    ? area.name
+    : cardPlace(area, place).replaceFirst(' — ', ' · ');
+
+/// One box of a multi-select list (Checkbox, COO-13): a 22px box and its
+/// label, the whole 44px row the target. Checked fills with the brand's solid
+/// — coral on light — under a text/primary check, as [AppCheckbox] does.
 class CheckRow extends StatelessWidget {
   const CheckRow({
     super.key,
@@ -1385,7 +1644,7 @@ class CheckRow extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: checked ? pal.accent : pal.background,
+                  color: checked ? pal.primarySolid : pal.inputBg,
                   borderRadius: BorderRadius.circular(4),
                   border: checked
                       ? null
@@ -1393,11 +1652,7 @@ class CheckRow extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: checked
-                    ? const Icon(
-                        AppIcons.check,
-                        size: 16,
-                        color: AppColors.accentText,
-                      )
+                    ? AppIcon(AppIcons.check, size: 16, color: pal.onBackground)
                     : null,
               ),
               const SizedBox(width: 12),
@@ -1454,12 +1709,10 @@ class PickChip extends StatelessWidget {
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: selected
-                      ? pal.accent.withValues(alpha: 0.16)
-                      : pal.surface,
+                  color: selected ? pal.selectedFill : pal.surface,
                   borderRadius: shape,
                   border: Border.all(
-                    color: selected ? pal.accent : pal.line,
+                    color: selected ? pal.selectedEdge : pal.line,
                     width: selected ? 1.5 : 1,
                   ),
                 ),
@@ -1467,7 +1720,7 @@ class PickChip extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (selected) ...[
-                      Icon(AppIcons.check, size: 16, color: pal.accentInk),
+                      AppIcon(AppIcons.check, size: 16, color: pal.accentInk),
                       const SizedBox(width: 6),
                     ],
                     Text(
@@ -1488,12 +1741,13 @@ class PickChip extends StatelessWidget {
 }
 
 /// How far along one step of a real server process is (Progress step).
-enum ProgressState { done, current, pending }
+enum ProgressState { done, current, pending, failed }
 
 /// One step of a process (Progress step): a green check when done, a
-/// spinner while under way, an empty ring when it has not happened — with
-/// its name and a line on what it means. The server's work after a report
-/// is filed (C14); what happens next on a run (R09, R10).
+/// spinner while under way, an empty ring and a grey name when it has not
+/// happened, a red cross when it stopped — with a line on what it means. The
+/// server's work after a report is sent (COO-14); what happens next on a run
+/// (RES-09, RES-10).
 class ProgressStep extends StatelessWidget {
   const ProgressStep({
     super.key,
@@ -1510,10 +1764,15 @@ class ProgressStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final word = switch (state) {
-      ProgressState.done => 'done',
+      ProgressState.done => t('done'),
       ProgressState.current => t('under way'),
       ProgressState.pending => t('not under way'),
+      ProgressState.failed => t('stopped'),
     };
+    Widget mark(IconData icon, Color plate) => DecoratedBox(
+      decoration: BoxDecoration(color: plate, shape: BoxShape.circle),
+      child: AppIcon(icon, size: 16, color: pal.onBackground),
+    );
     return Semantics(
       label: '$title, $word${detail == null ? '' : '. $detail'}',
       excludeSemantics: true,
@@ -1525,26 +1784,9 @@ class ProgressStep extends StatelessWidget {
             SizedBox.square(
               dimension: 24,
               child: switch (state) {
-                ProgressState.done => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: pal.ok,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    AppIcons.check,
-                    size: 16,
-                    color: AppColors.background,
-                  ),
-                ),
-                ProgressState.current => Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: pal.accent,
-                    // Still under reduced motion; the words carry the state.
-                    value: Motion.of(context).reduced ? 0.3 : null,
-                  ),
-                ),
+                ProgressState.done => mark(AppIcons.check, pal.successSolid),
+                ProgressState.failed => mark(AppIcons.close, pal.failedSolid),
+                ProgressState.current => const Center(child: Spinner()),
                 ProgressState.pending => DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -1558,7 +1800,12 @@ class ProgressStep extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: context.type.listTitle),
+                  Text(
+                    title,
+                    style: state == ProgressState.pending
+                        ? context.type.listTitle.copyWith(color: pal.label)
+                        : context.type.listTitle,
+                  ),
                   if (detail != null) ...[
                     const SizedBox(height: 2),
                     Text(detail!, style: context.type.bodySm),
@@ -1582,9 +1829,15 @@ class CapabilitiesScreen extends StatelessWidget {
     required this.eyebrow,
     required this.can,
     required this.cannot,
+    this.coordinator = false,
   });
 
   final String eyebrow;
+
+  /// Figma draws a Coordinator's list (COO-15b) with the note under the
+  /// title, rows 12 px apart and a red cross; a Responder's (RES-14) with
+  /// rows 8 px apart, a plain cross and the note at the end.
+  final bool coordinator;
 
   /// (what, how or who decides) pairs.
   final List<(String, String)> can;
@@ -1593,12 +1846,16 @@ class CapabilitiesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final gap = coordinator ? 12.0 : 8.0;
+    final note = t(
+      'The server enforces these rules. This screen only mirrors them.',
+    );
     Widget row((String, String) item, {required bool allowed}) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: gap),
       child: ListRow(
         leading: allowed
             ? IconPlate(AppIcons.check, tint: pal.ok)
-            : const IconPlate(AppIcons.close),
+            : IconPlate(AppIcons.close, tint: coordinator ? pal.live : null),
         title: item.$1,
         subtitle: item.$2,
       ),
@@ -1609,7 +1866,11 @@ class CapabilitiesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DetailHeader(eyebrow: eyebrow, title: t('What you can do')),
+            DetailHeader(
+              eyebrow: eyebrow,
+              title: t('What you can do'),
+              subtitle: coordinator ? note : null,
+            ),
             Expanded(
               child: ScrollFade(
                 child: ListView(
@@ -1621,18 +1882,16 @@ class CapabilitiesScreen extends StatelessWidget {
                   ),
                   children: [
                     SectionHeader(t('You can')),
-                    const SizedBox(height: 8),
+                    SizedBox(height: gap),
                     for (final c in can) row(c, allowed: true),
                     SectionHeader(t("You can't")),
-                    const SizedBox(height: 8),
+                    SizedBox(height: gap),
                     for (final c in cannot) row(c, allowed: false),
-                    Text(
-                      t(
-                        'The server enforces these rules; this screen only '
-                        'mirrors them.',
+                    if (!coordinator)
+                      Text(
+                        note,
+                        style: AppText.detail.copyWith(color: pal.label),
                       ),
-                      style: AppText.detail.copyWith(color: pal.label),
-                    ),
                   ],
                 ),
               ),
