@@ -13,7 +13,7 @@ import 'area_decision_screen.dart';
 import 'coordinator_feed.dart';
 import 'coordinator_shell.dart';
 import 'overlap_screen.dart';
-import '../../widgets/loading.dart';
+import '../../widgets/skeleton.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 
@@ -129,7 +129,8 @@ class _QueueTabState extends State<QueueTab> {
     };
     Widget segment(QueueSegment s, String label, SegmentTone tone) => Expanded(
       child: CountSegment(
-        count: counts[s]!,
+        // Still loading: a dash, not "nothing".
+        count: _feed.loaded ? counts[s] : null,
         label: label,
         tone: tone,
         selected: _segment == s,
@@ -151,23 +152,29 @@ class _QueueTabState extends State<QueueTab> {
   }
 
   Widget _body() {
-    if (!_feed.loaded) {
-      return _feed.error == null
-          ? const LoadingView()
-          : EmptyState(
-              title: t('Queue unavailable'),
-              body: _feed.error!,
-              action: AppButton.secondary(
-                t('Try again'),
-                onPressed: _feed.load,
-              ),
-            );
-    }
-    final children = switch (_segment) {
-      QueueSegment.decide => _decideList(),
-      QueueSegment.active => _activeList(),
-      QueueSegment.file => _fileList(),
-    };
+    final children = !_feed.loaded
+        ? [
+            // Figma COO-01 Loading: an overlap, a heading and the cards.
+            if (_feed.error == null)
+              SkeletonList(
+                label: t('Loading the queue…'),
+                shapes: const [
+                  SkeletonShape.card(),
+                  SkeletonShape.row(),
+                  SkeletonShape.card(251),
+                  SkeletonShape.card(234),
+                  SkeletonShape.row(),
+                ],
+              )
+            // COO-01 Error.
+            else
+              ListLoadError(onRetry: _feed.load),
+          ]
+        : switch (_segment) {
+            QueueSegment.decide => _decideList(),
+            QueueSegment.active => _activeList(),
+            QueueSegment.file => _fileList(),
+          };
     return RefreshIndicator(
       color: context.pal.accent,
       onRefresh: _feed.load,
@@ -200,12 +207,11 @@ class _QueueTabState extends State<QueueTab> {
       if (_feed.alarmAsks.isNotEmpty) _alarmAlert(_feed.alarmAsks),
       for (final o in _feed.overlaps.take(1)) _overlapAlert(o),
       if (areas.isEmpty)
-        _Empty(
-          title: t('Nothing to decide'),
-          body: t(
-            'A new incident that asks for {_askedWord} lands here first.',
-            {'_askedWord': _askedWord},
-          ),
+        // Figma COO-01 Empty.
+        EmptyState(
+          card: true,
+          title: t('Nothing waiting right now'),
+          body: t('New incidents for your agency appear here.'),
         )
       else ...[
         SectionHeader(t('Waiting on you'), meta: _areas(areas.length)),
@@ -295,7 +301,8 @@ class _QueueTabState extends State<QueueTab> {
     ];
     return [
       if (ground.isEmpty && nobody.isEmpty)
-        _Empty(
+        EmptyState(
+          card: true,
           title: t('Nothing under way'),
           body: t(
             'An incident you or another agency accepts shows here until the fire is out.',
@@ -366,7 +373,8 @@ class _QueueTabState extends State<QueueTab> {
     final owed = _feed.owed;
     return [
       if (owed.isEmpty)
-        _Empty(
+        EmptyState(
+          card: true,
           title: t('Nothing to file'),
           body: t(
             'When a fire your team went to is out, its report waits here.',
@@ -387,7 +395,7 @@ class _QueueTabState extends State<QueueTab> {
       ],
       InlineAlert(
         body: t(
-          'An incident closes only after its post-incident report is filed. There is no draft — the form saves once, when it is complete.',
+          'An incident closes once its CIAR is written from every team’s report. There is no draft — the form saves once, when it is complete.',
         ),
       ),
     ];
@@ -445,16 +453,3 @@ class _QueueTabState extends State<QueueTab> {
 
 /// The fire's name (v1.12.53; it was "Area 1.2").
 String _designation(Object? d) => fireNameOr(d as String?, t('Incident'));
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.title, required this.body});
-
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: EmptyState(title: title, body: body),
-  );
-}

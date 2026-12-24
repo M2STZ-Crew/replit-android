@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
+import '../../location/last_place.dart';
+import '../../location/live_position.dart';
 import '../../models/area_view.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
@@ -12,32 +14,37 @@ import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/design.dart';
+import '../../widgets/map_cards.dart';
 import '../../widgets/map_glass.dart';
 import '../../widgets/map_marker.dart';
 import '../../widgets/map_layers.dart';
+import '../../widgets/map_layers_sheet.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/ops_layers.dart';
 import '../../widgets/sheet_grip.dart';
 import '../../widgets/shelter_sheet.dart';
 import '../../widgets/water_source_sheet.dart';
 import '../../widgets/you_are_here.dart';
+import '../../widgets/skeleton.dart' show ListLoadError;
 import '../responder/responder_status.dart';
+import 'add_water_screen.dart';
 import 'area_decision_screen.dart';
 import 'coordinator_feed.dart';
 import 'coordinator_shell.dart';
+import 'water_resources.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/map_layer_gate.dart';
-import '../../widgets/alarm_status_banner.dart';
+import '../../widgets/toast.dart';
 
-const LatLng _pasay = LatLng(14.5378, 121.0014);
-
-/// The Map tab (06 · C08): every live Area the team can see, over the
+/// The Map tab (06 · COO-08): every live Area the team can see, over the
 /// layers a coordinator plans with — hydrants, shelters, water, risk zones,
 /// stations — and a sheet listing the incidents running now.
 ///
-/// A water source opens its sheet when tapped (v1.12.55): directions for
-/// everyone, and for Fire Volunteer and BFP coordinators its status, edits
-/// and switching it off; their + adds one at a pin.
+/// With a water layer on, the sheet also lists the water within 1 km
+/// ([WaterResources]); with Fires off it lists only that (COO-19). A water
+/// source opens its sheet when tapped (v1.12.55): directions for everyone,
+/// and for Fire Volunteer and BFP coordinators its status, edits and
+/// switching it off. They also add one.
 class MapTab extends StatefulWidget {
   const MapTab({super.key, required this.feed, required this.shell});
 
@@ -48,8 +55,10 @@ class MapTab extends StatefulWidget {
   State<MapTab> createState() => _MapTabState();
 }
 
-/// The incidents sheet's sizes, shared by the sheet and its frozen grip.
+/// The sheet's sizes, shared by the sheet and its frozen grip. It opens with
+/// room for three incidents.
 const double _sheetMin = 0.16;
+const double _sheetStart = 0.45;
 const double _sheetMax = 0.8;
 
 class _MapTabState extends State<MapTab> {
@@ -61,7 +70,7 @@ class _MapTabState extends State<MapTab> {
   void _makeRoom() {
     if (_sheetSize.isAttached && _sheetSize.size > 0.6) {
       _sheetSize.animateTo(
-        0.36,
+        _sheetStart,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutCubic,
       );
@@ -73,10 +82,7 @@ class _MapTabState extends State<MapTab> {
   /// What this coordinator may do with water (backend v1.12.43).
   late final WaterPowers _powers = WaterPowers.of(widget.feed.me);
 
-  /// Placing a new water source: the map moves under a pin at its centre.
-  bool _pinning = false;
-
-  /// The incidents sheet, so its frozen grip can drag it.
+  /// The sheet, so its frozen grip can drag it.
   final DraggableScrollableController _sheetSize =
       DraggableScrollableController();
 
@@ -111,7 +117,7 @@ class _MapTabState extends State<MapTab> {
     kBarangaysLayer => t('Barangays'),
     'fire' => t('Fire stations'),
     'police' => t('Police'),
-    _ => layer.label,
+    _ => t(layer.label),
   };
   final Set<String> _on = {'incidents', 'hydrants', 'evac', kFireRiskLayer};
 
@@ -145,6 +151,31 @@ class _MapTabState extends State<MapTab> {
 
   final Map<String, List<OpsPoint>> _cache = {};
 
+  /// Layers that did not load, for the list that would show them.
+  final Set<String> _failed = {};
+
+  /// The middle of the map, where the water's kilometre is measured from on
+  /// a phone that does not know where it is.
+  late final ValueNotifier<LatLng> _centre = ValueNotifier(
+    LastPlace.start ?? metroManilaCenter,
+  );
+
+  void _onMapEvent(MapEvent event) {
+    _follow.onMapEvent(event);
+    if (event is MapEventMoveEnd || event is MapEventFlingAnimationEnd) {
+      _centre.value = _inView;
+    }
+  }
+
+  /// The point in the middle of the map left in view over the sheet.
+  LatLng get _inView => middleInView(_mapController.camera, _cover.value);
+
+  /// Where the map opens is put there too, clear of the sheet.
+  void _onMapReady() => openInView(
+    _mapController,
+    _mapController.camera.nonRotatedSize.height * _sheetStart,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -158,6 +189,7 @@ class _MapTabState extends State<MapTab> {
   void dispose() {
     _follow.dispose();
     _cover.dispose();
+    _centre.dispose();
     _mapController.dispose();
     _sheetSize.dispose();
     super.dispose();
@@ -166,15 +198,16 @@ class _MapTabState extends State<MapTab> {
   Future<void> _fetch(OpsLayer layer) async {
     final load = layer.load;
     if (load == null || _cache.containsKey(layer.key)) return;
+    _failed.remove(layer.key);
     try {
       final points = await load();
       if (mounted) setState(() => _cache[layer.key] = points);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(t('Could not load {label}.', {'label': layer.label})),
-          ),
+        setState(() => _failed.add(layer.key));
+        ScaffoldMessenger.of(context).toast(
+          t('Could not load {label}.', {'label': t(layer.label).toLowerCase()}),
+          ToastTone.error,
         );
       }
     }
@@ -228,23 +261,28 @@ class _MapTabState extends State<MapTab> {
     }
   }
 
-  /// The + : the map holds still under a pin, close enough to place it.
-  void _startPin() {
-    _follow.release();
-    final camera = _mapController.camera;
-    if (camera.zoom < 17) _mapController.move(camera.center, 17);
-    setState(() => _pinning = true);
-  }
+  /// The water layers that are on.
+  List<OpsLayer> get _waterOn => [
+    for (final l in _layers)
+      if (WaterKind.ofLayer(l.key) != null && _on.contains(l.key)) l,
+  ];
 
-  Future<void> _usePin() async {
-    final point = _mapController.camera.center;
-    setState(() => _pinning = false);
-    final sent = await proposeWaterSource(
+  /// What the given layers hold.
+  List<WaterSource> _sourcesOf(Iterable<OpsLayer> layers) => [
+    for (final l in layers)
+      if (WaterKind.ofLayer(l.key) case final kind?)
+        for (final p in _cache[l.key] ?? const <OpsPoint>[])
+          if (p.row case final row?) ?WaterSource.from(kind, row),
+  ];
+
+  Future<void> _addWater() async {
+    await addWaterSource(
       context,
-      point: point,
       api: widget.feed.api,
+      agency: responderAgencyLabel(widget.feed.agency),
+      start: _inView,
+      existing: _sourcesOf(_layers),
     );
-    if (!sent && mounted) setState(() => _pinning = true);
   }
 
   Future<void> _open(AreaView a) async {
@@ -274,6 +312,7 @@ class _MapTabState extends State<MapTab> {
         return Stack(
           children: [
             Positioned.fill(child: _map(areas)),
+            const MapVeil(),
             SafeArea(
               bottom: false,
               child: Column(
@@ -282,24 +321,20 @@ class _MapTabState extends State<MapTab> {
                   const SizedBox(height: 8),
                   SizedBox(height: 44, child: _chips()),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 80, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     child: _teamCard(areas),
                   ),
                 ],
               ),
             ),
-            if (_pinning) ...[
-              const IgnorePointer(child: _Pin()),
-              _pinPanel(),
-            ] else
-              DraggableScrollableSheet(
-                controller: _sheetSize,
-                initialChildSize: 0.36,
-                minChildSize: _sheetMin,
-                maxChildSize: _sheetMax,
-                builder: (context, scroll) =>
-                    MapCover(cover: _cover, child: _sheet(areas, scroll)),
-              ),
+            DraggableScrollableSheet(
+              controller: _sheetSize,
+              initialChildSize: _sheetStart,
+              minChildSize: _sheetMin,
+              maxChildSize: _sheetMax,
+              builder: (context, scroll) =>
+                  MapCover(cover: _cover, child: _sheet(areas, scroll)),
+            ),
           ],
         );
       },
@@ -331,14 +366,16 @@ class _MapTabState extends State<MapTab> {
               ),
             ),
     ];
+    final start = LastPlace.start;
     return FlutterMap(
       mapController: _mapController,
       options: MapOptions(
-        initialCenter: _pasay,
-        initialZoom: 14,
+        initialCenter: start ?? metroManilaCenter,
+        initialZoom: start == null ? metroManilaZoom : 14,
         backgroundColor: context.pal.background,
         interactionOptions: kMapGestures,
-        onMapEvent: _follow.onMapEvent,
+        onMapReady: _onMapReady,
+        onMapEvent: _onMapEvent,
       ),
       children: [
         MapTiles.layer(light: pal.isLight),
@@ -377,17 +414,29 @@ class _MapTabState extends State<MapTab> {
         MapLocationButtons(
           follow: _follow,
           alignment: Alignment.topRight,
+          // Under the chips and the place card.
           padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + 60,
-            right: 16,
+            top:
+                MediaQuery.paddingOf(context).top +
+                64 +
+                MapPlaceCard.heightOf(context) +
+                10,
+            right: 24,
           ),
-          extra: [
-            if (_powers.propose && !_pinning)
-              MapControlButton(
-                label: t('Add a water source'),
-                onTap: _startPin,
-                child: Icon(AppIcons.add, size: 22, color: pal.water),
-              ),
+          above: [
+            MapLayersButton(
+              layers: [
+                for (final l in _layers)
+                  (
+                    key: l.key,
+                    label: _chipLabel(l),
+                    glyph: l.kind?.glyph ?? AppIcons.fireTruck,
+                  ),
+              ],
+              isOn: _on.contains,
+              onToggle: (key) =>
+                  _toggle(_layers.firstWhere((l) => l.key == key)),
+            ),
           ],
         ),
         MapTiles.attribution(),
@@ -395,50 +444,10 @@ class _MapTabState extends State<MapTab> {
     );
   }
 
-  /// While placing a new water source: what to do, and the two ways out.
-  Widget _pinPanel() {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.paddingOf(context).bottom + 16,
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: MapGlass.strong(context),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: context.pal.line),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                t('Move the map until the pin is on the water source.'),
-                style: context.type.bodySm,
-              ),
-              const SizedBox(height: 12),
-              AppButton(t('Use this spot'), onPressed: _usePin),
-              const SizedBox(height: 10),
-              AppButton.secondary(
-                t('Cancel'),
-                onPressed: () => setState(() => _pinning = false),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _chips() {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       itemCount: _layers.length,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (_, i) {
@@ -459,55 +468,25 @@ class _MapTabState extends State<MapTab> {
     final live = areas.where((a) => a.live).length;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: MapGlass.strong(context),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: context.pal.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CoralPlate(AppIcons.locationOn),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    (team == null || team.isEmpty
-                            ? responderAgencyLabel(widget.feed.agency)
-                            : team)
-                        .toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.cardTitle,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    t('Monitoring Metro Manila · {value}', {
-                      'value': live == 0
-                          ? t('nothing on the ground')
-                          : t('{live} on the ground', {'live': live}),
-                    }),
-                    style: context.type.caption.copyWith(
-                      color: context.pal.textSoft,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      child: MapPlaceCard(
+        icon: AppIcons.locationOn,
+        title: team == null || team.isEmpty
+            ? responderAgencyLabel(widget.feed.agency)
+            : team,
+        // The sheet says when nothing is running.
+        line: live == 0
+            ? t('Monitoring Metro Manila')
+            : t('Monitoring Metro Manila · {value}', {
+                'value': t('{live} on the ground', {'live': live}),
+              }),
       ),
     );
   }
 
   Widget _sheet(List<AreaView> areas, ScrollController scroll) {
     final pal = context.pal;
-    final running = areas.length;
+    final water = _waterOn;
+    final fires = _on.contains('incidents') || water.isEmpty;
     final body = DecoratedBox(
       decoration: BoxDecoration(
         color: MapGlass.strong(context),
@@ -520,7 +499,7 @@ class _MapTabState extends State<MapTab> {
             sheet: _sheetSize,
             minSize: _sheetMin,
             maxSize: _sheetMax,
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
           ),
           Expanded(
             child: ListView(
@@ -532,40 +511,9 @@ class _MapTabState extends State<MapTab> {
                 MediaQuery.paddingOf(context).bottom + 24,
               ),
               children: [
-                SectionHeader(
-                  t('Live incidents'),
-                  meta: running == 1
-                      ? t('1 running now')
-                      : t('{running} running now', {'running': running}),
-                ),
-                const SizedBox(height: 12),
-                if (areas.isEmpty)
-                  Text(
-                    t(
-                      'Nothing is running. New incidents appear here and on the map.',
-                    ),
-                    style: context.type.bodySm,
-                  ),
-                for (final a in areas) ...[
-                  AreaPlace(
-                    area: a,
-                    builder: (context, place) => ListRow(
-                      leading: const AgencyPlate(),
-                      title: place.street == null
-                          ? a.name
-                          : '${a.name} · ${place.street}',
-                      subtitle: [
-                        if (place.place != null) place.place!.split(',').first,
-                        if (place.street == null && place.place == null)
-                          placeLine(a, place),
-                        if (a.requested.isNotEmpty) askedFor(a.requested),
-                      ].join(' · '),
-                      trailing: _Standing(area: a),
-                      onTap: () => _open(a),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                if (fires) ..._incidents(areas),
+                if (fires && water.isNotEmpty) const SizedBox(height: 24),
+                if (water.isNotEmpty) _water(water),
               ],
             ),
           ),
@@ -581,88 +529,73 @@ class _MapTabState extends State<MapTab> {
           : body,
     );
   }
-}
 
-/// The pin a new water source goes at: its point on the map's centre.
-class _Pin extends StatelessWidget {
-  const _Pin();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Transform.translate(
-        offset: const Offset(0, -20),
-        child: Icon(
-          AppIcons.locationOn,
-          size: 40,
-          color: context.pal.water,
-          shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
-        ),
+  List<Widget> _incidents(List<AreaView> areas) {
+    final feed = widget.feed;
+    final running = areas.length;
+    return [
+      SectionHeader(
+        t('Live incidents'),
+        meta: !feed.loaded
+            ? null
+            : running == 1
+            ? t('1 running now')
+            : t('{running} running now', {'running': running}),
       ),
-    );
-  }
-}
-
-/// A live incident's standing at the end of its row: the status word, the
-/// report count and the confidence band as three short bars.
-class _Standing extends StatelessWidget {
-  const _Standing({required this.area});
-
-  final AreaView area;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final filled = switch (area.band) {
-      'high' => 3,
-      'medium' => 2,
-      'low' => 1,
-      _ => 0,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Eyebrow(
-          LifecycleChip.word(area.status),
-          color: pal.forStatus(area.status),
+      const SizedBox(height: 14),
+      if (!feed.loaded && feed.error != null)
+        ListLoadError(onRetry: feed.load)
+      else if (areas.isEmpty)
+        Text(
+          feed.loaded
+              ? t('Nothing is running. New incidents appear here and on the map.')
+              : t('Loading…'),
+          style: context.type.bodySm,
         ),
-        const SizedBox(height: 4),
-        if (area.alarm.known) ...[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120),
-            child: AlarmBadge(area.alarm),
-          ),
-          const SizedBox(height: 4),
-        ],
-        Eyebrow(
-          area.reports == 1
-              ? t('1 report')
-              : t('{reports} reports', {'reports': area.reports}),
-          color: pal.label,
-        ),
-        const SizedBox(height: 4),
-        Semantics(
-          label: t('{bandWord} confidence', {'bandWord': area.bandWord}),
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < 3; i++) ...[
-                if (i > 0) const SizedBox(width: 2),
-                Container(
-                  width: 8,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i < filled ? pal.accent : pal.lineStrong,
-                    borderRadius: BorderRadius.circular(1.5),
-                  ),
-                ),
-              ],
-            ],
+      for (final (i, a) in areas.indexed) ...[
+        if (i > 0) const SizedBox(height: 8),
+        AreaPlace(
+          area: a,
+          builder: (context, place) => MapRow(
+            tint: context.pal.accent,
+            icon: MapMarkerKind.incident.glyph,
+            title: a.name,
+            line: [
+              place.place?.split(',').first ??
+                  place.street ??
+                  placeLine(a, place),
+              if (a.requested.isNotEmpty) askedFor(a.requested),
+            ].join(' · '),
+            alarm: a.alarm,
+            signal: AreaSignal(
+              status: LifecycleChip.word(a.status),
+              band: a.band,
+              reports: a.reports,
+            ),
+            onTap: () => _open(a),
           ),
         ),
       ],
+    ];
+  }
+
+  Widget _water(List<OpsLayer> layers) {
+    final here = LivePosition.instance.here;
+    return ListenableBuilder(
+      listenable: Listenable.merge([here, _centre]),
+      builder: (context, _) => WaterResources(
+        sources: layers.every((l) => _cache.containsKey(l.key))
+            ? _sourcesOf(layers)
+            : null,
+        failed: layers.any((l) => _failed.contains(l.key)),
+        from: here.value ?? _centre.value,
+        onRetry: () => Future.wait(layers.map(_fetch)),
+        onOpen: (source) => _openWater(
+          layers.firstWhere((l) => l.key == source.kind.layerKey),
+          source,
+        ),
+        onAdd: _powers.propose ? _addWater : null,
+      ),
     );
   }
 }

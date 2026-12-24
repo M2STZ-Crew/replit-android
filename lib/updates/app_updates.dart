@@ -1047,7 +1047,7 @@ class _Status extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: tint),
+        AppIcon(icon, size: 20, color: tint),
         const SizedBox(width: 12),
         Expanded(child: Text(text, style: context.type.body)),
       ],

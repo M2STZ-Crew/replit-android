@@ -6,8 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'live_position.dart';
 
+/// Metro Manila's centre, and the zoom that shows all of it on a phone: where
+/// a map opens on a phone that has never had a fix (17 Dec 2026: "replit is
+/// now in metro manila").
+const LatLng metroManilaCenter = LatLng(14.5800, 121.0300);
+const double metroManilaZoom = 11;
+
 /// Where this phone last knew it was, and the street found nearby: the map
-/// opens there, not on Pasay, and stays put while a fresh fix is found.
+/// opens there, and stays put while a fresh fix is found.
 ///
 /// 13 November 2026: "the map still locates pasay, what if the map stays
 /// still where the user is or was. and it has "LOCATING YOU"" (answered:
@@ -15,7 +21,7 @@ import 'live_position.dart';
 /// opened it on Pasay City and jumped to the resident a moment later. Now it
 /// opens where they were, at street level, and moves only if they have moved.
 /// Kept on the phone, so a restart opens there too. Only a phone that has
-/// never had a fix starts on Pasay.
+/// never had a fix starts on all of Metro Manila.
 abstract final class LastPlace {
   static const String _key = 'last_place.v1';
 
@@ -31,6 +37,10 @@ abstract final class LastPlace {
 
   /// The last spot, or null on a phone that has never had a fix.
   static LatLng? get value => _value;
+
+  /// Where a map opens: the phone's fix this session, else its last spot;
+  /// null on a phone that has never had one (then [metroManilaCenter]).
+  static LatLng? get start => LivePosition.instance.here.value ?? _value;
 
   /// The street to show at [here] before the geocoder answers: the one last
   /// found, when [here] is still close to where it was found.
@@ -51,7 +61,7 @@ abstract final class LastPlace {
       _street = json['street'] as String?;
       _streetAt = _point(json['street_lat'], json['street_lng']);
     } catch (_) {
-      // Nothing kept, or unreadable: the map starts on Pasay, as before.
+      // Nothing kept, or unreadable: the map starts on all of Metro Manila.
     }
   }
 

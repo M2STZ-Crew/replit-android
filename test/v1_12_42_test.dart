@@ -21,6 +21,7 @@ import 'package:replit/screens/profile_screen.dart';
 import 'package:replit/screens/role_gate.dart';
 import 'package:replit/sound/sound_cues.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/spinner.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
 /// App v1.12.42 (13 November 2026), with backend v1.12.33.
@@ -268,6 +269,7 @@ void main() {
     // Titles are drawn in capitals.
     expect(find.text('NATIONAL ID VERIFIED'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(Spinner), findsNothing);
   });
 
   // ------------------------------------------------------------------------

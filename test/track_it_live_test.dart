@@ -207,11 +207,12 @@ void main() {
           'longitude': _fireLng,
           'is_active': open,
         };
+    // All of them inside the part of the map that shows.
     shelters = [
-      site('Far Gym', 3000),
-      site('Near Court', 250),
+      site('Far Gym', 210),
+      site('Near Court', 120),
       site('Closed Hall', 60, open: false),
-      site('Middle School', 900),
+      site('Middle School', 170),
     ];
     final feed = FakeFeed()..liveNow.value = true;
     await pump(tester, feed);

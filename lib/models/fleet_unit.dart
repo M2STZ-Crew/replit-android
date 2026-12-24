@@ -44,9 +44,12 @@ class FleetUnit {
 
   bool get isAvailable => status == FleetStatus.available;
 
+  /// e.g. '4,000 L', or null when the register does not say.
+  String? get litres =>
+      capacityLiters == null ? null : '${_grouped(capacityLiters!)} L';
+
   /// e.g. 'Fire Truck · 4,000 L'
-  String get subtitle =>
-      capacityLiters == null ? type : '$type · ${_grouped(capacityLiters!)} L';
+  String get subtitle => [type, ?litres].join(' · ');
 
   static String _grouped(int n) {
     final s = n.toString();

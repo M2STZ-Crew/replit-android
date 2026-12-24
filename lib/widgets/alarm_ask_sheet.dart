@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/alarm.dart';
 import '../models/area_view.dart';
 import '../theme.dart';
+import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
 import '../i18n/i18n.dart';
@@ -21,9 +22,9 @@ class AlarmAsk {
   final bool openRequests;
 }
 
-/// Ask BFP to raise an Area's alarm (PRD v14 §4.5.3: Fire Volunteer
-/// requests, BFP executes), from LIVE or a Fire Volunteer responder's
-/// incident screen.
+/// Ask BFP to raise an Area's alarm (Figma COO-20d; PRD v14 §4.5.3: Fire
+/// Volunteer requests, BFP executes), from LIVE or a Fire Volunteer
+/// responder's incident screen.
 ///
 /// Offers only the levels above the Area's now, the only ones the server
 /// accepts. While a request of theirs waits it says so and lets them take it
@@ -57,13 +58,18 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
   final TextEditingController _why = TextEditingController();
   String? _level;
 
+  /// Send was pressed: say what is missing.
+  bool _tried = false;
+
   @override
   void dispose() {
     _why.dispose();
     super.dispose();
   }
 
-  void _send(String level) {
+  void _send() {
+    final level = _level;
+    if (level == null) return setState(() => _tried = true);
     final why = _why.text.trim();
     Navigator.of(context).pop(AlarmAsk(level, why.isEmpty ? null : why));
   }
@@ -75,25 +81,31 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
     final asked = waiting?.askedAt;
     final levels = levelsAbove(area.alarmLevel);
     final level = _level;
+    final pal = context.pal;
     // The sheet rides above the keyboard while the reason is typed.
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: '${area.name} · now at ${alarmWord(area.alarmLevel)}',
+            compact: true,
+            eyebrow: [
+              '${area.name} — ${area.status == 'arrived' ? t('On scene') : LifecycleChip.word(area.status)}',
+              if (area.fireType case final fire?) t(fire.type.label),
+            ].join(' · '),
             title: widget.bfp
                 ? t('Raise the alarm?')
-                : 'Ask BFP to raise the alarm?',
+                : t('Request alarm escalation'),
             body: widget.bfp
                 ? t(
                     'Only BFP sets the alarm level. Everyone on this fire sees '
                     'the new level at once, and Fire Volunteer requests it '
                     'meets are answered with it.',
                   )
-                : 'BFP sets the alarm level. Your request reaches every BFP '
-                      'Coordinator at once with this fire attached, and you '
-                      'are told when they answer.',
+                : t(
+                    'Every BFP Coordinator gets this at once, and you are told '
+                    'when they answer. Only BFP sets the alarm level.',
+                  ),
           ),
           if (widget.bfp && widget.requestsWaiting > 0) ...[
             const SizedBox(height: 16),
@@ -112,12 +124,16 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
             const SizedBox(height: 16),
             InlineAlert(
               tone: AlertTone.warning,
-              title: 'Waiting for BFP',
-              body:
-                  'You asked for ${alarmWord(waiting.level)}'
-                  '${asked == null ? '' : ' ${agoText(asked)}'}. Ask for '
-                  'another level to replace it.',
-              action: 'Take it back',
+              title: t('Waiting for BFP'),
+              body: t(
+                'You asked for {alarmWord}{when}. Ask for another level to '
+                'replace it.',
+                {
+                  'alarmWord': alarmWord(waiting.level),
+                  'when': asked == null ? '' : ' ${agoText(asked)}',
+                },
+              ),
+              action: t('Take it back'),
               onAction: () => Navigator.of(context).pop(const AlarmAsk(null)),
             ),
           ],
@@ -135,20 +151,48 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
             )
           else if (levels.isEmpty)
             InlineAlert(
-              body: '${area.name} is at General alarm, the highest level.',
+              body: t('{areaName} is at General alarm, the highest level.', {
+                'areaName': area.name,
+              }),
             )
           else ...[
-            for (final l in levels)
-              RadioRow(
-                label: l == waiting?.level
-                    ? '${alarmWord(l)} · asked'
-                    : alarmWord(l),
-                selected: l == level,
-                onTap: () => setState(() => _level = l),
-              ),
-            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.bfp ? t('New level') : t('Propose a level'),
+                    style: context.type.label.copyWith(color: pal.textSoft),
+                  ),
+                ),
+                Text(
+                  t('Now: {currentLevel}', {
+                    'currentLevel': alarmWord(area.alarmLevel),
+                  }),
+                  style: context.type.detail.copyWith(color: pal.label),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final l in levels)
+                  PickChip(
+                    label: l == waiting?.level
+                        ? t('{alarmWord} · asked', {'alarmWord': alarmWord(l)})
+                        : alarmWord(l),
+                    selected: l == level,
+                    onTap: () => setState(() => _level = l),
+                  ),
+              ],
+            ),
+            if (_tried && level == null) ...[
+              const SizedBox(height: 8),
+              FieldNote(t('Pick a level.'), wrong: true),
+            ],
+            const SizedBox(height: 14),
             LabeledField(
-              label: 'Why (optional)',
+              label: t('Why (optional)'),
               builder: (focus) => TextField(
                 inputFormatters: const [NoEmojiFormatter()],
                 controller: _why,
@@ -159,25 +203,40 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
                 maxLines: 3,
                 textCapitalization: TextCapitalization.sentences,
                 style: context.type.input,
-                decoration: const InputDecoration(
-                  hintText: 'Spreading to the next house',
+                decoration: InputDecoration(
+                  hintText: t('Spreading to the next house'),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            if (!widget.bfp) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(AppIcons.send, size: 16, color: pal.onBackground),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      t('Goes to BFP · incident attached'),
+                      style: context.type.detail.copyWith(color: pal.label),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
             AppButton(
-              level == null
-                  ? 'Choose a level'
-                  : widget.bfp
-                  ? t('Raise to {alarmWord}', {'alarmWord': alarmWord(level)})
-                  : 'Ask for ${alarmWord(level)}',
+              !widget.bfp
+                  ? t('Send escalation request')
+                  : level == null
+                  ? t('Raise the alarm')
+                  : t('Raise to {alarmWord}', {'alarmWord': alarmWord(level)}),
               run: true,
-              onPressed: level == null ? null : () => _send(level),
+              onPressed: _send,
             ),
           ],
           const SizedBox(height: 10),
           AppButton.secondary(
-            'Cancel',
+            t('Cancel'),
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],

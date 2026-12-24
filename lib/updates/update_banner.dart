@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
 import '../theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/app_icons.dart';
 import 'app_updates.dart';
 import 'play_updates.dart';
@@ -171,7 +172,7 @@ class _UpdateCard extends StatelessWidget {
                   IconButton(
                     tooltip: t('Close'),
                     onPressed: () => unawaited(UpdateNudge.close()),
-                    icon: const Icon(AppIcons.close, color: ink, size: 20),
+                    icon: const AppIcon(AppIcons.close, color: ink, size: 20),
                   ),
                 ],
               ),

@@ -278,7 +278,7 @@ void main() {
     }
 
     // Figma CIT-04 place card (Dec 2026): light draws the coral plate with
-    // a dark glyph; dark draws the deep plate with a white one.
+    // a dark glyph; dark draws the deep plate with a light one.
     for (final light in [false, true]) {
       testWidgets('readable in ${light ? 'light' : 'dark'}', (tester) async {
         await tester.pumpWidget(
@@ -306,7 +306,7 @@ void main() {
         );
         expect(
           icon.color,
-          light ? AppPalette.light.onBackground : Colors.white,
+          (light ? AppPalette.light : AppPalette.dark).onBackground,
         );
         // A glyph is a graphic: 3 : 1 at least.
         expect(contrast(icon.color!, plate.color!), greaterThan(3));
@@ -321,10 +321,14 @@ void main() {
       ]) {
         expect(
           File(path).readAsStringSync(),
-          contains('CoralPlate('),
+          contains('MapPlaceCard('),
           reason: path,
         );
       }
+      expect(
+        File('lib/widgets/map_cards.dart').readAsStringSync(),
+        contains('CoralPlate('),
+      );
     });
   });
 

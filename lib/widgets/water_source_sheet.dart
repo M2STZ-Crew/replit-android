@@ -1,32 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../location/place_names.dart';
+import '../models/area_view.dart' show dayText;
 import '../models/water_source.dart';
 import '../screens/directions_screen.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
-import 'field_ops.dart' show ChoiceRow;
+import 'field_ops.dart' show WaterLevelBar;
 import 'no_emoji.dart';
+import 'toast.dart';
 
 /// Water sources from the staff map (v1.12.55, backend v1.12.43; 19 Nov
 /// 2026: "From the map").
 ///
-/// A tap on a hydrant, body of water or cistern opens [WaterSourceSheet]:
-/// what it is, its status and who last checked it, and what this account
-/// may do with it ([WaterPowers]).
+/// A tap on a hydrant, body of water or cistern opens [WaterSourceSheet]
+/// (Figma COO-19b, COO-19f): what it is, its status, the levels recorded at
+/// it and who last checked it, and what this account may do with it
+/// ([WaterPowers]).
 /// - **Directions** for every staff member, by car.
 /// - **Update status** for Fire Volunteer and BFP coordinators and
 ///   responders: a hydrant's, on every map at once.
 /// - **Edit details** and **Switch off** for their coordinators. These go to
 ///   an Admin to approve, and the coordinator is told the answer.
 ///
-/// Their coordinators also add a source at a pin ([proposeWaterSource]).
+/// Their coordinators also add one (screens/coordinator/add_water_screen).
 
 /// What the water sheet's buttons lead to.
 enum WaterAction { directions, status, edit, switchOff }
@@ -58,43 +60,19 @@ Future<bool> openWaterSource(
     context,
     builder: (_) => switch (action) {
       WaterAction.status => HydrantStatusSheet(source: source, api: api),
-      WaterAction.edit => WaterDetailsSheet.edit(source: source, api: api),
+      WaterAction.edit => WaterDetailsSheet(source: source, api: api),
       _ => SwitchOffSheet(source: source, api: api),
     },
   );
-  if (!context.mounted) return done == true;
-  return _saved(
-    context,
-    done,
-    action == WaterAction.status
-        ? t('Status saved. It is on every map now.')
-        : t('Sent to an Admin to approve. You will be told the answer.'),
-  );
-}
-
-/// A coordinator's new water source at [point] (the + on their map). Sent to
-/// an Admin to approve; completes true when it was sent.
-Future<bool> proposeWaterSource(
-  BuildContext context, {
-  required LatLng point,
-  required ApiClient api,
-}) async {
-  final sent = await showFrameSheet<bool>(
-    context,
-    builder: (_) => WaterDetailsSheet.add(point: point, api: api),
-  );
-  if (!context.mounted) return sent == true;
-  return _saved(
-    context,
-    sent,
-    t('Sent to an Admin to approve. You will be told the answer.'),
-  );
-}
-
-/// Says it worked, when it did; true then.
-bool _saved(BuildContext context, bool? done, String message) {
   if (done != true) return false;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).toast(
+      action == WaterAction.status
+          ? t('Status saved. It is on every map now.')
+          : t('Sent to an Admin to approve. You will be told the answer.'),
+      ToastTone.success,
+    );
+  }
   return true;
 }
 
@@ -105,6 +83,10 @@ Color waterStatusTone(AppPalette pal, WaterStatus status) => switch (status) {
   WaterStatus.unknown => pal.muted,
   _ => pal.warn,
 };
+
+/// "40,000".
+String _grouped(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
 /// The sheet a tap on a water source opens.
 class WaterSourceSheet extends StatelessWidget {
@@ -117,134 +99,49 @@ class WaterSourceSheet extends StatelessWidget {
   final WaterSource source;
   final WaterPowers powers;
 
+  static const _gap = SizedBox(height: 12);
+  static const _badge = SizedBox(height: 8);
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final status = source.status;
-    final checkedAt = source.checkedAt;
-    final by = source.checkedBy;
-    final litres = source.capacityLitres;
     final hydrant = source.kind == WaterKind.hydrant;
+    final note = context.type.caption.copyWith(color: pal.label);
     void choose(WaterAction action) => Navigator.of(context).pop(action);
     return SheetFrame(
       children: [
-        Row(
-          children: [
-            IconWell(
-              tint: pal.water,
-              icon: source.kind.marker.glyph,
-              size: 40,
-              glyph: 20,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Eyebrow(source.kind.noun, color: pal.water),
-                  const SizedBox(height: 6),
-                  Semantics(
-                    header: true,
-                    child: Text(source.title, style: context.type.sheetTitle),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text(
-          source.address ??
-              degrees(source.point.latitude, source.point.longitude),
-          style: context.type.bodySm.copyWith(color: pal.textSoft),
-        ),
-        if (status != null) ...[
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Tag(
-              status.word,
-              color: waterStatusTone(pal, status),
-              dot: true,
-            ),
-          ),
-          if (hydrant) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Tag(
-                source.verified ? t('Verified') : t('Not verified'),
-                color: source.verified ? pal.ok : pal.muted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              checkedAt == null
-                  ? t('Not checked on the ground yet')
-                  : by == null
-                  ? t('Checked {when}', {'when': tAgo(checkedAt)})
-                  : t('Checked {when} by {by}', {
-                      'when': tAgo(checkedAt),
-                      'by': by,
-                    }),
-              style: context.type.caption.copyWith(color: pal.textSoft),
-            ),
-          ],
-        ],
-        if (source.kind == WaterKind.water) ...[
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Tag(
-              source.accessible ? t('Accessible') : t('Restricted'),
-              color: source.accessible ? pal.ok : pal.warn,
-              dot: true,
-            ),
-          ),
-          if (source.waterType != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              source.waterType!,
-              style: context.type.caption.copyWith(color: pal.textSoft),
-            ),
-          ],
-        ],
-        if (litres != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            t('{n} litres', {'n': litres}),
-            style: context.type.caption.copyWith(color: pal.textSoft),
-          ),
-        ],
-        const SizedBox(height: 20),
+        _titles(context),
+        ..._state(context),
+        ..._levels(context),
+        const SizedBox(height: 16),
         AppButton(
           t('Directions'),
-          icon: AppIcons.directionsCar,
+          run: true,
+          icon: AppIcons.route,
           onPressed: () => choose(WaterAction.directions),
         ),
         if (powers.setStatus && hydrant) ...[
-          const SizedBox(height: 10),
+          _gap,
           AppButton.secondary(
             t('Update status'),
-            icon: AppIcons.factCheck,
+            run: true,
             onPressed: () => choose(WaterAction.status),
           ),
         ],
         if (powers.propose) ...[
-          const SizedBox(height: 10),
+          _gap,
           AppButton.secondary(
             t('Edit details'),
-            icon: AppIcons.description,
+            run: true,
             onPressed: () => choose(WaterAction.edit),
           ),
-          const SizedBox(height: 10),
+          _gap,
           AppButton.danger(
             t('Switch off'),
-            icon: AppIcons.block,
+            run: true,
             onPressed: () => choose(WaterAction.switchOff),
           ),
-          const SizedBox(height: 12),
+          _gap,
           Text(
             hydrant
                 ? t(
@@ -252,11 +149,154 @@ class WaterSourceSheet extends StatelessWidget {
                     'A status update is on every map at once.',
                   )
                 : t('Edits and switching off wait for an Admin to approve.'),
-            style: context.type.caption.copyWith(color: pal.textSoft),
+            style: note,
+          ),
+        ] else if (!powers.setStatus) ...[
+          _gap,
+          InlineAlert(
+            body: t(
+              'View only. Fire Volunteer and BFP teams keep it up to date; '
+              'any Admin can remove it.',
+            ),
           ),
         ],
       ],
     );
+  }
+
+  Widget _titles(BuildContext context) {
+    final code = source.code;
+    final title = source.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Eyebrow(
+          // One with no name is titled by what it is; don't say it twice.
+          title == source.kind.noun
+              ? t('Water resource')
+              : [
+                  source.kind.noun,
+                  if (code != null && code != title) code,
+                ].join(' · '),
+          color: context.pal.accentInk,
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(title.toUpperCase(), style: context.type.cardTitle),
+        ),
+        const SizedBox(height: 4),
+        _address(context),
+      ],
+    );
+  }
+
+  /// Its address on record. Most hydrants came with only their city, so the
+  /// phone looks the street up.
+  Widget _address(BuildContext context) {
+    final style = context.type.bodySm.copyWith(color: context.pal.textSoft);
+    final address = source.address;
+    if (address != null && address.contains(',')) {
+      return Text(address, style: style);
+    }
+    final at = source.point;
+    return FutureBuilder<PlaceName>(
+      future: PlaceNames.of(at.latitude, at.longitude),
+      builder: (context, snap) => Text(
+        snap.data?.line ?? address ?? degrees(at.latitude, at.longitude),
+        style: style,
+      ),
+    );
+  }
+
+  /// A hydrant's or a cistern's status, whether it was checked, and by whom;
+  /// whether a truck can reach a body of water.
+  List<Widget> _state(BuildContext context) {
+    final pal = context.pal;
+    final caption = context.type.caption.copyWith(color: pal.textSoft);
+    final status = source.status;
+    final litres = source.capacityLitres;
+    final check = source.lastCheck;
+    Widget badge(Tag tag) => Align(alignment: Alignment.centerLeft, child: tag);
+    // A hydrant nobody has checked says so once: "Not verified", and why.
+    final known =
+        status != null &&
+        (status != WaterStatus.unknown || source.kind != WaterKind.hydrant);
+    return [
+      if (known) ...[
+        _gap,
+        badge(Tag(status.word, color: waterStatusTone(pal, status), dot: true)),
+      ],
+      if (source.kind == WaterKind.hydrant) ...[
+        known ? _badge : _gap,
+        badge(
+          source.verified
+              ? Tag(t('Verified'), color: pal.ok)
+              : Tag(t('Not verified'), color: pal.muted),
+        ),
+        // Said by "Last checked" once there are levels.
+        if (source.levels.isEmpty) ...[
+          _badge,
+          Text(
+            check == null
+                ? t('Not checked on the ground yet')
+                : check.by == null
+                ? t('Checked {when}', {'when': tAgo(check.at)})
+                : t('Checked {when} by {by}', {
+                    'when': tAgo(check.at),
+                    'by': check.by,
+                  }),
+            style: caption,
+          ),
+        ],
+      ],
+      if (source.kind == WaterKind.water) ...[
+        _gap,
+        badge(
+          Tag(
+            source.accessible ? t('Accessible') : t('Restricted'),
+            color: source.accessible ? pal.ok : pal.warn,
+            dot: true,
+          ),
+        ),
+        if (source.waterType case final type?) ...[
+          _badge,
+          Text(type, style: caption),
+        ],
+      ],
+      if (litres != null) ...[
+        _badge,
+        Text(t('{n} litres', {'n': _grouped(litres)}), style: caption),
+      ],
+    ];
+  }
+
+  /// The levels units recorded here at fires: the newest as a bar, when and
+  /// by whom, and up to three as a history (Figma COO-19f).
+  List<Widget> _levels(BuildContext context) {
+    final levels = source.levels;
+    if (levels.isEmpty) return const [];
+    final check = source.lastCheck!;
+    return [
+      _gap,
+      WaterLevelBar(pct: levels.first.pct),
+      _gap,
+      ListRow(
+        leading: const IconPlate(AppIcons.schedule),
+        title: t('Last checked'),
+        subtitle: [tAgo(check.at), ?check.by].join(' · '),
+      ),
+      if (levels.length > 1) ...[
+        const SizedBox(height: 8),
+        ListRow(
+          leading: const IconPlate(AppIcons.history),
+          title: t('History'),
+          subtitle: [
+            for (final l in levels) '${dayText(l.at)} ${l.pct}%',
+          ].join(' · '),
+        ),
+      ],
+    ];
   }
 }
 
@@ -287,20 +327,24 @@ Widget _field(
         ? TextCapitalization.none
         : TextCapitalization.sentences,
     style: context.type.input,
-    decoration: InputDecoration(hintText: hint),
+    decoration: InputDecoration(hintText: hint, counterText: ''),
     onChanged: onChanged,
   ),
 );
 
 /// Why the server said no, in words someone can act on.
-String _failure(Object e) => e is ApiException
+String waterFailure(Object e) => e is ApiException
     ? e.message
     : t('Could not reach the server. Check your connection and try again.');
 
 /// Update status: what they found when they checked the hydrant. Saved at
 /// once; pops true when it was.
 class HydrantStatusSheet extends StatefulWidget {
-  const HydrantStatusSheet({super.key, required this.source, required this.api});
+  const HydrantStatusSheet({
+    super.key,
+    required this.source,
+    required this.api,
+  });
 
   final WaterSource source;
   final ApiClient api;
@@ -338,7 +382,7 @@ class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = _failure(e);
+          _error = waterFailure(e);
         });
       }
     }
@@ -352,21 +396,24 @@ class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
       child: SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: widget.source.title,
-            eyebrowColour: context.pal.water,
+            compact: true,
+            gap: 4,
+            eyebrow: widget.source.listTitle,
             title: t('How is this hydrant?'),
             body: t(
               'Say what you found when you checked it. Everyone on the map '
               'sees it at once, with your organization and the time.',
             ),
           ),
-          const SizedBox(height: 16),
-          for (final s in WaterStatus.reportable)
-            RadioRow(
-              label: s.word,
+          const SizedBox(height: 12),
+          for (final (i, s) in WaterStatus.reportable.indexed) ...[
+            if (i > 0) const SizedBox(height: 4),
+            SettingOption(
+              title: s.word,
               selected: s == status,
-              onTap: () => setState(() => _status = s),
+              onTap: _busy ? null : () => setState(() => _status = s),
             ),
+          ],
           const SizedBox(height: 12),
           _field(
             context,
@@ -377,20 +424,23 @@ class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
             maxLines: 3,
           ),
           if (_error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             InlineAlert(tone: AlertTone.danger, body: _error!),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           AppButton(
             status == null
                 ? t('Choose a status')
                 : t('Save: {status}', {'status': status.word}),
+            run: true,
             busy: _busy,
+            busyLabel: t('Saving…'),
             onPressed: status == null || _busy ? null : () => _save(status),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           AppButton.secondary(
             t('Cancel'),
+            run: true,
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
           ),
         ],
@@ -440,7 +490,7 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = _failure(e);
+          _error = waterFailure(e);
         });
       }
     }
@@ -454,7 +504,9 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
       child: SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: widget.source.title,
+            compact: true,
+            gap: 4,
+            eyebrow: widget.source.listTitle,
             eyebrowColour: context.pal.live,
             title: t('Switch this water source off?'),
             body: t(
@@ -473,18 +525,21 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
             onChanged: (_) => setState(() {}),
           ),
           if (_error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             InlineAlert(tone: AlertTone.danger, body: _error!),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           AppButton.danger(
             ready ? t('Send for approval') : t('Say why to send'),
+            run: true,
             busy: _busy,
+            busyLabel: t('Sending…'),
             onPressed: !ready || _busy ? null : _send,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           AppButton.secondary(
             t('Cancel'),
+            run: true,
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
           ),
         ],
@@ -493,23 +548,11 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
   }
 }
 
-/// A source's details, changed ([WaterDetailsSheet.edit]) or new at a pin
-/// ([WaterDetailsSheet.add]); either goes to an Admin. Pops true when sent.
+/// A source's details, changed. An Admin approves it; pops true when sent.
 class WaterDetailsSheet extends StatefulWidget {
-  const WaterDetailsSheet.edit({
-    super.key,
-    required WaterSource this.source,
-    required this.api,
-  }) : point = null;
+  const WaterDetailsSheet({super.key, required this.source, required this.api});
 
-  const WaterDetailsSheet.add({
-    super.key,
-    required LatLng this.point,
-    required this.api,
-  }) : source = null;
-
-  final WaterSource? source;
-  final LatLng? point;
+  final WaterSource source;
   final ApiClient api;
 
   @override
@@ -517,31 +560,29 @@ class WaterDetailsSheet extends StatefulWidget {
 }
 
 class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
-  late WaterKind _kind = widget.source?.kind ?? WaterKind.hydrant;
+  WaterKind get _kind => widget.source.kind;
   late final TextEditingController _name = TextEditingController(
-    text: widget.source?.name,
+    text: widget.source.name,
   );
   late final TextEditingController _code = TextEditingController(
-    text: widget.source?.code,
+    text: widget.source.code,
   );
   late final TextEditingController _address = TextEditingController(
-    text: widget.source?.address,
+    text: widget.source.address,
   );
   late final TextEditingController _type = TextEditingController(
-    text: widget.source?.waterType,
+    text: widget.source.waterType,
   );
   late final TextEditingController _litres = TextEditingController(
-    text: widget.source?.capacityLitres?.toString(),
+    text: widget.source.capacityLitres?.toString(),
   );
   late final TextEditingController _about = TextEditingController(
-    text: widget.source?.description,
+    text: widget.source.description,
   );
-  late bool _accessible = widget.source?.accessible ?? true;
+  late bool _accessible = widget.source.accessible;
   final TextEditingController _why = TextEditingController();
   bool _busy = false;
   String? _error;
-
-  bool get _adding => widget.source == null;
 
   @override
   void dispose() {
@@ -576,22 +617,11 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
     };
   }
 
-  /// What to send: a new source's every given field and its place; a
-  /// change's fields that differ from the record.
+  /// What to send: the fields that differ from the record.
   Map<String, Object?> get _proposed {
-    final values = _values;
     final source = widget.source;
-    if (source == null) {
-      final point = widget.point!;
-      return {
-        'latitude': point.latitude,
-        'longitude': point.longitude,
-        for (final e in values.entries)
-          if (e.value != null) e.key: e.value,
-      };
-    }
     return {
-      for (final e in values.entries)
+      for (final e in _values.entries)
         if (e.value != source.row[e.key] &&
             !(e.value == null && source.row[e.key] == '') &&
             // A body of water's access is true unless the record says false.
@@ -601,10 +631,8 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
   }
 
   /// A body of water needs its name; a change needs something changed.
-  bool get _ready {
-    if (_kind == WaterKind.water && _values['name'] == null) return false;
-    return _adding || _proposed.isNotEmpty;
-  }
+  bool get _named => _kind != WaterKind.water || _values['name'] != null;
+  bool get _ready => _named && _proposed.isNotEmpty;
 
   Future<void> _send() async {
     setState(() {
@@ -615,8 +643,8 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
       final why = _why.text.trim();
       await widget.api.proposeMapChange(
         layerType: _kind.layerType,
-        operation: _adding ? 'create' : 'update',
-        targetId: widget.source?.id,
+        operation: 'update',
+        targetId: widget.source.id,
         proposedData: _proposed,
         reason: why.isEmpty ? null : why,
       );
@@ -625,7 +653,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = _failure(e);
+          _error = waterFailure(e);
         });
       }
     }
@@ -633,38 +661,23 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final point = widget.point;
     void changed(String _) => setState(() {});
+    const gap = SizedBox(height: 16);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: _adding
-                ? degrees(point!.latitude, point.longitude)
-                : widget.source!.title,
-            eyebrowColour: pal.water,
-            title: _adding ? t('Add a water source') : t('Edit details'),
+            compact: true,
+            gap: 4,
+            eyebrow: widget.source.listTitle,
+            title: t('Edit details'),
             body: t(
               'An Admin checks it before it changes the map, and you are '
               'told the answer.',
             ),
           ),
-          const SizedBox(height: 16),
-          if (_adding) ...[
-            for (final (i, kind) in WaterKind.values.indexed) ...[
-              if (i > 0) const SizedBox(height: 8),
-              ChoiceRow(
-                title: kind.noun,
-                icon: kind.marker.glyph,
-                tint: pal.water,
-                selected: _kind == kind,
-                onTap: () => setState(() => _kind = kind),
-              ),
-            ],
-            const SizedBox(height: 16),
-          ],
+          gap,
           if (_kind != WaterKind.hydrant) ...[
             _field(
               context,
@@ -675,7 +688,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               hint: _kind == WaterKind.water ? 'Tripa de Gallina' : null,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
+            gap,
           ],
           if (_kind != WaterKind.water) ...[
             _field(
@@ -686,7 +699,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               maxLength: 100,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
+            gap,
           ],
           if (_kind == WaterKind.water) ...[
             _field(
@@ -697,17 +710,19 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               maxLength: 100,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
-            ListRow(
-              title: t('Accessible'),
-              subtitle: t('A fire truck can reach it'),
-              trailing: Switch(
-                value: _accessible,
-                onChanged: (v) => setState(() => _accessible = v),
+            gap,
+            MergeSemantics(
+              child: ListRow(
+                title: t('Accessible'),
+                subtitle: t('A fire truck can reach it'),
+                trailing: AppSwitch(
+                  value: _accessible,
+                  onChanged: (v) => setState(() => _accessible = v),
+                ),
+                onTap: () => setState(() => _accessible = !_accessible),
               ),
-              onTap: () => setState(() => _accessible = !_accessible),
             ),
-            const SizedBox(height: 12),
+            gap,
           ],
           if (_kind == WaterKind.cistern) ...[
             _field(
@@ -718,18 +733,18 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               digits: true,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
+            gap,
           ],
           if (_kind != WaterKind.water) ...[
             _field(
               context,
               label: t('Address (optional)'),
               controller: _address,
-              hint: 'Street, barangay, city',
+              hint: t('Street, barangay, city'),
               maxLength: 500,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
+            gap,
           ],
           if (_kind != WaterKind.hydrant) ...[
             _field(
@@ -740,7 +755,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
               maxLines: 3,
               onChanged: changed,
             ),
-            const SizedBox(height: 4),
+            gap,
           ],
           _field(
             context,
@@ -750,22 +765,25 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
             maxLines: 3,
           ),
           if (_error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             InlineAlert(tone: AlertTone.danger, body: _error!),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           AppButton(
             _ready
                 ? t('Send for approval')
-                : _kind == WaterKind.water && _values['name'] == null
+                : !_named
                 ? t('Name it to send')
                 : t('Change something to send'),
+            run: true,
             busy: _busy,
+            busyLabel: t('Sending…'),
             onPressed: !_ready || _busy ? null : _send,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           AppButton.secondary(
             t('Cancel'),
+            run: true,
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
           ),
         ],

@@ -17,7 +17,13 @@ import 'package:replit/api/api_client.dart';
 import 'package:replit/api/report_queue.dart';
 import 'package:replit/api/session.dart';
 import 'package:replit/location/closed_alerts.dart';
+import 'package:replit/i18n/i18n.dart';
+import 'package:replit/location/live_position.dart';
 import 'package:replit/location/place_names.dart';
+import 'package:replit/navigation/nav_route.dart';
+import 'package:replit/navigation/routing_service.dart';
+import 'package:replit/navigation/voice_guide.dart';
+import 'package:replit/screens/directions_screen.dart';
 import 'package:replit/location/sos_location.dart';
 import 'package:replit/models/guide_article.dart';
 import 'package:replit/models/active_report.dart';
@@ -47,8 +53,29 @@ import 'package:replit/theme.dart';
 
 import 'citizen_flow_test.dart' show FakeGeo, fix;
 import 'map_live_test.dart' show FakeMapFeed;
+import 'navigation_test.dart' as nt;
 import 'track_it_live_test.dart' show FakeFeed;
+import 'drawing_words.dart';
 import 'real_font.dart';
+
+/// nt.answer, each route with the length a provider gives it, which walking
+/// times are worked out from.
+Map<String, dynamic> withLengths(List<dynamic> routes) {
+  final json = nt.answer(routes.cast());
+  for (final route in json['routes'] as List) {
+    (route as Map)['distance'] = 2050.0;
+  }
+  return json;
+}
+
+/// Says nothing aloud.
+class _Quiet extends VoiceGuide {
+  @override
+  Future<void> speak(String text) async {}
+
+  @override
+  Future<void> stop() async {}
+}
 
 /// Design review only: draws the citizen screens to PNGs in $SHOTS_DIR, at
 /// the Figma frame size (402 × 874), in dark and light, so they can be laid
@@ -430,6 +457,10 @@ void main() {
   setUp(() async {
     // The closed-app alerts notice was already answered.
     SharedPreferences.setMockInitialValues({ClosedAlerts.offeredKey: true});
+    LanguageChoice.current.value = Platform.environment['SHOTS_LANG'] == 'tl'
+        ? AppLanguage.tl
+        : AppLanguage.en;
+    addTearDown(() => LanguageChoice.current.value = AppLanguage.en);
     ActiveReportStore.reset();
     Session.instance.email = me;
     // A phone at Pasay City centre with an 8 m fix, ready at once.
@@ -466,10 +497,7 @@ void main() {
     int frames = 12,
     Future<void> Function(WidgetTester tester)? act,
   }) async {
-    tester.view.physicalSize = const Size(804, 1748);
-    tester.view.devicePixelRatio = 2;
-    tester.view.padding = const FakeViewPadding(top: 88, bottom: 40);
-    tester.view.viewPadding = const FakeViewPadding(top: 88, bottom: 40);
+    drawingPhone(tester);
     addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
@@ -514,6 +542,7 @@ void main() {
       final file = File('$out/${name}_${light ? 'light' : 'dark'}.png');
       file.writeAsBytesSync(bytes!.buffer.asUint8List());
     });
+    writeWords('$out/${name}_${light ? 'light' : 'dark'}.txt');
     // Leave nothing running into the next screen.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -566,6 +595,21 @@ void main() {
     });
     testWidgets('02 sos ($mode)', skip: skip, (tester) async {
       await shoot(tester, '02_sos', const HomeScreen(), light: light);
+    });
+    testWidgets('02h sos held ($mode)', skip: skip, (tester) async {
+      late TestGesture thumb;
+      await shoot(
+        tester,
+        '02h_sos_held',
+        const HomeScreen(),
+        light: light,
+        act: (tester) async {
+          thumb = await tester.startGesture(
+            tester.getCenter(find.byType(Image).first),
+          );
+        },
+      );
+      await thumb.up();
     });
     testWidgets('03 tracking ($mode)', skip: skip, (tester) async {
       await shoot(
@@ -738,7 +782,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       // The header at the top of the list, as in COO-11c.
-      await tester.ensureVisible(find.textContaining('Unlocked'));
+      await tester.ensureVisible(
+        find.textContaining(t('Unlocked · {label}', {'label': ''})),
+      );
       await tester.pump(const Duration(milliseconds: 300));
     }
 
@@ -757,10 +803,10 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      await tester.tap(find.text('High'));
+      await tester.tap(said('High'));
       await tester.pump(const Duration(milliseconds: 300));
       if (!send) return;
-      await tester.tap(find.text('SEND REQUEST'));
+      await tester.tap(said('Send request', caps: true));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -818,14 +864,14 @@ void main() {
     // "My city" (v1.12.71): a city's own lines under 911, and the picker.
     Future<void> myCity(WidgetTester tester) async {
       await tester.scrollUntilVisible(
-        find.text('My city'),
+        said('My city'),
         120,
         scrollable: find.descendant(
           of: find.byType(FilterChips),
           matching: find.byType(Scrollable),
         ),
       );
-      await tester.tap(find.text('My city'));
+      await tester.tap(said('My city'));
       await tester.pump(const Duration(milliseconds: 400));
     }
 
@@ -852,7 +898,7 @@ void main() {
         light: light,
         act: (tester) async {
           await myCity(tester);
-          await tester.tap(find.text('Change city'));
+          await tester.tap(said('Change city'));
           await tester.pump(const Duration(milliseconds: 400));
           await tester.pump(const Duration(milliseconds: 400));
         },
@@ -911,6 +957,82 @@ void main() {
         light: light,
       );
     });
+    // No Figma frame: COO-09's sheet and COO-10's panel, on foot.
+    for (final (name, act)
+        in <(String, Future<void> Function(WidgetTester tester)?)>[
+          ('14_walk_to_shelter', null),
+          (
+            '14b_walking',
+            (tester) async {
+              await tester.tap(find.text(t('Start').toUpperCase()));
+              await tester.pump(const Duration(milliseconds: 300));
+              // The next second's fix; the map glides to it.
+              LivePosition.instance.offer(
+                nt.at(0),
+                accuracy: 8,
+                heading: 0,
+                speed: 1,
+              );
+              await tester.pump(const Duration(seconds: 1));
+            },
+          ),
+          (
+            '14c_at_the_shelter',
+            (tester) async => LivePosition.instance.offer(
+              nt.at(995, east: 1000),
+              accuracy: 8,
+              heading: 0,
+              speed: 1,
+            ),
+          ),
+        ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        await shoot(
+          tester,
+          name,
+          DirectionsScreen(
+            destLat: nt.at(1000, east: 1000).latitude,
+            destLng: nt.at(1000, east: 1000).longitude,
+            destName: 'Pasay Sports Complex',
+            originLat: 14.5378,
+            originLng: 121.0014,
+            fetchRoute: (from, to, {headingDeg}) async => RouteSet(
+              routes: parseRoutes(
+                withLengths([
+                  nt.lRoute,
+                  (
+                    points: [
+                      nt.at(0),
+                      nt.at(0, east: 1000),
+                      nt.at(1000, east: 1000),
+                    ],
+                    steps: [
+                      nt.step(
+                        'depart',
+                        nt.at(0),
+                        name: 'P. Burgos Street',
+                        distance: 2050,
+                      ),
+                      nt.step('arrive', nt.at(1000, east: 1000)),
+                    ],
+                    duration: 1500.0,
+                    summary: 'P. Burgos Street',
+                    congestion: null,
+                    typical: null,
+                  ),
+                ]),
+                walkingPace: kWalkingPace,
+              ),
+              provider: 'mapbox',
+              trafficAware: false,
+            ),
+            voice: _Quiet(),
+          ),
+          light: light,
+          act: act,
+        );
+      });
+    }
     testWidgets('12 guides ($mode)', skip: skip, (tester) async {
       await shoot(tester, '12_guides', const GuideScreen(), light: light);
     });
@@ -971,7 +1093,7 @@ void main() {
         ProfileScreen(api: api()),
         light: light,
         act: (tester) async {
-          final row = find.text('Theme');
+          final row = said('Theme');
           await tester.scrollUntilVisible(
             row,
             120,

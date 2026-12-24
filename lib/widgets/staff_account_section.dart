@@ -10,6 +10,7 @@ import 'coordinator_kit.dart';
 import 'design.dart';
 import 'theme_picker.dart';
 import 'no_emoji.dart';
+import 'toast.dart';
 
 /// The account rows of a staff Profile, the same for coordinators and
 /// responders: the language the app and their alerts come in, light mode, the
@@ -58,40 +59,29 @@ class _StaffAccountSectionState extends State<StaffAccountSection> {
         if (_personal?.toLowerCase() != email.toLowerCase()) _confirmed = false;
         _personal = email;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _confirmed
-                ? t('That email is already confirmed.')
-                : t('We sent a link to {email}. Open it to confirm.', {
-                    'email': email,
-                  }),
-          ),
-        ),
+      ScaffoldMessenger.of(context).toast(
+        _confirmed
+            ? t('That email is already confirmed.')
+            : t('We sent a link to {email}. Open it to confirm.', {
+                'email': email,
+              }),
+        ToastTone.success,
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(switch (e.code) {
-            'not_personal' => t(
-              'Use your own email: @replit.com addresses have no mailbox.',
-            ),
-            // In the app's words already (ApiClient).
-            'disposable_email' => e.message,
-            _ => t('The email could not be saved. Try again.'),
-          }),
-          backgroundColor: context.pal.live,
+      ScaffoldMessenger.of(context).toast(switch (e.code) {
+        'not_personal' => t(
+          'Use your own email: @replit.com addresses have no mailbox.',
         ),
-      );
+        // In the app's words already (ApiClient).
+        'disposable_email' => e.message,
+        _ => t('The email could not be saved. Try again.'),
+      }, ToastTone.error);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t('The email could not be saved. Try again.')),
-          backgroundColor: context.pal.live,
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).toast(t('The email could not be saved. Try again.'), ToastTone.error);
     }
   }
 

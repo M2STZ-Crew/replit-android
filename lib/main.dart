@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import 'api/account_freeze.dart';
 import 'api/email_gate.dart';
@@ -31,6 +32,7 @@ import 'screens/role_gate.dart';
 import 'alerts/inbox_watcher.dart';
 import 'location/last_place.dart';
 import 'screens/signed_in_elsewhere_screen.dart';
+import 'widgets/toast.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,8 +76,9 @@ Future<void> main() async {
   // and says so wherever the person is in the app when it finally goes.
   unawaited(ReportQueue.instance.load());
   ReportQueue.instance.delivered.listen((report) {
-    PushService.messengerKey.currentState?.showSnackBar(
-      const SnackBar(content: Text('Your saved report was sent.')),
+    PushService.messengerKey.currentState?.toast(
+      t('Your saved report was sent.'),
+      ToastTone.success,
     );
     // Now it is a real report, follow it like any other.
     unawaited(
@@ -236,9 +239,13 @@ class _RepLitAppState extends State<RepLitApp> with WidgetsBindingObserver {
           // transitions; v1.12.43), not the whole app one.
           //
           // Over all of it, a release build's block while Android's Developer
-          // options are on (lib/security/developer_mode.dart).
-          builder: (context, child) =>
-              DeveloperModeGate(child: child ?? const SizedBox.shrink()),
+          // options are on (lib/security/developer_mode.dart). The phone's
+          // own bars take the app's ground; a camera's screen says otherwise
+          // for itself (DarkGround).
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayFor(context.pal),
+            child: DeveloperModeGate(child: child ?? const SizedBox.shrink()),
+          ),
           home: const SplashScreen(),
         ),
       ),

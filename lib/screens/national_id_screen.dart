@@ -305,6 +305,7 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
                 t('Send for review'),
                 height: 56,
                 busy: _submitting,
+                busyLabel: t('Sending…'),
                 onPressed: _submitting ? null : _send,
               ),
             ),

@@ -27,6 +27,7 @@ import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/no_emoji.dart';
 import '../../widgets/code_confirm_sheet.dart';
+import '../../widgets/toast.dart';
 
 Color get _ink => ThemeChoice.palette.onBackground;
 Color get _sheet => ThemeChoice.palette.surfaceSolid;
@@ -246,8 +247,8 @@ class _SubAdminIncidentCommandScreenState
     if (mounted) setState(() => _etaText = _fmtDuration(best / (30000 / 3600)));
   }
 
-  void _toast(String m) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _toast(String m, [ToastTone tone = ToastTone.error]) =>
+      ScaffoldMessenger.of(context).toast(m, tone);
 
   // ----------------------------------------------------------- actions ---
   Future<void> _pressCode(String codeNumber, String label) async {
@@ -265,7 +266,12 @@ class _SubAdminIncidentCommandScreenState
     if (!send || !mounted) return;
     try {
       await _api.pressFireCode(id, areaId: widget.areaId);
-      if (mounted) _toast(t('{label} broadcast to units.', {'label': label}));
+      if (mounted) {
+        _toast(
+          t('{label} broadcast to units.', {'label': label}),
+          ToastTone.success,
+        );
+      }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -312,7 +318,7 @@ class _SubAdminIncidentCommandScreenState
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(label, style: TextStyle(color: _ink)),
-                  trailing: Icon(AppIcons.chevronRight, color: _muted),
+                  trailing: AppIcon(AppIcons.chevronRight, color: _muted),
                   onTap: () => Navigator.of(context).pop(value),
                 ),
             ],
@@ -323,7 +329,7 @@ class _SubAdminIncidentCommandScreenState
     if (level == null) return;
     try {
       await _api.createAlarmRequest(areaId: widget.areaId, alarmLevel: level);
-      if (mounted) _toast(t('Alarm escalation requested.'));
+      if (mounted) _toast(t('Alarm escalation requested.'), ToastTone.success);
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -360,7 +366,7 @@ class _SubAdminIncidentCommandScreenState
     setState(() => _busy = true);
     try {
       await call();
-      if (mounted) _toast(ok);
+      if (mounted) _toast(ok, ToastTone.success);
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -435,7 +441,10 @@ class _SubAdminIncidentCommandScreenState
     try {
       await _api.rejectIncident(widget.areaId, reason);
       if (!mounted) return;
-      _toast(t('Incident rejected. Anyone responding was stood down.'));
+      _toast(
+        t('Incident rejected. Anyone responding was stood down.'),
+        ToastTone.success,
+      );
       navigator.pop(true);
     } on ApiException catch (e) {
       if (mounted) {
@@ -1136,7 +1145,7 @@ class _SubAdminIncidentCommandScreenState
                 color: tint,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: iconColor, size: 20),
+              child: AppIcon(icon, color: iconColor, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1156,7 +1165,7 @@ class _SubAdminIncidentCommandScreenState
                 ],
               ),
             ),
-            Icon(AppIcons.chevronRight, color: _muted, size: 20),
+            AppIcon(AppIcons.chevronRight, color: _muted, size: 20),
           ],
         ),
       ),
@@ -1164,10 +1173,13 @@ class _SubAdminIncidentCommandScreenState
   }
 
   Widget _fireOutButton() {
-    // Fire out, report still owed: the one thing left to do here is file it.
+    // Fire out: the one thing left to do here is file the report, or see the
+    // CIAR written from it.
     if (_status == 'post_incident_report') {
       return AppButton(
-        t('File Post-Incident Report'),
+        _incident?['ciar_pending'] == true
+            ? t('Post-Incident Report')
+            : t('File Post-Incident Report'),
         icon: AppIcons.assignment,
         height: 56,
         onPressed: _openReport,
@@ -1217,14 +1229,7 @@ class _SubAdminIncidentCommandScreenState
             ],
           ),
           child: _busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppColors.accentText,
-                  ),
-                )
+              ? Spinner(color: AppColors.accentText, label: t('Loading'))
               : Text(
                   t('FIRE OUT'),
                   style: TextStyle(

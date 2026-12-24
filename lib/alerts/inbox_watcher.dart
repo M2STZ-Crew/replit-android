@@ -9,6 +9,7 @@ import '../api/push_service.dart';
 import '../api/session.dart';
 import '../sound/sound_cues.dart';
 import '../widgets/staff_shell.dart' show StaffAccount;
+import '../widgets/toast.dart';
 import 'buzz.dart';
 
 /// Sounds and vibration for news while the app is open, where push does not
@@ -138,7 +139,7 @@ class InboxWatcher with WidgetsBindingObserver {
     final title = (item['title'] as String?) ?? 'RepLiT';
     final body = (item['body'] as String?) ?? '';
     if (body.isEmpty) return;
-    PushService.messengerKey.currentState?.showSnackBar(
+    PushService.messengerKey.currentState?.alert(
       PushService.inAppBanner(
         title: title,
         body: body,

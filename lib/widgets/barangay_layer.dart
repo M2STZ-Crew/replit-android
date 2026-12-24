@@ -5,6 +5,7 @@ import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'map_layers.dart';
 import 'map_marker.dart';
+import 'toast.dart';
 
 /// The barangay layer (v1.12.57, backend v1.12.45; 19 Nov 2026: "barangay
 /// map outline refers to the exact geographic boundary lines (polygons) of
@@ -124,17 +125,15 @@ class _BarangayLayerState extends State<BarangayLayer> {
   void _tell() {
     final place = _hits.value?.hitValues.firstOrNull;
     if (place == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$place · ${highRiskLabel()}')));
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.toast('$place · ${highRiskLabel()}', ToastTone.info);
   }
 
   @override
   Widget build(BuildContext context) {
     final zoom = MapCamera.of(context).zoom;
-    final outlines =
-        widget.outlines && zoom >= BarangayLayer.outlineMinZoom;
+    final outlines = widget.outlines && zoom >= BarangayLayer.outlineMinZoom;
     final risk = widget.risk && widget.shapes.highRisk.isNotEmpty;
     if (!outlines && !risk) return const SizedBox.shrink();
     return Stack(

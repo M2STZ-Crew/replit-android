@@ -37,11 +37,11 @@ const Map<String, String> kTagalog = {
   'Failed to load your responders.': 'Hindi ma-load ang mga responder mo.',
   '{n} reports': '{n} na report',
   'just now': 'ngayon lang',
-  '{n} min ago': '{n} minuto na ang nakalipas',
-  '1 hour ago': '1 oras na ang nakalipas',
-  '{n} hours ago': '{n} oras na ang nakalipas',
-  '1 day ago': '1 araw na ang nakalipas',
-  '{n} days ago': '{n} araw na ang nakalipas',
+  '{n} min ago': '{n} min ang nakalipas',
+  '1 hour ago': '1 oras ang nakalipas',
+  '{n} hours ago': '{n} oras ang nakalipas',
+  '1 day ago': '1 araw ang nakalipas',
+  '{n} days ago': '{n} araw ang nakalipas',
   'Language': 'Wika',
   'Fire Volunteer': 'Fire Volunteer',
   'BFP': 'BFP',
@@ -129,10 +129,13 @@ const Map<String, String> kTagalog = {
       'Naghahanap ng bagong ruta mula sa kinaroroonan mo…',
   'Direct line shown — live routing was unavailable. Follow main roads toward the marker.':
       'Tuwid na linya ang nakikita — walang live routing. Sundan ang malalaking kalsada papunta sa marker.',
-  'Waiting for GPS — the position shown may be old.':
-      'Hinihintay ang GPS — baka luma na ang posisyong nakikita.',
   'Weak GPS signal — your position may be off by {m} m.':
       'Mahina ang GPS — baka mali nang {m} m ang posisyon mo.',
+  'GPS signal lost': 'Nawala ang GPS signal',
+  'Showing your last known position. Directions resume when the signal returns.':
+      'Ang huling alam na posisyon mo ang nakikita. Magpapatuloy ang directions kapag bumalik ang signal.',
+  'Last known: {distance} from {place}':
+      'Huling alam: {distance} mula sa {place}',
   'You are off the route. We will find you a new one.':
       'Lumabas ka sa ruta. Hahanapan ka namin ng bago.',
   'No live traffic data — times are estimates.':
@@ -158,7 +161,7 @@ const Map<String, String> kTagalog = {
   'North up — tap for heading up':
       'North up — i-tap para nakaharap sa direksiyon mo',
   'Hydrants': 'Mga hydrant',
-  'Bodies of water': 'Mga pinagkukunan ng tubig',
+  'Bodies of water': 'Mga anyong-tubig',
   'Underground cisterns': 'Mga cistern sa ilalim ng lupa',
   'Water on the way': 'Tubig sa daan',
   'Show where a crew can draw water near the route.':
@@ -176,6 +179,10 @@ const Map<String, String> kTagalog = {
   'End navigation': 'Tapusin ang navigation',
   'Done': 'Tapos na',
   'the trip details': 'ang detalye ng biyahe',
+  'the routes': 'ang mga ruta',
+  'On foot': 'Lakad',
+  'via {road}': 'dadaan sa {road}',
+  'arrive {time}': 'darating nang {time}',
   ' via {road}': ' dadaan sa {road}',
   'Switched · {n} min': 'Lumipat · {n} min',
   'Keep to the coral line': 'Sundan ang coral na linya',
@@ -193,7 +200,6 @@ const Map<String, String> kTagalog = {
   'Turn-by-turn returns when a route loads':
       'Babalik ang turn-by-turn kapag may rutang na-load',
   'On your way': 'Papunta ka na',
-  'Stop': 'Ihinto',
   'Back': 'Bumalik',
   'Profile updated.': 'Na-update na ang profile.',
   'Could not save. Check your connection.':
@@ -286,7 +292,7 @@ const Map<String, String> kTagalog = {
   'Finding your location…': 'Hinahanap ang iyong lokasyon…',
   'Photo of the scene. Tap to capture.': 'Litrato ng lugar. I-tap para kumuha.',
   'Tap to capture': 'I-tap para kumuha',
-  'YOUR REPORT IS CLOSED': 'SARADO NA ANG IYONG ULAT',
+  'YOUR REPORT IS CLOSED': 'SARADO NA ANG ULAT MO',
   'CLOSED': 'SARADO',
   'No emergency found': 'Walang nakitang emergency',
   'No fire found. Resolved.': 'Walang nakitang sunog. Naresolba na.',
@@ -339,7 +345,7 @@ const Map<String, String> kTagalog = {
   'Want to be an affiliate?': 'Gusto mo bang maging affiliate?',
   'Register here': 'Magparehistro dito',
   'Want to be an affiliate? Register here':
-      'Gusto mo bang maging affiliate? Magparehistro dito',
+      'Gusto mong maging affiliate? Magparehistro',
   'Sign in to report an emergency, or to take runs for your agency.':
       'Mag-sign in para mag-report ng emergency, o para tumanggap ng mga run '
       'para sa iyong ahensya.',
@@ -361,7 +367,6 @@ const Map<String, String> kTagalog = {
       'Hindi pa ito tinatanggap ng server. Sumusubok ulit ito kada 15 segundo.',
   'Could not open the dialler. Dial 911 directly.':
       'Hindi mabuksan ang dialer. Tumawag nang direkta sa 911.',
-  'WATCHING PASAY': 'NAKABANTAY SA PASAY',
   'NO SIGNAL — QUEUED': 'WALANG SIGNAL — NAKAPILA',
   'NO SIGNAL': 'WALANG SIGNAL',
   'RESPONDERS': 'MGA RESPONDER',
@@ -405,18 +410,17 @@ const Map<String, String> kTagalog = {
   'All {n} hotlines': 'Lahat ng {n} na hotline',
   'Dial without data': 'Tumawag kahit walang data',
   'Emergency': 'Emergency',
-  'SHELTER · OUTSIDE PASAY': 'SHELTER · LABAS NG PASAY',
   'Not at the moment': 'Hindi sa ngayon',
   'Risk level': 'Antas ng panganib',
   'Fire hydrant': 'Fire hydrant',
-  'Body of water': 'Pinagkukunan ng tubig',
+  'Body of water': 'Anyong-tubig',
   'Underground cistern': 'Cistern sa ilalim ng lupa',
   '{area}, {n} reports, {band} confidence':
       '{area}, {n} na report, {band} na katiyakan',
   '1 REPORT': '1 REPORT',
   '{n} REPORTS': '{n} NA REPORT',
   'Earlier': 'Mas maaga',
-  'This month': 'Ngayong buwan',
+  'This month': 'Buwang ito',
   'Your reports': 'Ang mga report mo',
   'Could not load your reports': 'Hindi ma-load ang mga report mo',
   'Sent': 'Naipadala',
@@ -465,9 +469,9 @@ const Map<String, String> kTagalog = {
       'May nag-report ng sunog sa {street}, sa loob ng {m} metro mula sa iyo.',
   'Someone within {m} metres reported a fire on {street} {ago}.':
       'May nag-report ng sunog sa {street}, sa loob ng {m} metro mula sa iyo, {ago}.',
-  'a minute ago': 'isang minuto na ang nakalipas',
-  '{n} minutes ago': '{n} minuto na ang nakalipas',
-  'an hour ago': 'isang oras na ang nakalipas',
+  'a minute ago': 'isang minuto ang nakalipas',
+  '{n} minutes ago': '{n} minuto ang nakalipas',
+  'an hour ago': 'isang oras ang nakalipas',
   'Your answer did not reach RepLiT, so you may be asked again. Check your connection and try once more.':
       'Hindi umabot sa RepLiT ang sagot mo, kaya baka tanungin ka ulit. Tingnan ang connection mo at subukan pa ulit.',
   'You won\'t be asked about this one again.':
@@ -478,6 +482,7 @@ const Map<String, String> kTagalog = {
   'Need help now? Call 911': 'Kailangan ng tulong ngayon? Tumawag sa 911',
   'Yes, I can see it': 'Oo, nakikita ko',
   'Close': 'Isara',
+  'Map credits': 'Pinagmulan ng mapa',
   'No, and stop asking about this':
       'Hindi, at huwag na akong tanungin tungkol dito',
   'NEARBY FIRE ALERT': 'ALERTO: MAY SUNOG MALAPIT',
@@ -665,8 +670,6 @@ const Map<String, String> kTagalog = {
   'Mobile number (optional)': 'Mobile number (opsyonal)',
   'Checking it by SMS is coming soon.':
       'Malapit nang masuri ito sa pamamagitan ng SMS.',
-  'We emailed {to} a link to confirm it and set their password. It works for three days.':
-      'Nagpadala kami sa {to} ng link para kumpirmahin ito at itakda ang password nila. Gagana ito nang tatlong araw.',
   'That email is already confirmed.': 'Kumpirmado na ang email na iyan.',
   'We sent a link to {email}. Open it to confirm.':
       'Nagpadala kami ng link sa {email}. Buksan ito para kumpirmahin.',
@@ -685,7 +688,7 @@ const Map<String, String> kTagalog = {
       'Kunin ang pinakabagong bersiyon ng RepLiT',
   'Version {v} installed': 'Naka-install ang bersiyon {v}',
   'Log out': 'Mag-log out',
-  'REPLIT · PASAY CITY': 'REPLIT · PASAY CITY',
+  'REPLIT · METRO MANILA': 'REPLIT · METRO MANILA',
   'Your National ID is being checked': 'Sinusuri pa ang National ID mo',
   'Its 50% applies once an administrator approves it':
       'Makukuha ang 50% nito kapag inaprubahan ng isang administrator',
@@ -714,7 +717,7 @@ const Map<String, String> kTagalog = {
   'We will text a code to your mobile number to check it is yours. You sign in with it from then on.':
       'Magte-text kami ng code sa mobile number mo para masigurong sa iyo ito. Iyon na ang gagamitin mo sa pag-sign in mula ngayon.',
   'Full name': 'Buong pangalan',
-  'As on your ID': 'Gaya ng nasa ID mo',
+  'As on your ID': 'Gaya ng sa ID',
   'At least 8 characters': 'Hindi bababa sa 8 character',
   'Your trust level, up to 100%': 'Ang trust level mo, hanggang 100%',
   'Build your credibility score': 'Palakasin ang iyong credibility score',
@@ -806,6 +809,8 @@ const Map<String, String> kTagalog = {
   'Channels': 'Mga paraan',
   'Badges': 'Mga badge',
   'Under 50': 'Mababa sa 50',
+  '50 to 89': '50–89',
+  '90 to 99': '90–99',
   'Documents are held privately, used only to confirm who you are, and deleted after review. A National ID is checked by an administrator on PSA\'s PhilSys Check before its 50% applies.':
       'Pribadong itinatago ang mga dokumento, ginagamit lang para kumpirmahin kung sino ka, at binubura pagkatapos suriin. Sinusuri ng isang administrator ang National ID sa PhilSys Check ng PSA bago makuha ang 50% nito.',
   'Verified': 'Verified',
@@ -886,6 +891,14 @@ const Map<String, String> kTagalog = {
       'Laki ng download: {size}. Mas mabuti kung naka-Wi-Fi.',
   'Download and install': 'I-download at i-install',
   'Downloading…': 'Dina-download…',
+  'Signing in…': 'Nagsa-sign in…',
+  'Sending…': 'Ipinapadala…',
+  'Saving…': 'Sine-save…',
+  'Creating account…': 'Ginagawa ang account…',
+  'Logging out…': 'Nagla-log out…',
+  'Deleting…': 'Binubura…',
+  'Checking…': 'Tinitingnan…',
+  'Loading…': 'Naglo-load…',
   'Downloading… {n}%': 'Dina-download… {n}%',
   'Android will ask you to confirm the install. The first time, it also asks you to allow installs from RepLiT.':
       'Hihingin ng Android na kumpirmahin mo ang pag-install. Sa unang beses, hihingin din nitong payagan ang pag-install mula sa RepLiT.',
@@ -898,8 +911,8 @@ const Map<String, String> kTagalog = {
   'Open the installer again': 'Buksan ulit ang installer',
   'SOS — hold to report': 'SOS — pindutin nang matagal para mag-report',
   '{tab}, tab {n} of {of}': '{tab}, tab {n} sa {of}',
-  'Hide {what}': 'Itago ang {what}',
-  'Show {what}': 'Ipakita ang {what}',
+  'Hide {what}': 'Itago {what}',
+  'Show {what}': 'Ipakita {what}',
   'the incident': 'ang insidente',
   'A quick tour of the map': 'Maikling tour ng mapa',
   'Reports group into Areas': 'Nagsasama-sama ang mga report bilang Area',
@@ -1195,13 +1208,9 @@ const Map<String, String> kTagalog = {
   'Look straight at the camera. Remove glasses or a cap if you can.':
       'Tumingin nang diretso sa camera. Tanggalin ang salamin o sumbrero kung kaya.',
   'Fire Department': 'Bumbero',
-  'HERCULES FIRE VOLUNTEER': 'HERCULES FIRE VOLUNTEER',
   'Police Department': 'Pulisya',
-  'PASAY POLICE STATION': 'PASAY POLICE STATION',
   'Medical Support': 'Tulong medikal',
-  'METRO PASAY HOSPITAL': 'METRO PASAY HOSPITAL',
   'Barangay Personnel': 'Tauhan ng barangay',
-  'BARANGAY HALL': 'BARANGAY HALL',
   'Map': 'Mapa',
   'Hotlines': 'Hotlines',
   'Guides': 'Gabay',
@@ -1228,7 +1237,7 @@ const Map<String, String> kTagalog = {
   'Release': 'Bitawan',
   '{distance} away': '{distance} ang layo',
   'SHELTER': 'SHELTER',
-  'Open': 'Bukas',
+  'Open': 'Buksan',
   'Yes': 'Oo',
   'City': 'Lungsod',
   'Address': 'Address',
@@ -1254,7 +1263,7 @@ const Map<String, String> kTagalog = {
   'Cisterns': 'Mga cistern',
   'FIRE HYDRANT': 'FIRE HYDRANT',
   'RISK AREA': 'MAPANGANIB NA LUGAR',
-  'BODY OF WATER': 'PINAGKUKUNAN NG TUBIG',
+  'BODY OF WATER': 'ANYONG-TUBIG',
   'UNDERGROUND CISTERN': 'CISTERN SA ILALIM NG LUPA',
 
   // WHAT'S NEXT, 1.3: the coordinator and responder screens, and the
@@ -1263,8 +1272,8 @@ const Map<String, String> kTagalog = {
   // fire codes and the alarm levels.
   'Could not load the alarm requests. Check your signal.':
       'Hindi ma-load ang mga alarm request. Tingnan ang signal mo.',
-  '{areaName} · now at {alarmWord}': '{areaName} · nasa {alarmWord} ngayon',
   'Set {alarmWord}?': 'Itakda sa {alarmWord}?',
+  '{areaName} · now at {alarmWord}': '{areaName} · nasa {alarmWord} ngayon',
   'Every organization on {areaName} sees the new level at once, and {askedBy} is told.':
       'Makikita agad ng bawat organisasyon sa {areaName} ang bagong antas, at sasabihan si {askedBy}.',
   'Set {alarmWord}': 'Itakda sa {alarmWord}',
@@ -1340,8 +1349,6 @@ const Map<String, String> kTagalog = {
   '{bandWord} confidence': '{bandWord} na katiyakan',
   'The summary and the post-incident reports are for the teams that responded.':
       'Para sa mga team na rumesponde ang summary at ang mga post-incident report.',
-  'No summary yet. The reports below are the full record.':
-      'Wala pang summary. Nasa ibaba ang buong record: ang mga report.',
   'Reports': 'Mga report',
   '{n} · photos are staff-only': '{n} · para sa staff lang ang mga litrato',
   '{name} was merged': 'Pinagsama ang {name}',
@@ -1358,14 +1365,17 @@ const Map<String, String> kTagalog = {
   'I am going': 'Papunta na ako',
   'Open live': 'Buksan ang live',
   'Accept {name}?': 'Tanggapin ang {name}?',
-  'Accepting acknowledges it for {value}. Every agency the reporter asked for{value2} sees it as acknowledged.':
-      'Kapag tinanggap, na-acknowledge ito para sa {value}. Makikita ng bawat ahensiyang hiningan ng nag-report{value2} na na-acknowledge ito.',
+  // What accepting does (COO-05).
+  'Accepting acknowledges {fire} for {team}.':
+      'Kapag tinanggap, na-acknowledge ang {fire} para sa {team}.',
+  '{agencies} see it at once.': 'Makikita agad ito ng {agencies}.',
+  '{agency} sees it at once.': 'Makikita agad ito ng {agency}.',
+  'If you are going too, you are dispatched in the same tap — Acknowledged, then On route.':
+      'Kung pupunta ka rin, isang tap lang at naka-dispatch ka na — Na-acknowledge, saka Papunta.',
   'your organization': 'organisasyon mo',
   'Go to {name}?': 'Pumunta sa {name}?',
   'It is verified already. Going puts it on the way for the reporter and shares your location until you arrive.':
       'Verified na ito. Kapag pumunta ka, makikita ng nag-report na papunta na kayo, at ibabahagi ang lokasyon mo hanggang makarating ka.',
-  'Accepting verifies the incident. Every agency the reporter asked for{value} sees it as verified.':
-      'Kapag tinanggap, magiging verified ang insidente. Makikita ng bawat ahensiyang hiningan ng nag-report{value} na verified ito.',
   'I am going too': 'Pupunta rin ako',
   'Dispatch a unit with this Accept':
       'Mag-dispatch ng unit kasabay ng pagtanggap na ito',
@@ -1390,10 +1400,27 @@ const Map<String, String> kTagalog = {
   'Could not load the fire codes.': 'Hindi ma-load ang mga fire code.',
   '{code_number} recorded at {clockText}. Every code press is kept in the audit log.':
       'Naitala ang {code_number} nang {clockText}. Itinatago sa audit log ang bawat pagpindot ng code.',
-  'Could not record it. Check signal.':
-      'Hindi ito naitala. Tingnan ang signal.',
+  '{code} was not recorded': 'Hindi naitala ang {code}',
+  'Check your signal, then press it again.':
+      'Tingnan ang signal mo, tapos pindutin ulit.',
   'No live incident': 'Walang live na insidente',
   'Fire codes': 'Mga fire code',
+  // What each fire code means, from the server (its fire_codes rows). The
+  // codes' names are the radio's own and stay.
+  'Responding unit has arrived at the incident.':
+      'Nakarating na sa insidente ang rumespondeng unit.',
+  'Fire is contained and no longer spreading.':
+      'Kontrolado na ang sunog at hindi na kumakalat.',
+  'Fire has been extinguished.': 'Naapula na ang sunog.',
+  'Checking for and extinguishing hidden/residual fire.':
+      'Hinahanap at inaapula ang nakatago o natitirang apoy.',
+  'Unit is returning to base.': 'Pabalik na sa base ang unit.',
+  'Additional water source/tanker required.':
+      'Kailangan ng dagdag na mapagkukunan ng tubig o tanker.',
+  'Request for more responding units.':
+      'Humihiling ng dagdag na rumerespondeng unit.',
+  'Possible injured person(s) at the scene.':
+      'Posibleng may nasugatan sa lugar.',
   'Pressing a code records an event on this incident. It does not change the incident\'s status.':
       'Kapag pinindot ang isang code, may maitatalang pangyayari sa insidenteng ito. Hindi nito binabago ang status ng insidente.',
   'Codes unavailable': 'Hindi available ang mga code',
@@ -1462,10 +1489,9 @@ const Map<String, String> kTagalog = {
   'On route': 'Papunta',
   'Areas': 'Mga Area',
   'Fire stations': 'Mga fire station',
-  'Monitoring Metro Manila · {value}':
-      'Binabantayan ang Metro Manila · {value}',
-  'nothing on the ground': 'walang nasa lugar',
-  '{live} on the ground': '{live} ang nasa lugar',
+  'Monitoring Metro Manila': 'Nagbabantay sa Metro Manila',
+  'Monitoring Metro Manila · {value}': 'Nagbabantay sa Metro Manila · {value}',
+  '{live} on the ground': '{live} nasa lugar',
   'Live incidents': 'Mga live na insidente',
   '1 running now': '1 ang nagaganap ngayon',
   '{running} running now': '{running} ang nagaganap ngayon',
@@ -1480,7 +1506,6 @@ const Map<String, String> kTagalog = {
   'Could not load your decisions.': 'Hindi ma-load ang mga desisyon mo.',
   'My decisions': 'Mga desisyon ko',
   'Decisions unavailable': 'Hindi available ang mga desisyon',
-  'Recent': 'Kamakailan',
   '{count} shown': '{count} ang ipinapakita',
   'Nothing here yet. Each accept, reject, merge and fire out you make is listed as it happens.':
       'Wala pang laman dito. Nakalista rito ang bawat pagtanggap, pagtanggi, pagsasama at fire out na gagawin mo, habang nangyayari.',
@@ -1494,7 +1519,7 @@ const Map<String, String> kTagalog = {
   'Keep them separate': 'Panatilihing hiwalay',
   'Overlap': 'Overlap',
   'Overlap · {metres} m apart': 'Overlap · {metres} m ang layo',
-  'Merge these incidents?': 'Pagsamahin ang mga insidenteng ito?',
+  'Merge these incidents?': 'Pagsamahin ang mga ito?',
   '{b} has grown into {a}.': 'Lumaki ang {b} hanggang sa {a}.',
   '{b} has grown to within {metres} m of {a}.':
       'Lumaki ang {b} hanggang {metres} m na lang mula sa {a}.',
@@ -1529,11 +1554,6 @@ const Map<String, String> kTagalog = {
   'Hybrid': 'Hybrid',
   'Every accept, reject, merge and fire out you made':
       'Bawat pagtanggap, pagtanggi, pagsasama at fire out na ginawa mo',
-  "Make and manage your responders' accounts":
-      'Gumawa at mamahala ng mga account ng responder mo',
-  'AI summaries': 'Mga AI summary',
-  'What each fire your teams filed for came to':
-      'Ang kinalabasan ng bawat sunog na pinag-file-an ng mga team mo',
   'Fire Volunteer asks to raise the alarm':
       'Mga hiling ng Fire Volunteer na itaas ang alarma',
   'Every notification sent to you': 'Bawat notification na ipinadala sa iyo',
@@ -1544,6 +1564,43 @@ const Map<String, String> kTagalog = {
   'Acknowledges it for your organization when it asks for your agency':
       'Na-acknowledge ito para sa organisasyon mo kapag humihingi ito ng ahensiya mo',
   'Merge or keep separate': 'Pagsamahin o panatilihing hiwalay',
+  // v2.0.2: a Coordinator's Profile, "What you can do" and My decisions
+  // (Figma COO-15, COO-15b, COO-16).
+  'Create and manage your team’s accounts':
+      'Gumawa at mamahala ng mga account ng team mo',
+  'Create Responder accounts': 'Gumawa ng mga account ng Responder',
+  'For your own organisation only': 'Para lang sa sarili mong organisasyon',
+  'Approve affiliates or Coordinator accounts':
+      'Mag-apruba ng mga affiliate o account ng Coordinator',
+  'Admins, on the web console': 'Mga Admin, sa web console',
+  'Reopen a closed, rejected, declined or merged incident':
+      'Buksan ulit ang insidenteng sarado, tinanggihan, na-decline o pinagsama',
+  'Those states are final': 'Hindi na nababago ang mga status na iyon',
+  'Request equipment or backup': 'Humiling ng kagamitan o backup',
+  'Once your unit is on scene — your Admin gets it':
+      'Kapag nasa lugar na ang unit mo — matatanggap ito ng Admin mo',
+  'Set the alarm level': 'Itakda ang antas ng alarma',
+  'Acknowledges it — and dispatches your unit if you are going too':
+      'Naa-acknowledge ito — at ipinapadala ang unit mo kung pupunta ka rin',
+  'Request water, equipment or backup': 'Humiling ng tubig, kagamitan o backup',
+  'From the scene, after you pick the fire type — your Admin gets it':
+      'Mula sa lugar, pagkatapos mong piliin ang uri ng sunog — matatanggap ito ng Admin mo',
+  'From the scene, after you pick the fire type. Escalation goes to BFP, the rest to your Admin.':
+      'Mula sa lugar, pagkatapos mong piliin ang uri ng sunog. Sa BFP napupunta ang pagtaas ng alarma, sa Admin mo ang iba.',
+  'Update water levels': 'I-update ang antas ng tubig',
+  'In 5% steps, at a fire you went to, after drawing water':
+      'Tig-5%, sa sunog na pinuntahan mo, pagkatapos kumuha ng tubig',
+  'Set a hydrant’s status': 'Itakda ang status ng hydrant',
+  'On every map at once, after you check it':
+      'Sabay-sabay sa lahat ng mapa, pagkatapos mo itong suriin',
+  'BFP only — you can ask for it from the scene':
+      'BFP lang — puwede mo itong hilingin mula sa lugar',
+  'Edit map layers': 'I-edit ang mga layer ng mapa',
+  'Admins only. They approve the water sources you suggest.':
+      'Mga Admin lang. Sila ang nag-aapruba sa mga water source na iminumungkahi mo.',
+  'It saves once. An Admin adds corrections beside it.':
+      'Isang beses lang ito nase-save. Admin ang nagdaragdag ng mga pagtatama sa tabi nito.',
+  'Declined on scene': 'Na-decline sa lugar',
   'When two incidents overlap': 'Kapag nag-overlap ang dalawang insidente',
   'Follow an incident on LIVE and the map':
       'Sundan ang isang insidente sa LIVE at sa mapa',
@@ -1551,8 +1608,6 @@ const Map<String, String> kTagalog = {
       'Ang mga unit nito at ang antas ng alarma nito',
   'Route to an incident': 'Kumuha ng ruta papunta sa insidente',
   'Directions, once it has been accepted': 'Direksiyon, kapag natanggap na ito',
-  "Make your responders' accounts": 'Gumawa ng mga account ng responder mo',
-  'Under Profile, Responders': 'Sa Profile, Responders',
   'Reject an incident': 'Tumanggi sa isang insidente',
   'Fire Volunteer and BFP coordinators':
       'Mga Fire Volunteer at BFP coordinator',
@@ -1561,10 +1616,7 @@ const Map<String, String> kTagalog = {
   'Press fire codes': 'Pumindot ng mga fire code',
   'File the post-incident report': 'Mag-file ng post-incident report',
   'The responding fire team': 'Ang rumerespondeng fire team',
-  'Change the alarm level': 'Baguhin ang antas ng alarma',
   'BFP coordinators only': 'Mga BFP coordinator lang',
-  'Verifies it — and puts you on the way, on your unit, if you are going too':
-      'Ginagawa itong verified — at papunta ka na, sakay ng unit mo, kung pupunta ka rin',
   'Fire Volunteer and BFP coordinators only':
       'Mga Fire Volunteer at BFP coordinator lang',
   'Your units stand down and stop sharing location':
@@ -1573,25 +1625,19 @@ const Map<String, String> kTagalog = {
       'Itinatala bilang mga pangyayari sa insidente',
   'Once per incident for your team, no draft':
       'Isang beses kada insidente para sa team mo, walang draft',
-  'Raise the alarm level': 'Itaas ang antas ng alarma',
   'From the alarm requests Fire Volunteer sends':
       'Mula sa mga alarm request na ipinapadala ng Fire Volunteer',
   'Ask BFP to raise the alarm': 'Hilingin sa BFP na itaas ang alarma',
-  'From the alarm level on LIVE': 'Mula sa antas ng alarma sa LIVE',
   'Edit a filed report': 'Mag-edit ng na-file na report',
-  'A post-incident report saves once':
-      'Isang beses lang nase-save ang post-incident report',
-  'Reopen a rejected incident': 'Buksan ulit ang tinanggihang insidente',
-  'It has left the live feed for good': 'Tuluyan na itong nawala sa live feed',
   'Queue': 'Queue',
-  'To decide': 'Pagpapasyahan',
+  'To decide': 'Ipapasya',
   'To file': 'Ifa-file',
-  'Queue unavailable': 'Hindi available ang queue',
+  'Loading the queue…': 'Nilo-load ang queue…',
+  'Nothing waiting right now': 'Walang naghihintay ngayon',
+  'New incidents for your agency appear here.':
+      'Dito lalabas ang mga bagong insidente para sa ahensiya mo.',
   '1 area': '1 Area',
   '{n} incidents': '{n} insidente',
-  'Nothing to decide': 'Walang pagpapasyahan',
-  'A new incident that asks for {_askedWord} lands here first.':
-      'Dito unang dumarating ang bagong insidenteng humihingi ng {_askedWord}.',
   'Waiting on you': 'Naghihintay sa iyo',
   'Decide': 'Magpasya',
   'Any responding agency can accept. Only a Fire Volunteer or BFP coordinator can reject.':
@@ -1627,8 +1673,6 @@ const Map<String, String> kTagalog = {
       'Kapag patay na ang sunog na pinuntahan ng team mo, dito maghihintay ang report nito.',
   'Reports to file': 'Mga report na ifa-file',
   'File report': 'Mag-file ng report',
-  'An incident closes only after its post-incident report is filed. There is no draft — the form saves once, when it is complete.':
-      'Nagsasara lang ang insidente kapag na-file na ang post-incident report nito. Walang draft — isang beses lang nase-save ang form, kapag kumpleto na.',
   'Fire out {whenText} · {value}': 'Fire out {whenText} · {value}',
   'waiting {hours} h': 'naghihintay nang {hours} h',
   'ready to file': 'handa nang i-file',
@@ -1647,7 +1691,9 @@ const Map<String, String> kTagalog = {
   'The photo carries no location of its own, so only the phone says where it was taken.':
       'Walang sariling lokasyon ang litrato, kaya ang phone lang ang nagsasabi kung saan ito kinunan.',
   'Duty': 'Duty',
-  'Could not reach command': 'Hindi maabot ang command',
+  'Loading your incidents…': 'Nilo-load ang mga insidente mo…',
+  'Only incidents whose reporters asked for {agency} appear here. You can go once your Coordinator or Admin has acknowledged the incident.':
+      'Mga insidente lang na humingi ng {agency} ang lalabas dito. Puwede kang pumunta kapag na-acknowledge na ng Coordinator o Admin mo ang insidente.',
   'Your run': 'Ang run mo',
   'Open run': 'Buksan ang run',
   'Needs a unit': 'Kailangan ng unit',
@@ -1666,7 +1712,7 @@ const Map<String, String> kTagalog = {
       'Kapag may insidenteng humingi ng {agencyLabel}, darating ito rito nang may alert sound. Puwede mong iwan ang screen na ito.',
   'Live now': 'Live ngayon',
   'To verify': 'Ive-verify',
-  'Units out': 'Mga unit na nasa labas',
+  'Units out': 'Mga unit sa labas',
   'Standby': 'Standby',
   'Place': 'Lugar',
   'Around you': 'Sa paligid mo',
@@ -1756,7 +1802,6 @@ const Map<String, String> kTagalog = {
   'Stood down {clockText}': 'Pinatigil {clockText}',
   'Location sharing stops': 'Titigil ang pagbabahagi ng lokasyon',
   'Your location is no longer shared': 'Hindi na ibinabahagi ang lokasyon mo',
-  'Post-incident report {clockText}': 'Post-incident report {clockText}',
   'Post-incident report': 'Post-incident report',
   'The Captain files it for the whole team — not yours to do':
       'Ang Captain ang nagfa-file nito para sa buong team — hindi ikaw ang gagawa',
@@ -1799,8 +1844,6 @@ const Map<String, String> kTagalog = {
   'Create accounts': 'Gumawa ng mga account',
   'Your Coordinator creates Responder accounts':
       'Ang iyong Coordinator ang gumagawa ng mga account ng Responder',
-  'The server enforces these rules; this screen only mirrors them.':
-      'Ipinapatupad ng server ang mga patakarang ito; ipinapakita lang ito ng screen na ito.',
   'Affiliate registration': 'Pagpaparehistro ng affiliate',
   'Register a new organisation — opens in your browser':
       'Magparehistro ng bagong organisasyon — magbubukas sa iyong browser',
@@ -1848,42 +1891,16 @@ const Map<String, String> kTagalog = {
   'When you tap I am going on an incident, your run is here: the way there, your crew, and what happens next.':
       'Kapag pinindot mo ang Papunta na ako sa isang insidente, nandito ang run mo: ang daan papunta, ang crew mo, at ang susunod na mangyayari.',
   'Open duty': 'Buksan ang duty',
-  'Summarized incident — {summaryDate}':
-      'Na-summarize na insidente — {summaryDate}',
-  'Could not load the summaries. Check your connection.':
-      'Hindi ma-load ang mga summary. Tingnan ang connection mo.',
-  "The AI writes a summary of each incident from the teams' Post-Incident Reports as soon as one is filed, and rewrites it when another team files. Open one to read it or download the report as a PDF.":
-      'Gumagawa ang AI ng summary ng bawat insidente mula sa mga Post-Incident Report ng mga team sa sandaling may ma-file, at isinusulat itong muli kapag may ibang team na nag-file. Buksan ang isa para basahin ito o i-download ang report bilang PDF.',
-  'No summaries yet': 'Wala pang summary',
-  'A summary appears here once a team files its Post-Incident Report for an incident.':
-      'Lalabas dito ang summary kapag nag-file ang isang team ng Post-Incident Report nito para sa isang insidente.',
-  'Summarized incidents': 'Mga na-summarize na insidente',
-  'Updating': 'Nag-a-update',
-  'Writing': 'Isinusulat',
-  'No summary': 'Walang summary',
   'Could not open the browser to download the PDF.':
       'Hindi mabuksan ang browser para i-download ang PDF.',
   'Could not reach the server. Try again.':
       'Hindi maabot ang server. Subukan ulit.',
-  'AI summary': 'AI summary',
   'Download PDF': 'I-download ang PDF',
-  'The AI is writing this summary now. It is usually ready within a minute — go back and the list will show it.':
-      'Isinusulat ng AI ang summary na ito ngayon. Kadalasang handa ito sa loob ng isang minuto — bumalik ka at makikita ito sa listahan.',
-  'Another team filed its report after this was written. The AI is rewriting the summary to include it.':
-      'May ibang team na nag-file ng report nito pagkatapos maisulat ito. Isinusulat muli ng AI ang summary para maisama iyon.',
-  "No summary has been written: the server has no AI key yet. The PDF still has every team's report.":
-      'Walang naisulat na summary: wala pang AI key ang server. Nasa PDF pa rin ang report ng bawat team.',
-  "Written by AI{value}{value2} from the teams' reports. Check it against them before relying on it.":
-      'Isinulat ng AI{value}{value2} mula sa mga report ng mga team. Ikumpara ito sa mga iyon bago umasa rito.',
-  ' on {summaryDate} at {summaryTime}':
-      ' noong {summaryDate} nang {summaryTime}',
-  "The PDF has the incident, its timeline, every team's Post-Incident Report and this summary. It is made when you download it, so it includes every report filed by then.":
-      'Nasa PDF ang insidente, ang timeline nito, ang Post-Incident Report ng bawat team at ang summary na ito. Ginagawa ito kapag dina-download mo, kaya kasama ang bawat report na na-file hanggang noon.',
   'Could not load pending reports. Check your connection.':
       'Hindi ma-load ang mga naghihintay na report. Tingnan ang connection mo.',
-  '{mins} min ago': '{mins} min na ang nakalipas',
-  '{hrs}h {mins}m ago': '{hrs}h {mins}m na ang nakalipas',
-  '{value}d ago': '{value} araw na ang nakalipas',
+  '{mins} min ago': '{mins} min ang nakalipas',
+  '{hrs}h {mins}m ago': '{hrs}h {mins}m ang nakalipas',
+  '{value}d ago': '{value} araw ang nakalipas',
   'Pending reports': 'Mga naghihintay na report',
   'Fire out, and your team has not filed yet. Each team that responded files its own report, for everyone on it who went.':
       'Fire out na, at hindi pa nakakapag-file ang team mo. Bawat rumespondeng team ay nagfa-file ng sarili nitong report, para sa lahat ng miyembrong pumunta.',
@@ -1893,8 +1910,6 @@ const Map<String, String> kTagalog = {
   'File': 'I-file',
   'Fire out recorded': 'Naitala ang fire out',
   'File the report now?': 'I-file na ba ang report?',
-  'The trucks, the driver, the crew and what came off the units — while the crew is fresh in mind. The incident closes when it is filed. It also waits in the queue, under To file.':
-      'Ang mga trak, ang driver, ang crew at ang mga inilabas mula sa mga unit — habang sariwa pa sa isip ng crew. Magsasara ang insidente kapag na-file ito. Naghihintay din ito sa queue, sa Ifa-file.',
   'File the report': 'I-file ang report',
   'Fire out. The report waits in the queue, under To file.':
       'Fire out. Naghihintay ang report sa queue, sa Ifa-file.',
@@ -1911,41 +1926,19 @@ const Map<String, String> kTagalog = {
   'Who drove?': 'Sino ang nagmaneho?',
   'Whoever drove went, so they join the crew too.':
       'Pumunta ang nagmaneho, kaya kasama rin siya sa crew.',
-  'Submit and close {_areaName}?': 'Ipasa at isara ang {_areaName}?',
-  'The report saves once and cannot be edited. Filing it closes the incident.':
-      'Isang beses lang nase-save ang report at hindi na ito mae-edit. Kapag na-file ito, magsasara ang insidente.',
-  'Submit and close the incident': 'Ipasa at isara ang insidente',
-  'Could not file the report. Check your connection.':
-      'Hindi ma-file ang report. Tingnan ang connection mo.',
   'Still needed: {join}': 'Kailangan pa: {join}',
-  'Fire out {_clock}': 'Fire out {_clock}',
-  'Fill it in one go. There is no draft — the incident closes when this saves.':
-      'Punan ito nang isang upuan. Walang draft — magsasara ang insidente kapag na-save ito.',
-  'Outcome': 'Kinalabasan',
-  'Fire attended': 'Sunog na pinuntahan',
   'False alarm': 'False alarm',
-  'False alarm means the team arrived and found nothing — a prank, a wrong address, or already out. It must say what they found.':
-      'Ang false alarm ay nangangahulugang dumating ang team at walang nakita — biro, maling address, o patay na. Dapat nitong sabihin kung ano ang nakita nila.',
   'Pick the units that went': 'Piliin ang mga unit na pumunta',
   'Which vehicles went': 'Aling mga sasakyan ang pumunta',
   'Which vehicle went': 'Aling sasakyan ang pumunta',
   'Pick the driver': 'Piliin ang driver',
   'Crew who went out': 'Crew na lumabas',
   '{count} selected': '{count} ang napili',
-  'Your team has to load before you can pick.':
-      'Kailangang ma-load muna ang team mo bago ka makapili.',
   '{name} — Driver': '{name} — Driver',
   'Equipment taken': 'Dinalang kagamitan',
   'Only what left the unit.': 'Ang mga inilabas lang mula sa unit.',
-  'Required for a false alarm unless you picked what the team found. The AI summary turns this into the formal narrative.':
-      'Kailangan para sa false alarm maliban kung pinili mo ang nakita ng team. Ginagawa itong pormal na salaysay ng AI summary.',
-  'Optional. The AI summary turns this into the formal narrative.':
-      'Opsyonal. Ginagawa itong pormal na salaysay ng AI summary.',
   'Times': 'Mga oras',
-  '{label}. {value}. Change.': '{label}. {value}. Baguhin.',
-  'Not set': 'Hindi pa nakatakda',
   'Tap to set': 'I-tap para itakda',
-  'Change': 'Baguhin',
   'Could not load your team': 'Hindi ma-load ang team mo',
   'No team to pick from': 'Walang team na mapipili',
   'Could not load your team. Check your connection.':
@@ -1953,27 +1946,9 @@ const Map<String, String> kTagalog = {
   'Your account is not in an organization yet, so there is nobody to pick. Ask the admin to add you to your team.':
       'Wala pa sa isang organisasyon ang account mo, kaya walang mapipili. Hilingin sa admin na idagdag ka sa team mo.',
   'Back to queue': 'Bumalik sa queue',
-  'Report filed': 'Na-file ang report',
-  'Saved {clockText}': 'Na-save {clockText}',
   'Report saved': 'Na-save ang report',
-  'Trucks, driver, crew, equipment and notes':
-      'Mga trak, driver, crew, kagamitan at tala',
   'Incident closed': 'Sarado na ang insidente',
-  'It has left the live feed for every role':
-      'Wala na ito sa live feed para sa bawat role',
-  'Closing it now': 'Isinasara na ngayon',
   'Formal narrative': 'Pormal na salaysay',
-  'Written and attached': 'Naisulat at nakalakip',
-  "Lit is writing it from your report and the residents' reports":
-      'Isinusulat ito ni Lit mula sa report mo at sa mga report ng mga residente',
-  'The server cannot write summaries right now. The report is complete without one.':
-      'Hindi makapagsulat ng summary ang server ngayon. Kumpleto ang report kahit wala ito.',
-  'You and Admin can read the narrative under AI summaries; nobody can edit it once it is attached.':
-      'Mababasa mo at ng Admin ang salaysay sa AI summaries; walang makakapag-edit nito kapag nakalakip na.',
-  'Writing…': 'Isinusulat…',
-  'No summary. The report you filed is the full record.':
-      'Walang summary. Ang report na na-file mo ang buong record.',
-  'Summary: writing': 'Summary: isinusulat',
   'Summary': 'Summary',
   'Lit': 'Lit',
   'Pending Verify': 'Naghihintay ng verify',
@@ -1991,6 +1966,11 @@ const Map<String, String> kTagalog = {
   'Could not broadcast. Check your connection.':
       'Hindi maipadala. Tingnan ang connection mo.',
   'Request alarm escalation': 'Humiling na itaas ang alarma',
+  'Every BFP Coordinator gets this at once, and you are told when they answer. Only BFP sets the alarm level.':
+      'Matatanggap ito agad ng bawat BFP Coordinator, at sasabihan ka kapag sumagot sila. BFP lang ang nagtatakda ng antas ng alarma.',
+  'Goes to BFP · incident attached': 'Mapupunta sa BFP · kalakip ang insidente',
+  'New level': 'Bagong antas',
+  'Raise the alarm': 'Itaas ang alarma',
   'Sent to BFP for review.': 'Naipadala sa BFP para suriin.',
   'Alarm escalation requested.': 'Naihiling na itaas ang alarma.',
   'Could not request escalation.': 'Hindi maihiling na itaas ang alarma.',
@@ -2063,12 +2043,49 @@ const Map<String, String> kTagalog = {
   "RESPOND — I'M GOING": 'RUMESPONDE — PAPUNTA NA AKO',
   'No actions available for this incident.':
       'Walang magagawa para sa insidenteng ito.',
-  'Could not load your responders. Check your connection.':
-      'Hindi ma-load ang mga responder mo. Tingnan ang connection mo.',
   'Reset password': 'I-reset ang password',
   'Deactivate account': 'I-deactivate ang account',
   'Reactivate account': 'I-reactivate ang account',
-  'this responder': 'ang responder na ito',
+  // The Coordinator's Responders (COO-22) and Add a Responder (COO-22b).
+  'You create Responder accounts. Your Admin creates Coordinators.':
+      'Ikaw ang gumagawa ng mga Responder account; ang Admin mo, ng mga Coordinator account.',
+  'Add a Responder': 'Magdagdag ng Responder',
+  '1 account': '1 account',
+  '{n} accounts': '{n} account',
+  'Loading your responders…': 'Nilo-load ang mga responder mo…',
+  'No accounts yet': 'Wala pang account',
+  'Accounts you create appear here.':
+      'Dito lalabas ang mga account na gagawin mo.',
+  'Not signed in yet': 'Hindi pa nakaka-sign in',
+  'Not signed in yet.': 'Hindi pa nakaka-sign in.',
+  'Created {when}': 'Ginawa: {when}',
+  '{created}, and not signed in yet.': '{created}. Hindi pa nakaka-sign in.',
+  'If they lost the email with their link, “Forgot password?” sends a new one.':
+      'Kung nawala nila ang email na may link, magpapadala ng bago ang “Nakalimutan ang password?”.',
+  'Reset password makes a new one to hand over.':
+      'Gagawa ang I-reset ang password ng bagong password na maibibigay mo.',
+  'Can sign in and go to incidents.':
+      'Makakapag-sign in at makakapunta sa mga insidente.',
+  'On a run now.': 'Nasa run ngayon.',
+  'Deactivated. They cannot sign in; their history stays.':
+      'Naka-deactivate. Hindi sila makakapag-sign in; mananatili ang kasaysayan nila.',
+  'Responder account': 'Account ng responder',
+  'Account created for {name}': 'Nagawa ang account ni {name}',
+  'Shown only once': 'Isang beses lang ipapakita',
+  'The email did not go': 'Hindi naipadala ang email',
+  'They join your organisation only': 'Sa organisasyon mo lang sila kasali',
+  'Enter their first name.': 'Ilagay ang pangalan nila.',
+  'Enter their surname.': 'Ilagay ang apelyido nila.',
+  'They sign in as {address}.': 'Magsa-sign in sila bilang {address}.',
+  'Working out their sign-in address…':
+      'Inaalam ang address nila sa pag-sign in…',
+  'Their sign-in address is made from their name.':
+      'Gagawin mula sa pangalan nila ang address nila sa pag-sign in.',
+  'Position (optional)': 'Posisyon (opsyonal)',
+  'For example, Driver or Nozzle': 'Halimbawa, Driver o Nozzle',
+  'Responders see the incidents that ask for your agency. They can’t create accounts.':
+      'Makikita ng mga responder ang mga insidenteng humihingi ng ahensiya mo. Hindi sila makakagawa ng account.',
+  'The account was not made': 'Hindi nagawa ang account',
   'Give {name} a new password?': 'Bigyan ng bagong password si {name}?',
   'Their current password stops working. You will see the new one once, to hand over.':
       'Hindi na gagana ang kasalukuyang password nila. Isang beses mo lang makikita ang bago, para ibigay.',
@@ -2081,23 +2098,13 @@ const Map<String, String> kTagalog = {
   '{name} can no longer sign in.': 'Hindi na makakapag-sign in si {name}.',
   '{name} can sign in again with their last password.':
       'Makakapag-sign in ulit si {name} gamit ang huling password nila.',
-  'New responder': 'Bagong responder',
-  'Your responders': 'Ang mga responder mo',
-  '{active} active': '{active} aktibo',
-  'No responder accounts yet. Make one for each person on your team.':
-      'Wala pang account ng responder. Gumawa ng isa para sa bawat tao sa team mo.',
   'Deactivated': 'Naka-deactivate',
   'On a run': 'Nasa run',
-  'NEW RESPONDER': 'BAGONG RESPONDER',
   'First name': 'Pangalan',
   'Juan': 'Juan',
   'Surname': 'Apelyido',
   'Dela Cruz': 'Dela Cruz',
   'name@gmail.com': 'name@gmail.com',
-  'Their sign-in': 'Ang sign-in nila',
-  'Working it out…': 'Inaalam pa…',
-  'Made from the first initial and surname':
-      'Ginawa mula sa unang titik ng pangalan at sa apelyido',
   'Give {name} these to sign in with.':
       'Ibigay kay {name} ang mga ito para makapag-sign in.',
   'Give {name} this password to sign in with.':
@@ -2106,16 +2113,14 @@ const Map<String, String> kTagalog = {
   '{label} copied.': 'Nakopya ang {label}.',
   'One report, no spread yet': 'Isang report, wala pang pagkalat',
   'Spread {value} m': 'Kalat {value} m',
-  'Corroboration (×0.4)': 'Corroboration (×0.4)',
+  'Corroboration (×0.4)': 'Pagpapatibay (×0.4)',
   '{reports} reports, full weight': '{reports} report, buong bigat',
   '{reports} of 10 reports': '{reports} sa 10 report',
-  'Spatial agreement (×0.3)': 'Spatial agreement (×0.3)',
-  'Source credibility (×0.3)': 'Source credibility (×0.3)',
+  'Spatial agreement (×0.3)': 'Pagtutugma ng lokasyon (×0.3)',
+  'Source credibility (×0.3)': 'Tiwala sa mga nag-report (×0.3)',
   'Reporters average {value}%': 'Average ng mga nag-report {value}%',
   'Progress: {value}, step {value2} of {count}':
       'Progreso: {value}, hakbang {value2} sa {count}',
-  'Lit is writing the summary. The reports below are the full record until it is ready.':
-      'Isinusulat ni Lit ang summary. Ang mga report sa ibaba ang buong record hanggang handa ito.',
   'Location unknown': 'Hindi alam ang lokasyon',
   'under way': 'nagaganap',
   'not under way': 'hindi nagaganap',
@@ -2150,7 +2155,7 @@ const Map<String, String> kTagalog = {
   'Seen {seenAt}': 'Nakita {seenAt}',
   'Resident needs help': 'Kailangan ng tulong ng residente',
   'Call': 'Tumawag',
-  'Show on map': 'Ipakita sa mapa',
+  'Show on map': 'Sa mapa',
   'Visible to the responding Captain only — never to other residents.':
       'Nakikita lang ng rumerespondeng Captain — hindi kailanman ng ibang residente.',
   '{votes} residents': '{votes} residente',
@@ -2162,8 +2167,6 @@ const Map<String, String> kTagalog = {
   'Seen {seenAt}. Mark fire out once you have confirmed it on scene.':
       'Nakita {seenAt}. Markahang fire out kapag nakumpirma mo na ito sa lugar.',
   'Writing the CIAR': 'Isinusulat ang CIAR',
-  'Lit is composing the formal report from your Post-Incident Report. Usually under 10 seconds.':
-      'Binubuo ni Lit ang pormal na report mula sa Post-Incident Report mo. Kadalasang wala pang 10 segundo.',
   'The CIAR couldn’t be generated': 'Hindi nagawa ang CIAR',
   'Your Post-Incident Report is saved. Tell your Admin and quote the reference above.':
       'Naka-save ang Post-Incident Report mo. Sabihan ang Admin mo at ibigay ang reference sa itaas.',
@@ -2199,7 +2202,7 @@ const Map<String, String> kTagalog = {
       'Piliin ang ahensiya. Hihilingin ito ng Admin mo sa mga Admin ng ahensiyang iyon.',
   'Your Admin sends this to the BFP. Only BFP sets the alarm level.':
       'Ipapadala ito ng Admin mo sa BFP. BFP lang ang nagtatakda ng antas ng alarma.',
-  'Send escalation request': 'Ipadala ang request na itaas ang alarma',
+  'Send escalation request': 'Ipadala ang request',
   'Estimated amount': 'Tantiyang dami',
   'Rough is fine — gallons or litres.': 'Puwede ang tantiya — galon o litro.',
   'e.g. 2,000 litres': 'hal. 2,000 litro',
@@ -2227,16 +2230,14 @@ const Map<String, String> kTagalog = {
   'Confirm {label}': 'Kumpirmahin ang {label}',
   'Menu': 'Menu',
   'Staff': 'Staff',
-  'Everyone responding stands down and stops sharing location. The incident moves to To file until you submit its post-incident report.':
+  'Everyone responding stands down and stops sharing their location. The incident moves to To file until you submit its post-incident report.':
       'Titigil ang lahat ng rumeresponde at hindi na magbabahagi ng lokasyon. Mapupunta ang insidente sa Ifa-file hanggang maipasa mo ang post-incident report nito.',
-  '{unit} stands down and stops sharing location. The incident moves to To file until you submit its post-incident report.':
+  '{unit} stands down and stops sharing its location. The incident moves to To file until you submit its post-incident report.':
       'Titigil ang {unit} at hindi na magbabahagi ng lokasyon. Mapupunta ang insidente sa Ifa-file hanggang maipasa mo ang post-incident report nito.',
-  '{units} stand down and stop sharing location. The incident moves to To file until you submit its post-incident report.':
+  '{units} stand down and stop sharing their location. The incident moves to To file until you submit its post-incident report.':
       'Titigil ang {units} at hindi na magbabahagi ng lokasyon. Mapupunta ang insidente sa Ifa-file hanggang maipasa mo ang post-incident report nito.',
   '1 Post-Incident Report to file': '1 Post-Incident Report ang ifa-file',
   '{n} Post-Incident Reports to file': '{n} Post-Incident Report ang ifa-file',
-  'Your responders sign in with the accounts you make here. Each gets a @replit.com address, and a link to set the password goes to their own email.':
-      'Nagsa-sign in ang mga responder mo gamit ang mga account na ginagawa mo rito. Bawat isa ay may @replit.com na address, at sa sarili nilang email ipinapadala ang link para itakda ang password.',
   'Hand these over in person. The password is shown only this once. You can give them a new one from this screen.':
       'Ibigay ang mga ito nang personal. Isang beses lang ipinapakita ang password. Puwede mo silang bigyan ng bago mula sa screen na ito.',
   'False alarm — no fire found': 'False alarm — walang nakitang sunog',
@@ -2711,7 +2712,6 @@ const Map<String, String> kTagalog = {
   'Dried up since October': 'Natuyo na mula noong Oktubre',
   'Send for approval': 'Ipadala para aprubahan',
   'Say why to send': 'Sabihin kung bakit para maipadala',
-  'Add a water source': 'Magdagdag ng water source',
   'An Admin checks it before it changes the map, and you are told the answer.':
       'Susuriin ito ng isang Admin bago magbago ang mapa, at sasabihan ka sa sagot.',
   'Name': 'Pangalan',
@@ -2725,10 +2725,40 @@ const Map<String, String> kTagalog = {
   'Description (optional)': 'Paglalarawan (opsyonal)',
   'Note for the Admin (optional)': 'Mensahe para sa Admin (opsyonal)',
   'Name it to send': 'Lagyan ng pangalan para maipadala',
-  'Change something to send': 'Baguhin muna ang isang detalye para maipadala',
-  'Move the map until the pin is on the water source.':
-      'Galawin ang mapa hanggang nasa water source ang pin.',
+  'Change something to send': 'May baguhin muna para maipadala',
   'Use this spot': 'Gamitin ang puwestong ito',
+
+  // The water list, its details and adding one (Figma COO-19; v2.0.2).
+  'Water resources': 'Mga water source',
+  'Water resource': 'Water source',
+  'None within 1 km': 'Wala sa loob ng 1 km',
+  '{n} within 1 km': '{n} sa loob ng 1 km',
+  'None is mapped this close. Tap one on the map to open it.':
+      'Walang nakamapa nang ganito kalapit. I-tap ang isa sa mapa para buksan ito.',
+  'The nearest {n} are listed. The rest are on the map.':
+      'Ang {n} pinakamalapit ang nakalista. Nasa mapa ang iba pa.',
+  'Not checked yet': 'Hindi pa nasusuri',
+  'Last checked': 'Huling nasuri',
+  'History': 'Kasaysayan',
+  'View only. Fire Volunteer and BFP teams keep it up to date; any Admin can remove it.':
+      'Tingnan lang. Ang mga team ng Fire Volunteer at BFP ang nag-a-update nito; puwede itong alisin ng sinumang Admin.',
+  'Choose what this map shows.': 'Piliin ang ipapakita ng mapang ito.',
+  'Add a water resource': 'Magdagdag ng water source',
+  'Add water resource': 'Idagdag ang water source',
+  'It is on every map once an Admin approves it':
+      'Lalabas ito sa bawat mapa kapag inaprubahan ng Admin',
+  'Name or ID (optional)': 'Pangalan o ID (opsyonal)',
+  'A body of water needs its name.': 'Kailangan ang pangalan ng anyong-tubig.',
+  'For example, H-112': 'Halimbawa, H-112',
+  'For example, Tripa de Gallina': 'Halimbawa, Tripa de Gallina',
+  'For example, Barangay hall cistern': 'Halimbawa, cistern ng barangay hall',
+  'For example, 40000': 'Halimbawa, 40000',
+  'Location': 'Lokasyon',
+  'Pin where it stands': 'I-pin kung nasaan ito',
+  'Pinned at {place}': 'Naka-pin sa {place}',
+  'Pin it on the map': 'I-pin ito sa mapa',
+  'Move the map until the pin is on it.':
+      'Galawin ang mapa hanggang tumapat dito ang pin.',
   'Driving directions': 'Direksyon sa pagmamaneho',
   'The server is not ready to save this yet. Try again later, or choose Working, Broken or Under maintenance.':
       'Hindi pa handa ang server na i-save ito. Subukan ulit mamaya, o piliin ang Gumagana, Sira o Inaayos.',
@@ -2754,7 +2784,7 @@ const Map<String, String> kTagalog = {
 
   // Drawers, the fire code warning, responders' codes (v1.12.59).
   'Send {code}?': 'Ipadala ang {code}?',
-  'Send {code}': 'I-send {code}',
+  'Send {code}': 'Ipadala ang {code}',
   'Check before sending': 'Suriin muna bago ipadala',
   'It alerts Fire Volunteer and BFP coordinators with a sound.':
       'Aalertuhan nito nang may tunog ang mga coordinator ng Fire Volunteer at BFP.',
@@ -3019,4 +3049,397 @@ const Map<String, String> kTagalog = {
       'Itakda kung ano ang natira matapos kang kumuha. Papasok ito sa CIAR.',
   'e.g. Pressure dropped after 20 minutes':
       'hal. Humina ang presyon pagkalipas ng 20 minuto',
+  // v2.0.2: the post-incident report, the CIAR and the incident record
+  // (Figma COO-13 to COO-14d).
+  'Check your connection and try again.':
+      'Tingnan ang connection mo at subukan ulit.',
+  'What you saw, the water, the backup, the truck and the crew — while it is fresh in mind. The incident closes once the CIAR is written from it. The report also waits in the queue, under To file.':
+      'Ang nakita mo, ang tubig, ang backup, ang trak at ang crew — habang sariwa pa sa isip. Magsasara ang insidente kapag naisulat na ang CIAR mula rito. Naghihintay din ang report sa queue, sa Ifa-file.',
+  'Send it once — there is no draft. After you send it, corrections go through your Admin as audit entries.':
+      'Isang beses lang itong ipadala — walang draft. Kapag naipadala na, idadaan sa Admin mo ang mga pagtatama, sa audit log.',
+  'Fire out {time}': 'Fire out {time}',
+  'Set on arrival': 'Itinakda pagdating',
+  'Set on arrival · editable': 'Itinakda pagdating · mae-edit',
+  'Set at {time} by {who}': 'Itinakda {time} · {who}',
+  'Set at {time}': 'Itinakda {time}',
+  'Set by {who}': 'Nagtakda: {who}',
+  'Pick the fire type.': 'Piliin ang uri ng sunog.',
+  'A fire team sets it on arrival.':
+      'Itinatakda ito ng isang fire team pagdating.',
+  'Not on record': 'Hindi nakatala',
+  'Tick what you saw': 'I-tsek ang nakita mo',
+  'Thick black — petrochemicals suspected':
+      'Makapal na itim — posibleng petrochemical',
+  'Grey-white — wood or paper': 'Abo-puti — kahoy o papel',
+  'LPG or explosion profile': 'Palatandaan ng LPG o pagsabog',
+  'Electrical arcing': 'Pagkislap ng kuryente',
+  'From hydrant updates · editable': 'Mula sa update ng hydrant · mae-edit',
+  'Updated by {name} {time}': 'Na-update {time} · {name}',
+  'Not known': 'Hindi alam',
+  'Before': 'Bago',
+  'After': 'Pagkatapos',
+  '{pct}% left': '{pct}% ang natira',
+  '{pct}% before': '{pct}% noong una',
+  'Add the water source you used': 'Idagdag ang pinagkunan mo ng tubig',
+  'Add another water source': 'Magdagdag ng pinagkunan ng tubig',
+  'How full it was before your team drew from it, and what was left.':
+      'Kung gaano ito kapuno bago kumuha ang team mo, at kung ano ang natira.',
+  'That is more water after than before. Check the levels.':
+      'Mas marami ang tubig pagkatapos kaysa noong una. Tingnan ulit ang mga antas.',
+  'Take it off the report': 'Alisin sa report',
+  'Which source?': 'Saan kumuha?',
+  'Pick the water source your team drew from.':
+      'Piliin ang pinagkunan ng tubig ng team mo.',
+  'From the audit log · editable': 'Mula sa audit log · mae-edit',
+  '{name} — 1 unit': '{name} — 1 unit',
+  '{name} — {count} units': '{name} — {count} unit',
+  'No other organization answered this fire.':
+      'Walang ibang organisasyong tumugon sa sunog na ito.',
+  'Show the rest of the team ({count})': 'Ipakita ang iba pa sa team ({count})',
+  'Count what left the unit': 'Bilangin ang inilabas mula sa unit',
+  'What left the unit?': 'Ano ang inilabas mula sa unit?',
+  'Count what your team took off the trucks.':
+      'Bilangin ang kinuha ng team mo mula sa mga trak.',
+  'One fewer {item}': 'Bawasan ng isa: {item}',
+  'One more {item}': 'Dagdagan ng isa: {item}',
+  '{item}: {count}': '{item}: {count}',
+  'What you found and what your team did':
+      'Ang nakita mo at ang ginawa ng team mo',
+  'In your own words. The CIAR keeps it alongside the facts above.':
+      'Sa sarili mong salita. Itatabi ito ng CIAR kasama ng mga detalye sa itaas.',
+  'Only if there was no fire': 'Kung walang sunog lang',
+  'The team arrived and found no fire':
+      'Dumating ang team at walang nakitang sunog',
+  'Prank call': 'Prank na tawag',
+  'Fire was already out': 'Patay na ang sunog pagdating',
+  'Nothing found at the scene': 'Walang nakita sa lugar',
+  'Say what the team found: pick one, or write it in the narrative.':
+      'Sabihin kung ano ang nakita ng team: pumili ng isa, o isulat sa salaysay.',
+  'As recorded · editable': 'Ayon sa nakatala · mae-edit',
+  'truck': 'trak',
+  'driver': 'driver',
+  'crew': 'crew',
+  'equipment taken': 'dinalang kagamitan',
+  'what the team found': 'kung ano ang nakita ng team',
+  'a fire-out time after the incident':
+      'oras ng fire out na pagkatapos ng insidente',
+  'Send the report?': 'Ipadala ang report?',
+  'It is sent once and cannot be edited. If something in it turns out wrong, your Admin puts a correction on record.':
+      'Isang beses lang itong ipinapadala at hindi na mae-edit. Kung may mali rito, ang Admin mo ang magtatala ng pagtatama.',
+  'Could not send the report. Check your connection.':
+      'Hindi maipadala ang report. Tingnan ang connection mo.',
+  'Leave without sending?': 'Umalis nang hindi ipinapadala?',
+  'There is no draft. What you filled in will be lost.':
+      'Walang draft. Mawawala ang mga pinunan mo.',
+  'Keep filling it in': 'Ituloy ang pagpuno',
+  'Leave': 'Umalis',
+  'No report from your team': 'Walang report mula sa team mo',
+  'Sent {time}': 'Ipinadala {time}',
+  'CIAR attached {time}': 'Inilakip ang CIAR {time}',
+  'Scene profile, water, backup, crew and narrative':
+      'Lagay ng lugar, tubig, backup, crew at salaysay',
+  'Checking where it stands': 'Tinitingnan kung nasaan na',
+  'Starts once every team has sent its report':
+      'Magsisimula kapag naipadala na ng bawat team ang report nito',
+  'Built from your report and the audit log':
+      'Binubuo mula sa report mo at sa audit log',
+  'Stopped — your report is safe': 'Tumigil — ligtas ang report mo',
+  'No CIAR for this incident': 'Walang CIAR ang insidenteng ito',
+  'This server isn’t set up to write one':
+      'Hindi naka-set up ang server na ito para magsulat nito',
+  'Every organization on this incident can read it':
+      'Mababasa ito ng bawat organisasyon sa insidenteng ito',
+  'Incident closes': 'Magsasara ang insidente',
+  'When the CIAR is attached': 'Kapag nakalakip na ang CIAR',
+  'Waits until a CIAR is attached':
+      'Naghihintay hanggang may nakalakip na CIAR',
+  'When every team has sent its report':
+      'Kapag naipadala na ng bawat team ang report nito',
+  'Moved to your history': 'Nalipat na sa history mo',
+  'Could not check on the CIAR': 'Hindi matingnan ang lagay ng CIAR',
+  'Your report is saved.': 'Naka-save ang report mo.',
+  'The CIAR is written once and never edited. If something in your report is wrong, tell your Admin — they add a correction to the audit log.':
+      'Isang beses lang isinusulat ang CIAR at hindi ito ine-edit. Kung may mali sa report mo, sabihan ang Admin mo — magdadagdag sila ng pagtatama sa audit log.',
+  'If something in your report is wrong, tell your Admin — they add a correction to the audit log.':
+      'Kung may mali sa report mo, sabihan ang Admin mo — magdadagdag sila ng pagtatama sa audit log.',
+  'You don’t need to send the report again. RepLiT tries again by itself every ten minutes, and your Admin can follow it up with the reference number.':
+      'Hindi mo na kailangang ipadala ulit ang report. Kusang sumusubok ulit ang RepLiT tuwing sampung minuto, at masusundan ito ng Admin mo gamit ang reference number.',
+  'CIAR': 'CIAR',
+  'Waiting for the other teams': 'Hinihintay ang ibang team',
+  'Waiting for 1 more report': 'Hinihintay ang 1 pang report',
+  'Waiting for {count} more reports': 'Hinihintay ang {count} pang report',
+  'The CIAR is written once every team that joined has sent its Post-Incident Report.':
+      'Isusulat ang CIAR kapag naipadala na ng bawat team na sumali ang Post-Incident Report nito.',
+  'Still to send: {teams}.': 'Magpapadala pa: {teams}.',
+  'Lit is composing the formal report from your Post-Incident Report. Usually under a minute.':
+      'Binubuo ni Lit ang pormal na report mula sa Post-Incident Report mo. Karaniwang wala pang isang minuto.',
+  'This server isn’t set up to write one. The reports and the audit log are on record, and the PDF has them.':
+      'Hindi naka-set up ang server na ito para magsulat nito. Nakatala ang mga report at ang audit log, at nasa PDF ang mga ito.',
+  'Incident record': 'Record ng insidente',
+  'Incident records': 'Mga record ng insidente',
+  'The CIAR of each fire your teams reported on':
+      'Ang CIAR ng bawat sunog na may report ang mga team mo',
+  'The CIAR, in six parts': 'Ang CIAR, sa anim na bahagi',
+  'Where its CIAR stands': 'Kung nasaan na ang CIAR nito',
+  'Locked {time} · read only': 'Na-lock {time} · basahin lang',
+  'Read only. Corrections are added by your Admin as audit entries; the CIAR never changes.':
+      'Basahin lang. Ang Admin mo ang nagdadagdag ng mga pagtatama sa audit log; hindi nagbabago ang CIAR.',
+  'Correction on record': 'May nakatalang pagtatama',
+  'Correction on record · {time}': 'May nakatalang pagtatama · {time}',
+  'An Admin': 'Isang Admin',
+  '{who} recorded a correction of {field}: {now}':
+      '{who}: pagtatama sa {field}: {now}',
+  '{who} recorded: {field} is {now}, not {was}.':
+      '{who}: ang {field} ay {now}, hindi {was}.',
+  'The CIAR below is unchanged.': 'Hindi nagbago ang CIAR sa ibaba.',
+  'Part {numeral}': 'Bahagi {numeral}',
+  'Part {numeral} · Locked {time}': 'Bahagi {numeral} · Na-lock {time}',
+  'Reported by {name}, {time}': 'Report ni {name}, {time}',
+  'and {count} more reports': 'at {count} pang report',
+  'Written by AI from parts I to V. Check it against them before relying on it.':
+      'Isinulat ng AI mula sa bahagi I hanggang V. Ikumpara ito sa mga iyon bago umasa rito.',
+  'Record unavailable': 'Hindi ma-load ang record',
+  'Records unavailable': 'Hindi ma-load ang mga record',
+  'No incident records yet': 'Wala pang record ng insidente',
+  'A fire is listed here once a team has sent its Post-Incident Report.':
+      'Lalabas dito ang isang sunog kapag may team nang nagpadala ng Post-Incident Report nito.',
+  'On record': 'Nakatala',
+  'No CIAR': 'Walang CIAR',
+  'The CIAR of a fire is written once every team that joined has sent its Post-Incident Report. Nobody can edit it.':
+      'Isusulat ang CIAR ng isang sunog kapag naipadala na ng bawat team na sumali ang Post-Incident Report nito. Walang makakapag-edit nito.',
+  'An incident closes once its CIAR is written from every team’s report. There is no draft — the form saves once, when it is complete.':
+      'Magsasara ang insidente kapag naisulat na ang CIAR nito mula sa report ng bawat team. Walang draft — isang beses lang nase-save ang form, kapag kumpleto na.',
+  'Sent by the Captain, for the whole team':
+      'Ipinadala ng Captain, para sa buong team',
+  'Post-Incident Report': 'Post-Incident Report',
+  'Fire out. Every report is in. The incident closes when its CIAR is attached.':
+      'Fire out na. Naipadala na ang bawat report. Magsasara ang insidente kapag nakalakip na ang CIAR nito.',
+  'done': 'tapos na',
+  'stopped': 'tumigil',
+  // What names a CIAR's parts and lines (lib/models/ciar.dart kCiarWords),
+  // as the console says them.
+  'Timeline and confidence': 'Timeline at katiyakan',
+  'Scene profile': 'Lagay ng lugar',
+  'Scene profile — Coordinator observations':
+      'Lagay ng lugar — mga obserbasyon ng Coordinator',
+  'Evidence trail': 'Mga ebidensiya',
+  'Crowdsourced evidence trail': 'Mga ebidensiya mula sa mga residente',
+  'Command audit log': 'Audit log ng command',
+  'Resources and logistics': 'Mga gamit at logistics',
+  'Date': 'Petsa',
+  'First report': 'Unang report',
+  'Peak report volume': 'Pinakamaraming report',
+  'First acknowledge': 'Unang acknowledge',
+  'Arrived on scene': 'Dumating na sa lugar',
+  'Fire out confirmed': 'Nakumpirmang fire out',
+  'Final confidence': 'Huling katiyakan',
+  'Smoke colour': 'Kulay ng usok',
+  'Sound and visual signs': 'Mga narinig at nakitang palatandaan',
+  'Agencies requested': 'Mga hininging ahensiya',
+  'Narrative': 'Salaysay',
+  'Reporters’ badges': 'Mga badge ng nag-report',
+  'Residents asked nearby': 'Mga tinanong na residente sa malapit',
+  'Safety roll call': 'Roll call ng kaligtasan',
+  'Said the fire looked out': 'Nagsabing mukhang patay na ang sunog',
+  'Reports in the order they came in': 'Mga report ayon sa pagdating',
+  'Water used': 'Tubig na nagamit',
+  'Backup that arrived': 'Backup na dumating',
+  'Water requested': 'Humingi ng tubig',
+  'Equipment requested': 'Humingi ng gamit',
+  'Backup requested': 'Humingi ng backup',
+  'Fire code': 'Fire code',
+  'Units': 'Mga unit',
+  'Crew': 'Crew',
+  'Routed to agencies': 'Ipinasa sa mga ahensiya',
+  'Also acknowledged': 'Nag-acknowledge din',
+  'First unit on the way': 'Papunta na ang unang unit',
+  'Joined the response': 'Sumali sa pagresponde',
+  'Set the fire type': 'Itinakda ang uri ng sunog',
+  'Declared under control': 'Idineklarang under control',
+  'Withdrew under control': 'Binawi ang under control',
+  'Marked fire out': 'Minarkahang fire out',
+  'Rejected the report': 'Ni-reject ang report',
+  'Declined: no fire found': 'Tinanggihan: walang nakitang sunog',
+  'Sent the post-incident report': 'Ipinadala ang post-incident report',
+  'Closed without a CIAR': 'Isinara nang walang CIAR',
+  'Merged a duplicate into this fire':
+      'Isinama sa sunog na ito ang isang duplicate',
+  'Kept apart from a nearby fire': 'Inihiwalay sa kalapit na sunog',
+  'Asked BFP to raise the alarm': 'Hiniling sa BFP na itaas ang alarma',
+  'Raised the alarm': 'Itinaas ang alarma',
+  'Raised the alarm, as asked': 'Itinaas ang alarma, ayon sa request',
+  'Declined the alarm request': 'Tinanggihan ang request sa alarma',
+  'Cancelled the alarm request': 'Kinansela ang request sa alarma',
+  'Deleted the alarm request': 'Binura ang request sa alarma',
+  'Asked for help on scene': 'Humingi ng tulong sa lugar',
+  'Answered a request': 'Sinagot ang isang request',
+  'Recorded a water level': 'Nagtala ng antas ng tubig',
+  // v2.0.2: what an organization answered to a request passed on.
+  'Another organization': 'Ibang organisasyon',
+  '{organization} accepted {time}': 'Tinanggap ng {organization} {time}',
+  '{organization} accepted it': 'Tinanggap ito ng {organization}',
+  '{organization} has seen it': 'Nakita na ito ng {organization}',
+  '{organization} declined {time}': 'Tinanggihan ng {organization} {time}',
+  '{organization} declined it': 'Tinanggihan ito ng {organization}',
+  'Passed on to {organization}': 'Ipinasa sa {organization}',
+  'Declined by your Admin {time}': 'Tinanggihan ng Admin mo {time}',
+  'Declined by your Admin': 'Tinanggihan ng Admin mo',
+  'Open now': 'Bukas ngayon',
+  'Your saved report was sent.': 'Naipadala na ang naka-save mong report.',
+  'Please enter your email.': 'Ilagay ang email mo.',
+  'Please enter your password.': 'Ilagay ang password mo.',
+  'Could not send the reset email. Check your connection.':
+      'Hindi naipadala ang email para sa bagong password. Tingnan ang connection mo.',
+  'Waiting for its location': 'Hinihintay ang location nito',
+  'Location lost · last seen {when}':
+      'Nawala ang lokasyon · huling nakita {when}',
+  'On the way · {distance} from the fire':
+      'Papunta na · {distance} mula sa sunog',
+  '{n} h ago': '{n} oras ang nakalipas',
+  'Added: {names}. Dispatch has been told.':
+      'Naidagdag: {names}. Nasabihan na ang dispatch.',
+  'Responders are on the way. Keep the street clear and stay somewhere safe.':
+      'Papunta na ang mga responder. Panatilihing bukas ang daan at manatili sa ligtas na lugar.',
+  'Responders are on the way. Keep the street clear and stay somewhere safe. The map shows where they are.':
+      'Papunta na ang mga responder. Panatilihing bukas ang daan at manatili sa ligtas na lugar. Makikita sa mapa kung nasaan sila.',
+  'YOUR REPORT IS {status}': 'ANG REPORT MO: {status}',
+  'Reported {when}': 'Na-report {when}',
+  'Nearest open shelter · {distance}':
+      'Pinakamalapit na bukas na shelter · {distance}',
+  'Step {n} of {of}: {step}': 'Hakbang {n} sa {of}: {step}',
+  'Acknowledged by {team}': 'Na-acknowledge ng {team}',
+  'Seen and being checked · {when}': 'Nakita na at sinusuri · {when}',
+  '{n} trucks: {names}': '{n} trak: {names}',
+  '{n} TRUCKS HERE': '{n} TRAK ANG NARITO',
+  '{label}, location lost': '{label}, nawala ang lokasyon',
+  'Status: {status}': 'Status: {status}',
+  'Report pending': 'Hinihintay ang report',
+  'None yet': 'Wala pa',
+  'Set': 'Naitakda',
+  'Cancelled': 'Kinansela',
+  'Unscored': 'Wala pang score',
+  'Low': 'Mababa',
+  'High': 'Mataas',
+  '{list} and {last}': '{list} at {last}',
+  'yesterday': 'kahapon',
+  'today {time}': 'ngayong araw, {time}',
+  'yesterday {time}': 'kahapon, {time}',
+  'Jan': 'Ene',
+  'Feb': 'Peb',
+  'Mar': 'Mar',
+  'Apr': 'Abr',
+  'Jun': 'Hun',
+  'Jul': 'Hul',
+  'Aug': 'Ago',
+  'Sep': 'Set',
+  'Oct': 'Okt',
+  'Nov': 'Nob',
+  'Dec': 'Dis',
+  '{n}m ago': '{n} min ang nakalipas',
+  '{n}h ago': '{n} oras ang nakalipas',
+  '{n}d ago': '{n} araw ang nakalipas',
+  'Notification': 'Notification',
+  'Structural': 'Istruktura',
+  'Electrical': 'Elektrikal',
+  'Vehicular': 'Sasakyan',
+  'Rubbish': 'Basura',
+  'Grass': 'Damo',
+  'Chemical': 'Kemikal',
+  'Residential': 'Bahay',
+  'Commercial': 'Komersiyal',
+  'Industrial': 'Industriyal',
+  'High-tension wire': 'High-tension wire',
+  'Transformer': 'Transformer',
+  'Entrance wire': 'Entrance wire',
+  'Meter': 'Metro',
+  'Motorcycle': 'Motorsiklo',
+  'Tricycle': 'Tricycle',
+  'Sedan': 'Sedan',
+  'SUV': 'SUV',
+  'E-bike': 'E-bike',
+  'E-car': 'E-car',
+  'Firefighter': 'Bumbero',
+  'Fire Volunteer and BFP Admins': 'Mga Admin ng Fire Volunteer at BFP',
+  'Medical Admins': 'Mga Admin ng Medical',
+  'PNP Admins': 'Mga Admin ng PNP',
+  'Barangay Tanod': 'Barangay Tanod',
+  'Barangay Admins': 'Mga Admin ng Barangay',
+  'Evacuation Sites': 'Mga evacuation site',
+  'Risk Areas': 'Mga mapanganib na lugar',
+  'Fire Hydrants': 'Mga fire hydrant',
+  'Bodies of Water': 'Mga anyong-tubig',
+  '3D view unavailable — showing flat map.':
+      'Hindi magamit ang 3D view — patag na mapa ang ipinapakita.',
+  '{title}. {caption}. Tap to center the map on you.':
+      '{title}. {caption}. I-tap para igitna ang mapa sa iyo.',
+  'Fastest': 'Pinakamabilis',
+  '{n} min faster': 'mas mabilis nang {n} min',
+  'Street, barangay, city': 'Kalye, barangay, lungsod',
+  'Location is off. Turn it on so responders can find you.':
+      'Naka-off ang location. I-on ito para mahanap ka ng mga responder.',
+  'Location permission is off. Allow it so responders can find you.':
+      'Hindi pinapayagan ang location. Payagan ito para mahanap ka ng mga responder.',
+  'Sharing your location with command':
+      'Ibinabahagi ang location mo sa command',
+  'RepLiT sends your position while you respond.':
+      'Ipinapadala ng RepLiT ang location mo habang rumeresponde ka.',
+  'Response location': 'Location sa pagresponde',
+  'Request failed ({code}).': 'Hindi natuloy ang request ({code}).',
+  'Could not load this area. Check your signal.':
+      'Hindi ma-load ang lugar na ito. Tingnan ang signal mo.',
+  'Could not load your reports. Check your connection.':
+      'Hindi ma-load ang mga report mo. Tingnan ang connection mo.',
+  'Corroboration': 'Pagpapatibay',
+  '{n} reports — full weight': '{n} report — buong bigat',
+  '{n} of 10 reports': '{n} sa 10 report',
+  'Camera unavailable.': 'Hindi magamit ang camera.',
+  '{problem} Tap to retry.': '{problem} I-tap para subukan ulit.',
+  '{pct} percent. {phase}.': '{pct} porsiyento. {phase}.',
+  'GENDER': 'KASARIAN',
+  'Male': 'Lalaki',
+  'Female': 'Babae',
+  'Prefer not to say': 'Ayaw kong sabihin',
+  'Connected': 'Konektado',
+  'Enter a mobile number like 0917 123 4567.':
+      'Maglagay ng mobile number gaya ng 0917 123 4567.',
+  'Could not send the code. Check your signal.':
+      'Hindi naipadala ang code. Tingnan ang signal mo.',
+  'Enter the code from the text message.':
+      'Ilagay ang code mula sa text message.',
+  'Could not check the code. Check your signal.':
+      'Hindi masuri ang code. Tingnan ang signal mo.',
+  'Sent. It should reach this phone in a few seconds.':
+      'Naipadala na. Darating ito sa phone na ito sa ilang segundo.',
+  'Could not send a test alert. Check your signal.':
+      'Hindi makapagpadala ng test alert. Tingnan ang signal mo.',
+  '{pct}% verified': '{pct}% verified',
+  'Light green': 'Mapusyaw na berde',
+  'Green': 'Berde',
+  'Yellow': 'Dilaw',
+  'The responder': 'Ang responder',
+  'Member': 'Miyembro',
+  'Waiting for BFP': 'Hinihintay ang BFP',
+  'You asked for {alarmWord}{when}. Ask for another level to replace it.':
+      'Humiling ka ng {alarmWord}{when}. Humiling ng ibang antas para palitan ito.',
+  'Take it back': 'Bawiin',
+  '{areaName} is at General alarm, the highest level.':
+      'Nasa General alarm na ang {areaName}, ang pinakamataas na antas.',
+  '{alarmWord} · asked': '{alarmWord} · hiniling',
+  'Why (optional)': 'Bakit (opsyonal)',
+  'Spreading to the next house': 'Kumakalat sa katabing bahay',
+  'A coordinator': 'Isang coordinator',
+  // Figures and small words.
+  'photo': 'litrato',
+  'the list': 'ang listahan',
+  'Turn the flash on': 'Buksan ang flash',
+  'Turn the flash off': 'Patayin ang flash',
+  'Switch camera': 'Magpalit ng camera',
+  'No road route yet — showing a straight line. Trying again.':
+      'Wala pang ruta sa kalsada — tuwid na linya ang ipinapakita. Sinusubukan ulit.',
+  'Could not update the route. Showing the last one; trying again.':
+      'Hindi ma-update ang ruta. Ang huli ang ipinapakita; sinusubukan ulit.',
+  'low': 'mababa',
+  'medium': 'katamtaman',
+  'high': 'mataas',
+  'unknown': 'hindi pa alam',
 };

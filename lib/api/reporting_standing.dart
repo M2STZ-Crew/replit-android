@@ -111,9 +111,10 @@ class ReportingStanding {
     if (until == null) {
       return t('Your reporting is paused. In an emergency, call 911.');
     }
-    return t('You can send reports again on {when}. In an emergency, call 911.', {
-      'when': untilText(until),
-    });
+    return t(
+      'You can send reports again on {when}. In an emergency, call 911.',
+      {'when': untilText(until)},
+    );
   }
 }
 

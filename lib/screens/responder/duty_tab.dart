@@ -10,7 +10,7 @@ import 'responder_feed.dart';
 import 'responder_incident_screen.dart';
 import 'responder_shell.dart';
 import 'responder_status.dart';
-import '../../widgets/loading.dart';
+import '../../widgets/skeleton.dart';
 import '../../i18n/i18n.dart';
 
 /// Duty (REPLIT (MAIN) 07 · R01, R02): what needs this unit now.
@@ -70,16 +70,39 @@ class DutyTab extends StatelessWidget {
   }
 
   Widget _body(BuildContext context) {
+    final padding = EdgeInsets.fromLTRB(
+      24,
+      8,
+      24,
+      MediaQuery.paddingOf(context).bottom + kScrollFadeEndPadding,
+    );
     if (!feed.loaded) {
-      return feed.error == null
-          ? const LoadingView()
-          : EmptyState(
-              icon: AppIcons.cloudOff,
-              tone: context.pal.live,
-              title: t('Could not reach command'),
-              body: feed.error!,
-              action: AppButton.secondary(t('Try again'), onPressed: feed.load),
-            );
+      return ScrollFade(
+        child: ListView(
+          padding: padding,
+          children: [
+            // Figma RES-01 Loading: the sharing line, the heading and two
+            // Area cards on their way.
+            if (feed.error == null)
+              SkeletonList(
+                label: t('Loading your incidents…'),
+                shapes: const [
+                  SkeletonShape.row(),
+                  SkeletonShape.row(),
+                  SkeletonShape.card(251),
+                  SkeletonShape.card(234),
+                ],
+                gap: 16,
+              )
+            // RES-01 Error.
+            else ...[
+              _rule(context),
+              const SizedBox(height: 16),
+              ListLoadError(onRetry: feed.load, gap: 16),
+            ],
+          ],
+        ),
+      );
     }
     final waiting = feed.needsUnit;
     final runId = feed.runId;
@@ -89,12 +112,7 @@ class DutyTab extends StatelessWidget {
       child: RefreshIndicator(
         onRefresh: feed.load,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            8,
-            24,
-            MediaQuery.paddingOf(context).bottom + kScrollFadeEndPadding,
-          ),
+          padding: padding,
           children: [
             if (waiting.isEmpty) ...[
               _NothingWaiting(unit: feed.unit, agency: feed.agency),
@@ -136,9 +154,10 @@ class DutyTab extends StatelessWidget {
                       : AreaEmphasis.normal,
                   onTap: () => _review(context, a),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 8),
+              _rule(context),
+              const SizedBox(height: 20),
             ],
             if (feed.stats case final stats?) ...[
               if (waiting.isEmpty && run == null) const SizedBox(height: 20),
@@ -151,6 +170,16 @@ class DutyTab extends StatelessWidget {
       ),
     );
   }
+
+  /// Which incidents come here, and when they may go (Figma RES-01).
+  Widget _rule(BuildContext context) => Text(
+    t(
+      'Only incidents whose reporters asked for {agency} appear here. You can '
+      'go once your Coordinator or Admin has acknowledged the incident.',
+      {'agency': agencyLabel(feed.agency)},
+    ),
+    style: context.type.detail.copyWith(color: context.pal.label),
+  );
 
   Widget _sharingAlert(AreaView? run, bool sharing) {
     if (sharing) {
@@ -258,42 +287,42 @@ class _Counters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    // The two of a row are as tall as each other, however long a label.
+    Widget row(List<Widget> tiles) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: tiles,
+      ),
+    );
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                value: _n('active_incidents'),
-                label: t('Live now'),
-                color: pal.live,
-              ),
+        row([
+          Expanded(
+            child: StatTile(
+              value: _n('active_incidents'),
+              label: t('Live now'),
+              color: pal.live,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: StatTile(
-                value: _n('pending_verify'),
-                label: t('To verify'),
-                color: pal.warn,
-              ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: StatTile(
+              value: _n('pending_verify'),
+              label: t('To verify'),
+              color: pal.warn,
             ),
-          ],
-        ),
+          ),
+        ]),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                value: _n('units_deployed'),
-                label: t('Units out'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: StatTile(value: _n('units_standby'), label: t('Standby')),
-            ),
-          ],
-        ),
+        row([
+          Expanded(
+            child: StatTile(value: _n('units_deployed'), label: t('Units out')),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: StatTile(value: _n('units_standby'), label: t('Standby')),
+          ),
+        ]),
       ],
     );
   }

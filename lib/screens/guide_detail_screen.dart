@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
+import '../widgets/toast.dart';
 
 /// "14 Guide detail" from the REPLIT-OVERHAUL Figma: one guide, as numbered
 /// steps, with the right hotline one tap away at the foot.
@@ -46,15 +47,11 @@ class GuideDetailScreen extends StatelessWidget {
   }
 
   void _cannotDial(BuildContext context, Hotline h) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          t('Could not open the dialler for {number}.', {
-            'number': h.displayNumber,
-          }),
-        ),
-        backgroundColor: context.pal.live,
-      ),
+    ScaffoldMessenger.of(context).toast(
+      t('Could not open the dialler for {number}.', {
+        'number': h.displayNumber,
+      }),
+      ToastTone.error,
     );
   }
 
@@ -140,7 +137,11 @@ class GuideDetailScreen extends StatelessWidget {
                     hotline.featured
                         ? t('Call {number}', {'number': hotline.displayNumber})
                         : t('Call BFP · {number}', {
-                            'number': hotline.displayNumber,
+                            // The number stays on one line.
+                            'number': hotline.displayNumber.replaceAll(
+                              ' ',
+                              '\u00a0',
+                            ),
                           }),
                     icon: AppIcons.call,
                     run: true,

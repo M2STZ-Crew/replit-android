@@ -12,15 +12,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/location/place_names.dart';
 import 'package:replit/models/alarm.dart';
+import 'package:replit/models/area_view.dart' show dayText;
 import 'package:replit/models/coordinator_powers.dart';
+import 'package:replit/models/runs.dart' show manilaTime, monthTitle;
 import 'package:replit/screens/coordinator/area_decision_screen.dart';
 import 'package:replit/screens/coordinator/codes_tab.dart';
 import 'package:replit/screens/coordinator/coordinator_feed.dart';
 import 'package:replit/screens/coordinator/coordinator_shell.dart';
 import 'package:replit/screens/coordinator/live_incident.dart';
 import 'package:replit/screens/coordinator/my_decisions_screen.dart';
+import 'package:replit/screens/coordinator/profile_tab.dart';
 import 'package:replit/screens/coordinator/report_detail_screen.dart';
-import 'package:replit/screens/subadmin/report_filed_screen.dart';
+import 'package:replit/screens/directions_screen.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/updates/app_updates.dart';
 import 'package:replit/updates/update_nudge.dart';
@@ -221,6 +224,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// Taps something on a sheet that may be taller than the phone.
+  Future<void> tapOnSheet(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await settle(tester);
+    await tester.tap(find.text(text));
+    await settle(tester);
+  }
+
   group('the queue', () {
     testWidgets('counts what to decide, what is active and what to file', (
       tester,
@@ -309,31 +320,15 @@ void main() {
       tester,
     ) async {
       await openArea(tester, 'a1');
-      expect(find.text('F. VICTOR STREET'), findsOneWidget);
+      expect(find.text('FIRE REPORT'), findsOneWidget);
       expect(find.text('AREA 1.2 · BARANGAY 76'), findsOneWidget);
       expect(find.text('Medium — 0.46'), findsOneWidget);
       expect(find.text('3 of 10 reports'), findsOneWidget);
       // (1 − 0.72) of the 50 m radius.
       expect(find.text('Spread 14 m'), findsOneWidget);
       expect(find.text('Reporters average 42%'), findsOneWidget);
-      // Under the alarm status since v1.12.60: scrolled to.
-      // By its position: a drag from the middle would land on the map.
-      final list = tester
-          .state<ScrollableState>(
-            find
-                .descendant(
-                  of: find.byType(ListView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          )
-          .position;
-      list.jumpTo(list.pixels + 200);
-      await settle(tester);
-      expect(
-        find.text('No summary yet. The reports below are the full record.'),
-        findsOneWidget,
-      );
+      // No summary is written yet, so there is no card for one (v2.0.2).
+      expect(find.byType(SummaryCard, skipOffstage: false), findsNothing);
       expect(find.text('ACCEPT'), findsOneWidget);
       expect(find.text('REJECT THIS INCIDENT'), findsOneWidget);
       await done(tester);
@@ -359,7 +354,10 @@ void main() {
       await tester.tap(find.text('ACCEPT'));
       await settle(tester);
       expect(find.text('Accept Area 1.2?'), findsOneWidget);
-      expect(find.textContaining('Fire, Medical'), findsOneWidget);
+      expect(
+        find.textContaining('Fire and Medical see it at once.'),
+        findsOneWidget,
+      );
       // The sheet's own Accept, not the action bar's under the scrim.
       await tester.tap(find.text('ACCEPT').last);
       await settle(tester);
@@ -389,18 +387,63 @@ void main() {
       await done(tester);
     });
 
+    // Figma COO-05 leads to COO-09, and Back from there is LIVE.
+    testWidgets('"Accept and go" opens the roads there over LIVE, once', (
+      tester,
+    ) async {
+      await pump(tester, CoordinatorShell(me: me, api: api()));
+      await tester.tap(find.text('DECIDE').first);
+      await settle(tester);
+      await tester.tap(find.text('ACCEPT'));
+      await settle(tester);
+      await tester.tap(find.text('I am going too'));
+      await settle(tester);
+      final opened = tester
+          .widget<AreaDecisionScreen>(
+            find.byType(AreaDecisionScreen, skipOffstage: false),
+          )
+          .areaId;
+      // What the server answers once this coordinator is going.
+      incidents[opened] = area(opened, 'Area 1.2', 'en_route');
+      dispatches = [
+        {'id': 'd1', 'responder_id': me['id'], 'status': 'active'},
+      ];
+      await tester.tap(find.text('ACCEPT AND GO'));
+      await settle(tester);
+      await settle(tester);
+      final road = tester.widget<DirectionsScreen>(
+        find.byType(DirectionsScreen),
+      );
+      expect(road.choose, isTrue);
+      expect(road.run!.areaId, opened);
+      expect(road.run!.markArrived, isNotNull);
+      expect(
+        find.textContaining('You are responding.'),
+        findsNothing,
+        reason: 'it would sit over Start',
+      );
+
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(find.byType(DirectionsScreen), findsNothing, reason: 'only once');
+      expect(
+        tester.widget<LiveIncidentView>(find.byType(LiveIncidentView)).areaId,
+        opened,
+      );
+      await done(tester);
+    });
+
     testWidgets('Reject waits for a reason, then sends it', (tester) async {
       await openArea(tester, 'a2');
       await tester.tap(find.text('REJECT THIS INCIDENT'));
       await settle(tester);
       expect(find.text('Reject Area 2.1?'), findsOneWidget);
-      await tester.tap(find.text('REJECT AREA 2.1'));
-      await settle(tester);
+      await tapOnSheet(tester, 'REJECT AREA 2.1');
       expect(posted, isEmpty, reason: 'no reason picked yet');
-      await tester.tap(find.text('Duplicate of another incident'));
-      await settle(tester);
-      await tester.tap(find.text('REJECT AREA 2.1'));
-      await settle(tester);
+      await tapOnSheet(tester, 'Duplicate of another incident');
+      await tapOnSheet(tester, 'REJECT AREA 2.1');
       expect(posted.single.$2, '/incidents/a2/reject');
       expect(posted.single.$3['reason'], 'Duplicate of another incident');
       await done(tester);
@@ -570,10 +613,8 @@ void main() {
       await settle(tester);
       expect(find.text('Reject Area 3.1?'), findsOneWidget);
       expect(find.byType(AreaDecisionScreen), findsNothing);
-      await tester.tap(find.text('Duplicate of another incident'));
-      await settle(tester);
-      await tester.tap(find.text('REJECT AREA 3.1'));
-      await settle(tester);
+      await tapOnSheet(tester, 'Duplicate of another incident');
+      await tapOnSheet(tester, 'REJECT AREA 3.1');
       expect(posted.single.$2, '/incidents/a3/reject');
       expect(posted.single.$3['reason'], 'Duplicate of another incident');
       await done(tester);
@@ -671,6 +712,53 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('"Used a hydrant?" is for the coordinator who went', (
+      tester,
+    ) async {
+      final ours = {...me, 'primary_org_id': 'o1'};
+      incidents['a3'] = {
+        ...area('a3', 'Area 3.1', 'arrived'),
+        'fire_type': 'structural',
+        'fire_subtype': 'residential',
+      };
+      Widget live() => Scaffold(
+        body: LiveIncidentView(
+          key: UniqueKey(),
+          areaId: 'a3',
+          me: ours,
+          api: api(),
+        ),
+      );
+      final row = find.byKey(const ValueKey('used-a-hydrant'));
+      final equipment = find.byKey(const ValueKey('field-action-equipment'));
+      // Only their responder went: the team's requests, no water record.
+      dispatches = [
+        {
+          'id': 'd1',
+          'responder_id': 'r1',
+          'responder_name': 'Ben',
+          'status': 'active',
+          'organization_id': 'o1',
+        },
+      ];
+      await pump(tester, live());
+      await scrollSheetTo(tester, equipment);
+      expect(row, findsNothing);
+      // They went too: the row is there, under the requests.
+      dispatches = [
+        {
+          'id': 'd2',
+          'responder_id': me['id'],
+          'status': 'active',
+          'organization_id': 'o1',
+        },
+      ];
+      await pump(tester, live());
+      await scrollSheetTo(tester, row);
+      expect(row, findsOneWidget);
+      await done(tester);
+    });
+
     testWidgets('another organization not going: I AM GOING and CLOSE only', (
       tester,
     ) async {
@@ -701,6 +789,26 @@ void main() {
       expect(find.text('I AM GOING'), findsOneWidget);
       expect(find.text('CLOSE'), findsOneWidget);
       expect(find.text('MARK FIRE OUT'), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('I AM GOING leads to the roads there too', (tester) async {
+      await openLive(tester);
+      await scrollSheetTo(tester, find.text('I AM GOING'));
+      await tester.tap(find.text('I AM GOING'));
+      await settle(tester);
+      dispatches = [
+        {'id': 'd1', 'responder_id': me['id'], 'status': 'active'},
+      ];
+      await tester.tap(find.text('I AM GOING').last);
+      await settle(tester);
+      await settle(tester);
+      expect(posted.map((p) => p.$2), contains('/incidents/a3/self-dispatch'));
+      final road = tester.widget<DirectionsScreen>(
+        find.byType(DirectionsScreen),
+      );
+      expect(road.choose, isTrue);
+      expect(road.run!.markArrived, isNotNull);
       await done(tester);
     });
   });
@@ -803,7 +911,9 @@ void main() {
       await tester.tap(find.text('ACCEPT'));
       await settle(tester);
       expect(
-        find.textContaining('Accepting acknowledges it for PNP Pasay'),
+        find.textContaining(
+          'Accepting acknowledges the fire at Area 1.2 for PNP Pasay.',
+        ),
         findsOneWidget,
       );
       expect(find.text('I am going too'), findsNothing);
@@ -899,28 +1009,32 @@ void main() {
   });
 
   group('my decisions', () {
-    testWidgets('reads the audit log back, counted', (tester) async {
+    testWidgets('reads the audit log back, counted, month by month', (
+      tester,
+    ) async {
       audit = [
         {
           'id': 'l1',
           'action': 'incident.verify',
           'area_id': 'a1',
           'area_designation': 'Area 1.2',
+          'area_fire_type': 'structural',
+          'area_fire_subtype': 'residential',
           'actor_agency': 'fire_volunteer',
-          'created_at': ago(5),
+          'created_at': ago(0),
         },
         {
           'id': 'l2',
           'action': 'incident.resolve',
           'area_id': 'a9',
           'area_designation': 'Area 9.4',
-          'created_at': ago(60 * 30),
+          'created_at': ago(0),
         },
         {
           'id': 'l3',
           'action': 'incident.post_incident_report',
           'area_id': 'a9',
-          'created_at': ago(60 * 29),
+          'created_at': ago(0),
         },
         {
           'id': 'l4',
@@ -928,132 +1042,205 @@ void main() {
           'area_id': 'a7',
           'area_designation': 'Area 7.1',
           'metadata': {'merged_designation': 'Area 7.3'},
-          'created_at': ago(60 * 50),
+          'created_at': ago(0),
         },
         {
           'id': 'l5',
           'action': 'incident.self_dispatch',
           'area_id': 'a1',
-          'created_at': ago(4),
+          'created_at': ago(0),
+        },
+        // Two in another month, 40 days back.
+        {
+          'id': 'l6',
+          'action': 'incident.reject',
+          'area_id': 'a8',
+          'area_designation': 'Area 8.2',
+          'created_at': ago(60 * 24 * 40),
+        },
+        {
+          'id': 'l7',
+          'action': 'incident.decline',
+          'area_id': 'a6',
+          'area_designation': 'Area 6.1',
+          'metadata': {
+            'category': 'other',
+            'narrative': 'Steam from a dryer vent.',
+          },
+          'created_at': ago(60 * 24 * 40),
         },
       ];
       final feed = CoordinatorFeed(me: me, api: api());
+      final before = manilaTime(now.subtract(const Duration(days: 40)));
+      final earlier = monthTitle(before).toUpperCase();
       await pump(tester, MyDecisionsScreen(feed: feed));
       expect(find.bySemanticsLabel('1 Accepted'), findsOneWidget);
       expect(find.bySemanticsLabel('1 Fire out'), findsOneWidget);
-      expect(find.bySemanticsLabel('0 Rejected'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 Rejected'), findsOneWidget);
+      expect(find.text('THIS MONTH'), findsOneWidget);
       expect(find.text('Area 1.2 · Accepted'), findsOneWidget);
+      // What was burning, once a crew said; else only that it was reported.
+      expect(find.textContaining('Structural fire · today'), findsOneWidget);
+      expect(find.textContaining('Fire report · today'), findsNWidgets(2));
       expect(find.text('Area 9.4 · Fire out, report filed'), findsOneWidget);
       expect(find.text('Area 7.3 · Merged into Area 7.1'), findsOneWidget);
       expect(find.text('4 SHOWN'), findsNothing);
       expect(find.text('3 SHOWN'), findsOneWidget);
+      // The month before, under its name, with what the unit found instead.
+      await tester.scrollUntilVisible(
+        find.text('Area 6.1 · Declined on scene'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await settle(tester);
+      expect(find.text(earlier), findsOneWidget);
+      expect(find.text('2 SHOWN'), findsOneWidget);
+      expect(
+        find.text(
+          'Steam from a dryer vent · '
+          '${dayText(now.subtract(const Duration(days: 40)).toLocal())}',
+        ),
+        findsOneWidget,
+      );
+      // A count narrows the list, and its months with it.
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel('1 Rejected'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.bySemanticsLabel('1 Rejected'));
+      await settle(tester);
+      expect(find.text('THIS MONTH'), findsNothing);
+      expect(find.text(earlier), findsOneWidget);
+      expect(find.text('Area 8.2 · Rejected'), findsOneWidget);
+      expect(find.text('Area 6.1 · Declined on scene'), findsNothing);
       feed.dispose();
       await done(tester);
     });
+
+    test('a long finding is cut at a word', () {
+      DecisionEntry found(String said) => DecisionEntry(Decision.declined, {
+        'metadata': {'narrative': said},
+      });
+      expect(found('No fire.').about, 'No fire');
+      expect(found('  ').about, 'Fire report');
+      final cut = found(
+        'No fire. Steam from a neighbour’s dryer vent was mistaken for smoke '
+        'by someone across the street.',
+      ).about;
+      expect(cut, 'No fire. Steam from a neighbour’s dryer vent was mistaken…');
+    });
   });
 
-  group('report filed (06 · C14)', () {
-    late List<String> states;
-
-    ApiClient summaries() => ApiClient(
-      client: MockClient((req) async {
-        final path = req.url.path;
-        if (path == '/ai-summaries') {
-          final state = states.length > 1 ? states.removeAt(0) : states.first;
-          return http.Response(
-            jsonEncode([
-              {
-                'area_id': 'a1',
-                'designation': 'Area 1.2',
-                'status': 'closed',
-                'state': state,
-                'summary_text': state == 'ready'
-                    ? 'A kitchen fire on F. Victor Street, out in 30 minutes.'
-                    : null,
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response(
-          jsonEncode({
-            'id': 'a1',
-            'designation': 'Area 1.2',
-            'status': 'closed',
-          }),
-          200,
-        );
-      }),
-    );
-
-    Future<void> tick(WidgetTester tester, Duration d) async {
-      for (var i = 0; i < 5; i++) {
-        await tester.pump(d ~/ 5);
-      }
+  group('the profile (Figma COO-15, COO-15b)', () {
+    Future<CoordinatorFeed> openProfile(
+      WidgetTester tester,
+      Map<String, dynamic> who,
+    ) async {
+      final feed = CoordinatorFeed(me: who, api: api());
+      await pump(tester, Scaffold(body: ProfileTab(feed: feed)));
+      return feed;
     }
 
-    testWidgets('saved and closed, then the narrative once it is written', (
+    /// Every title down the screen, top to bottom.
+    Future<List<String>> titles(WidgetTester tester) async {
+      final seen = <String>[];
+      for (var i = 0; i < 14; i++) {
+        for (final row in tester.widgetList<ListRow>(find.byType(ListRow))) {
+          if (!seen.contains(row.title)) seen.add(row.title);
+        }
+        await tester.drag(
+          find.byType(Scrollable).first,
+          const Offset(0, -260),
+          warnIfMissed: false,
+        );
+        await settle(tester);
+      }
+      return seen;
+    }
+
+    testWidgets('the team first, then your decisions; Account comes last', (
       tester,
     ) async {
-      states = ['writing', 'ready'];
-      tester.view.physicalSize = const Size(402, 874);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(),
-          home: ReportFiledScreen(areaId: 'a1', api: summaries()),
-        ),
-      );
-      await tick(tester, const Duration(milliseconds: 300));
-      expect(find.text('REPORT FILED'), findsOneWidget);
-      expect(find.text('AREA 1.2 · CLOSED'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^Report saved, done')), findsOne);
-      expect(find.bySemanticsLabel(RegExp('^Incident closed, done')), findsOne);
-      expect(
-        find.bySemanticsLabel(RegExp('^Formal narrative, under way')),
-        findsOne,
-      );
-      expect(find.bySemanticsLabel('Summary: writing'), findsOne);
-
-      await tick(tester, ReportFiledScreen.every);
-      expect(
-        find.bySemanticsLabel(RegExp('^Formal narrative, done')),
-        findsOne,
-      );
-      expect(
-        find.text('A kitchen fire on F. Victor Street, out in 30 minutes.'),
-        findsOneWidget,
-      );
-      expect(find.text('BACK TO QUEUE'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
+      final feed = await openProfile(tester, me);
+      final rows = await titles(tester);
+      expect(rows.take(5), [
+        'R. Alonzo',
+        'You can accept and reject',
+        'Fire alert sound',
+        'Alert volume',
+        'Map rotation',
+      ]);
+      int at(String title) => rows.indexOf(title);
+      expect(at('Responders'), 5);
+      expect(at('My decisions'), 6);
+      expect(at('Affiliate registration'), greaterThan(at('My decisions')));
+      expect(at('Language'), greaterThan(at('Affiliate registration')));
+      feed.dispose();
+      await done(tester);
     });
 
-    testWidgets('without an AI key it says the report is complete anyway', (
+    testWidgets('what each agency may do is what the server lets it', (
       tester,
     ) async {
-      states = ['unavailable'];
-      // A phone: on the default 800 px test window, wider than a phone, the
-      // page keeps the tablet column (ResponsiveFrame, v1.12.43).
-      tester.view.physicalSize = const Size(402, 874);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAppTheme(),
-          home: ReportFiledScreen(areaId: 'a1', api: summaries()),
-        ),
-      );
-      await tick(tester, const Duration(milliseconds: 300));
+      Future<(List<String>, List<String>)> lists(String agency) async {
+        await pump(
+          tester,
+          PermissionsScreen(
+            key: ValueKey(agency),
+            me: {...me, 'agency_type': agency},
+          ),
+        );
+        // The note stands under the title, not at the end.
+        expect(
+          find.text(
+            'The server enforces these rules. This screen only mirrors them.',
+          ),
+          findsOneWidget,
+        );
+        final shown = tester.widget<CapabilitiesScreen>(
+          find.byType(CapabilitiesScreen),
+        );
+        return (
+          [for (final (title, _) in shown.can) title],
+          [for (final (title, _) in shown.cannot) title],
+        );
+      }
+
+      const accounts = 'Create Responder accounts';
+      const level = 'Set the alarm level';
+      const reject = 'Reject an incident';
+      const hydrant = 'Set a hydrant’s status';
+      final (volunteerCan, volunteerCannot) = await lists('fire_volunteer');
       expect(
-        find.bySemanticsLabel(RegExp('^Formal narrative, not under way')),
-        findsOne,
+        volunteerCan,
+        containsAll([
+          reject,
+          'Request water, equipment, backup or escalation',
+          'Update water levels',
+          hydrant,
+          accounts,
+        ]),
       );
+      expect(volunteerCannot, contains(level));
+      final (bfpCan, bfpCannot) = await lists('bfp');
       expect(
-        find.text('No summary. The report you filed is the full record.'),
-        findsOneWidget,
+        bfpCan,
+        containsAll([reject, level, 'Request water, equipment or backup']),
       );
-      await tester.pumpWidget(const SizedBox());
+      expect(bfpCannot, isNot(contains(level)));
+      final (policeCan, policeCannot) = await lists('police');
+      expect(
+        policeCan,
+        containsAll([
+          'Merge or keep separate',
+          'Request equipment or backup',
+          accounts,
+        ]),
+      );
+      expect(policeCan, isNot(contains(hydrant)));
+      expect(policeCannot, containsAll([reject, level]));
+      await done(tester);
     });
   });
 

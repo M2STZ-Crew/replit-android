@@ -101,7 +101,7 @@ class SignedInElsewhereScreen extends StatelessWidget {
           width: 64,
           height: 64,
           decoration: BoxDecoration(
-            color: pal.warn.withValues(alpha: 0.16),
+            color: pal.statusMark(pal.warn).withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Icon(AppIcons.lock, size: 30, color: pal.warn),

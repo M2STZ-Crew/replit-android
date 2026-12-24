@@ -13,7 +13,8 @@ import 'package:replit/screens/subadmin/post_incident_report_screen.dart';
 import 'package:replit/theme.dart';
 
 /// Master Context v10 on the phone: the Post-Incident Report a team captain
-/// files after fire out, and the tray that holds it until they do.
+/// files after fire out (Figma COO-13 since v2.0.2), and the tray that holds
+/// it until they do. What the CIAR added is in v2_0_2_test.dart.
 void main() {
   const designSize = Size(402, 874);
 
@@ -204,7 +205,7 @@ void main() {
           roster: 0,
           equipment: 0,
         ),
-        ['unit', 'driver', 'roster', 'equipment taken'],
+        ['truck', 'driver', 'crew', 'equipment taken'],
       );
       expect(
         missingPostIncidentFields(
@@ -293,21 +294,21 @@ void main() {
           textScale: scale,
         );
         expect(tester.takeException(), isNull);
-        // 06 · C13: the Area, the title, the warning that there is no draft.
+        // COO-13: the fire, the title, the warning that there is no draft.
         expect(find.text('AREA 11'), findsOneWidget);
         expect(find.text('POST-INCIDENT REPORT'), findsOneWidget);
-        expect(find.textContaining('There is no draft'), findsOneWidget);
+        expect(find.textContaining('there is no draft'), findsOneWidget);
         // Started from the response: the truck, its driver and the crew are
-        // already picked.
+        // already picked, each with what they did.
         await scrollTo(tester, find.text('Apollo · fire truck'));
         await scrollTo(tester, find.text('Juan Dela Cruz'));
-        await scrollTo(tester, find.text('Maria Santos'));
+        await scrollTo(tester, find.text('Maria Santos — Nozzle'));
         expect(
           find.text('Juan Dela Cruz — Driver', skipOffstage: false),
           findsOneWidget,
         );
-        // Notes are the one typed answer.
-        await scrollTo(tester, find.text('Notes'));
+        // The narrative is the one typed answer.
+        await scrollTo(tester, find.text('Narrative'));
         expect(find.byType(TextField), findsOneWidget);
         await scrollTo(tester, find.text('Time the fire was out'));
         expect(find.text('Time of the incident'), findsOneWidget);
@@ -358,17 +359,27 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Count what left the unit, in its sheet.
+    Future<void> take(WidgetTester tester, Map<String, int> items) async {
+      await tapIn(tester, find.bySemanticsLabel(RegExp('^Equipment taken: ')));
+      for (final MapEntry(key: item, value: n) in items.entries) {
+        for (var i = 0; i < n; i++) {
+          await tapInSheet(tester, find.bySemanticsLabel('One more $item'));
+        }
+      }
+      await tapInSheet(tester, find.text('DONE'));
+    }
+
     Future<void> file(WidgetTester tester) async {
       expect(find.textContaining('Still needed'), findsNothing);
-      await tester.tap(find.text('SUBMIT AND CLOSE THE INCIDENT'));
+      await tester.tap(find.byKey(const ValueKey('send-report')));
       await tester.pumpAndSettle();
-      // The confirm sheet's own button, over the action bar's.
-      await tester.tap(find.text('SUBMIT AND CLOSE THE INCIDENT').last);
-      // 06 · C14 follows, its narrative spinner turning: pump, not settle.
+      await tester.tap(find.byKey(const ValueKey('send-report-confirm')));
+      // COO-14 follows and may keep a spinner turning: pump, not settle.
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('REPORT FILED'), findsOneWidget);
+      expect(find.text('REPORT SENT'), findsOneWidget);
     }
 
     testWidgets('picking the equipment arms the submit, and it files what '
@@ -377,8 +388,8 @@ void main() {
         tester,
         PostIncidentReportScreen(areaId: 'a4', api: fakeApi()),
       );
-      await tapIn(tester, find.text('SCBA'));
-      await tapIn(tester, find.text('Hose line'));
+      await take(tester, {'SCBA': 1, 'Hose line': 2});
+      expect(find.text('2 × Hose line, 1 SCBA'), findsOneWidget);
       await file(tester);
 
       expect(filed, isNotNull);
@@ -388,10 +399,10 @@ void main() {
       expect(filed!['driver_name'], 'Juan Dela Cruz');
       expect(filed!['driver_user_id'], 'u1');
       expect(filed!['roster'], [
-        {'name': 'Juan Dela Cruz', 'user_id': 'u1'},
-        {'name': 'Maria Santos', 'user_id': 'u2'},
+        {'name': 'Juan Dela Cruz', 'role': 'Driver', 'user_id': 'u1'},
+        {'name': 'Maria Santos', 'role': 'Nozzle', 'user_id': 'u2'},
       ]);
-      expect(filed!['equipment_taken'], ['Hose line', 'SCBA']);
+      expect(filed!['equipment_taken'], ['2 × Hose line', '1 SCBA']);
       // The times the system recorded, unless the captain changes them.
       expect(filed!['incident_at'], '2026-09-10T09:40:00.000Z');
       expect(filed!['fire_out_at'], '2026-09-10T11:00:00.000Z');
@@ -414,7 +425,7 @@ void main() {
       // Ramon drove instead.
       await tapIn(tester, find.bySemanticsLabel(RegExp('^Driver: ')));
       await tapInSheet(tester, find.text('Ramon Dizon'));
-      await tapIn(tester, find.text('Ladder'));
+      await take(tester, {'Ladder': 1});
       await file(tester);
 
       expect(
@@ -423,10 +434,13 @@ void main() {
       );
       expect(filed!['truck_label'], 'Apollo, Achilles');
       expect(filed!['driver_name'], 'Ramon Dizon');
-      expect(
-        [for (final m in filed!['roster'] as List) m['name']],
-        ['Ramon Dizon', 'Juan Dela Cruz', 'Maria Santos'],
-      );
+      // Those who responded first; Juan no longer drove, so his part is not
+      // said rather than said wrong.
+      expect(filed!['roster'], [
+        {'name': 'Juan Dela Cruz', 'user_id': 'u1'},
+        {'name': 'Maria Santos', 'role': 'Nozzle', 'user_id': 'u2'},
+        {'name': 'Ramon Dizon', 'role': 'Driver', 'user_id': 'u9'},
+      ]);
     });
 
     testWidgets('taking the driver off the crew unpicks the driver', (
@@ -436,7 +450,7 @@ void main() {
         tester,
         PostIncidentReportScreen(areaId: 'a4', api: fakeApi()),
       );
-      await tapIn(tester, find.text('SCBA'));
+      await take(tester, {'SCBA': 1});
       await tapIn(tester, find.text('Juan Dela Cruz — Driver'));
       expect(find.text('Still needed: driver'), findsOneWidget);
     });
@@ -447,12 +461,13 @@ void main() {
         tester,
         PostIncidentReportScreen(areaId: 'a4', api: fakeApi()),
       );
-      await tapIn(tester, find.text('SCBA'));
-      await tapIn(tester, find.text('False alarm'));
+      await take(tester, {'SCBA': 1});
+      await tapIn(tester, find.text('The team arrived and found no fire'));
       expect(find.text('Still needed: what the team found'), findsOneWidget);
 
       await tapIn(tester, find.text('Wrong address'));
-      await scrollTo(tester, find.byType(TextField));
+      // The narrative is above the false alarm.
+      await tapIn(tester, find.byType(TextField));
       await tester.enterText(find.byType(TextField), 'Nobody home at No. 12.');
       await tester.pumpAndSettle();
       await file(tester);
@@ -480,7 +495,7 @@ void main() {
       await tapInSheet(tester, find.text('DONE'));
       await tapIn(tester, find.bySemanticsLabel(RegExp('^Driver: ')));
       await tapInSheet(tester, find.text('Maria Santos'));
-      await tapIn(tester, find.text('Nozzle'));
+      await take(tester, {'Nozzle': 1});
       await file(tester);
       expect(
         [for (final u in filed!['units'] as List) u['name']],
@@ -512,7 +527,7 @@ void main() {
           api: fakeApi(joined: [...dispatches, outsider]),
         ),
       );
-      await tapIn(tester, find.text('SCBA'));
+      await take(tester, {'SCBA': 1});
       expect(find.text('Outside Responder'), findsNothing);
       await file(tester);
       expect(
@@ -559,7 +574,7 @@ void main() {
         find.text('Could not load your team. Check your connection.'),
       );
       expect(find.text('Try again'), findsOneWidget);
-      expect(find.textContaining('driver, roster'), findsOneWidget);
+      expect(find.textContaining('driver, crew'), findsOneWidget);
     });
   });
 }

@@ -67,6 +67,28 @@ void main() {
         expect(find.text('SOS'), findsWidgets);
       });
 
+      testWidgets('the dial sinks under a thumb at ${scale}x', (tester) async {
+        await pump(tester, const HomeScreen(), textScale: scale);
+        final face = find
+            .ancestor(
+              of: find.byType(Image).first,
+              matching: find.byType(AnimatedContainer),
+            )
+            .first;
+        expect(tester.getSize(face), const Size.square(200));
+        final thumb = await tester.startGesture(tester.getCenter(face));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(tester.getSize(face), const Size.square(192));
+        expect(find.text('Keep holding'), findsOneWidget);
+        // Let go early: nothing is sent, and it rises again.
+        await thumb.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(tester.getSize(face), const Size.square(200));
+        expect(find.text('Hold 2 seconds to send'), findsOneWidget);
+      });
+
       testWidgets('hotlines at ${scale}x', (tester) async {
         await pump(tester, const CallScreen(), textScale: scale);
         expect(tester.takeException(), isNull);

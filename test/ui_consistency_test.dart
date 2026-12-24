@@ -26,6 +26,20 @@ import 'package:replit/widgets/map_marker.dart';
 /// One look across the roles: the map legend's colours, the disc in the
 /// middle of every bar, a settings row at rest, and the hotlines' glyphs.
 void main() {
+  test('the loading light never passes through a darker grey', () {
+    for (final pal in [AppPalette.light, AppPalette.dark]) {
+      expect(pal.skeleton.a, 1);
+      expect(pal.skeletonLight.a, 1);
+      for (var i = 0; i <= 10; i++) {
+        final between = Color.lerp(pal.skeleton, pal.skeletonLight, i / 10)!;
+        expect(
+          between.computeLuminance(),
+          greaterThanOrEqualTo(pal.skeleton.computeLuminance() - 0.001),
+        );
+      }
+    }
+  });
+
   const pal = AppPalette.dark;
 
   setUpAll(() {
@@ -110,8 +124,8 @@ void main() {
           const LatLng(14.5, 121),
           metres: 300,
         );
-        expect(radius.color, pal.accentInk.withValues(alpha: 0.10));
-        expect(radius.borderColor, pal.accentInk.withValues(alpha: 0.8));
+        expect(radius.color, pal.incidentTint);
+        expect(radius.borderColor, pal.accentInk);
         expect(radius.borderStrokeWidth, 1);
         expect(radius.radius, 300, reason: 'the caller keeps its radius');
 
@@ -127,8 +141,8 @@ void main() {
           ],
         });
         expect(zone, hasLength(1));
-        expect(zone.single.color, pal.live.withValues(alpha: 0.08));
-        expect(zone.single.borderColor, pal.live.withValues(alpha: 0.45));
+        expect(zone.single.color, pal.mapTint(pal.live));
+        expect(zone.single.borderColor, pal.live);
       },
     );
 
@@ -146,16 +160,26 @@ void main() {
         ),
       );
       expect(chip('Fires').tone, pal.accentInk);
-      expect(chip('Risk zones').tone, pal.live);
       expect(chip('Hydrants').tone, pal.water);
       expect(chip('Shelters').tone, pal.ok);
+      // The later chips are past the row's edge.
+      await tester.drag(
+        find.byWidgetPredicate(
+          (w) => w is MapLayerChip && w.label == 'Shelters',
+          skipOffstage: false,
+        ),
+        const Offset(-300, 0),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(chip('Risk zones').tone, pal.live);
       // The Areas' circles; the ripple over them is its own layer (v1.12.58).
       final circles = tester
           .widgetList<CircleLayer>(find.byType(CircleLayer))
           .first
           .circles;
-      expect(circles.single.color, pal.accentInk.withValues(alpha: 0.10));
-      expect(circles.single.borderColor, pal.accentInk.withValues(alpha: 0.8));
+      expect(circles.single.color, pal.incidentTint);
+      expect(circles.single.borderColor, pal.accentInk);
       await done(tester);
     });
   });
@@ -347,7 +371,9 @@ void main() {
       // No two agencies share the generic phone glyph: only 911, the
       // national line, draws the handset (Figma CIT-11).
       expect(
-        kHotlines.where((h) => h.icon == AppIcons.call).map((h) => h.dialNumber),
+        kHotlines
+            .where((h) => h.icon == AppIcons.call)
+            .map((h) => h.dialNumber),
         anyOf(isEmpty, equals(['911'])),
       );
       await done(tester);

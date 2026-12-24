@@ -56,7 +56,8 @@ Future<bool> openCoordinatorIncident(
             areaId: areaId,
             me: me,
             api: api,
-            onLive: (id) => CoordinatorShell.showLive(navigator, id),
+            onLive: (id, {route = false}) =>
+                CoordinatorShell.showLive(navigator, id, route: route),
           ),
         ),
       ) ==

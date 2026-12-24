@@ -9,6 +9,7 @@ import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../models/person_rules.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/toast.dart';
 
 const List<String> _genders = ['Male', 'Female', 'Other', 'Prefer not to say'];
 
@@ -92,15 +93,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     // Letters, as on the ID (QA Z-10, v1.12.44; the server checks too).
     if (name.isNotEmpty && !looksLikeName(name)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'Use letters for your name. Spaces, periods, apostrophes and '
-              'hyphens are fine; numbers and emoji are not.',
-            ),
-          ),
+      ScaffoldMessenger.of(context).toast(
+        t(
+          'Use letters for your name. Spaces, periods, apostrophes and '
+          'hyphens are fine; numbers and emoji are not.',
         ),
+        ToastTone.error,
       );
       return;
     }
@@ -116,19 +114,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(t('Profile updated.'))));
+      ).toast(t('Profile updated.'), ToastTone.success);
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).toast(e.message, ToastTone.error);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(t('Could not save. Check your connection.'))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).toast(t('Could not save. Check your connection.'), ToastTone.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -164,7 +160,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(height: 6),
               _dobField(),
               const SizedBox(height: 18),
-              _label('GENDER'),
+              _label(t('GENDER')),
               const SizedBox(height: 6),
               _genderField(),
               const SizedBox(height: 28),
@@ -196,6 +192,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _label(String text) => Eyebrow(text, color: context.pal.label);
+
+  TextStyle get _fieldStyle => TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    color: context.pal.onBackground,
+  );
 
   BoxDecoration _box() => BoxDecoration(
     color: context.pal.inputBg,
@@ -255,7 +257,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         icon: Icon(AppIcons.keyboardArrowDown, color: context.pal.muted),
         style: _fieldStyle,
         items: _genders
-            .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+            .map((g) => DropdownMenuItem(value: g, child: Text(t(g))))
             .toList(),
         onChanged: (v) => setState(() => _gender = v),
       ),
@@ -265,12 +267,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget _saveButton() => AppButton(
     t('Save changes'),
     busy: _saving,
+    busyLabel: t('Saving…'),
     onPressed: _saving ? null : _save,
   );
 }
-
-TextStyle _fieldStyle = TextStyle(
-  fontSize: 15,
-  fontWeight: FontWeight.w500,
-  color: AppColors.onBackground,
-);

@@ -17,6 +17,7 @@ import 'role_gate.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/toast.dart';
 
 /// "03 Sign up" from the REPLIT-OVERHAUL Figma.
 ///
@@ -158,9 +159,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _error(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: context.pal.live),
-    );
+    ScaffoldMessenger.of(context).toast(message, ToastTone.error);
   }
 
   @override
@@ -194,6 +193,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     t('Create account'),
                     run: true,
                     busy: _loading,
+                    busyLabel: t('Creating account…'),
                     onPressed: _loading ? null : _submit,
                   ),
                 ),

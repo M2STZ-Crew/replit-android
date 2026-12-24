@@ -73,6 +73,10 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
 
   /// The last press, confirmed: "Code A recorded at 9:52 PM."
   String? _recorded;
+
+  /// Or why it was not recorded. Said in the drawer: a message at the foot
+  /// of the screen would be behind it.
+  ({String code, String why})? _refused;
   final GlobalKey _recordedKey = GlobalKey();
 
   /// The warning is up: a second tap does not open a second one.
@@ -126,7 +130,10 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
     );
     _asking = false;
     if (!send || !mounted) return;
-    setState(() => _pressing = id);
+    setState(() {
+      _pressing = id;
+      _refused = null;
+    });
     try {
       final saved = await widget.api.pressFireCode(id, areaId: widget.area.id);
       if (!mounted) return;
@@ -149,21 +156,21 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
       });
       _showRecorded();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _recorded = null);
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      _refuse(number, e.message);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(t('Could not record it. Check signal.'))),
-        );
-      }
+      _refuse(number, t('Check your signal, then press it again.'));
     } finally {
       if (mounted) setState(() => _pressing = null);
     }
+  }
+
+  void _refuse(String code, String why) {
+    if (!mounted) return;
+    setState(() {
+      _recorded = null;
+      _refused = (code: code, why: why);
+    });
+    _showRecorded();
   }
 
   /// The confirmation is at the top, the code pressed often far below it.
@@ -186,15 +193,14 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
     final pressed = [..._sent, ...widget.area.fireCodes];
     final someClosed = presses && (codes?.any((c) => !_mayPress(c)) ?? false);
     return SheetFrame(
-      children: [
-        SheetTitles(
-          eyebrow: widget.area.name,
-          title: t('Fire codes'),
-          body: t(
-            'Pressing a code records an event on this incident. It does not change the incident\'s status.',
-          ),
+      head: SheetHeading(
+        eyebrow: widget.area.name,
+        title: t('Fire codes'),
+        body: t(
+          'Pressing a code records an event on this incident. It does not change the incident\'s status.',
         ),
-        const SizedBox(height: 16),
+      ),
+      children: [
         if (!presses)
           InlineAlert(
             body:
@@ -203,6 +209,13 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
                   'Fire codes are pressed by Fire Volunteer and BFP '
                   'Coordinators. You can see each one here.',
                 ),
+          )
+        else if (_refused case final refused?)
+          InlineAlert(
+            key: _recordedKey,
+            tone: AlertTone.danger,
+            title: t('{code} was not recorded', {'code': refused.code}),
+            body: refused.why,
           )
         else if (_recorded != null)
           InlineAlert(
@@ -216,25 +229,30 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
               'You can press the codes your team may send on this fire. The rest are here to read.',
             ),
           ),
-        if (!presses || _recorded != null || someClosed)
-          const SizedBox(height: 16),
+        if (!presses || _refused != null || _recorded != null || someClosed)
+          const SizedBox(height: 12),
         // What was pressed already, newest first (v1.12.58).
         if (pressed.isNotEmpty) ...[
-          SectionHeader(t('Pressed on this incident')),
-          const SizedBox(height: 8),
+          SectionHeader(
+            t('Pressed on this incident'),
+            meta: '${pressed.length}',
+          ),
+          const SizedBox(height: 12),
           for (final c in _allPresses ? pressed : pressed.take(5)) ...[
-            Text(codeLine(c), style: context.type.bodySm),
-            const SizedBox(height: 6),
+            Text(
+              codeLine(c),
+              style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+            ),
+            const SizedBox(height: 12),
           ],
           if (!_allPresses && pressed.length > 5) ...[
-            const SizedBox(height: 4),
             AppButton.secondary(
               t('Show all {count}', {'count': pressed.length}),
               height: 48,
               onPressed: () => setState(() => _allPresses = true),
             ),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 10),
         ],
         if (codes == null)
           _error == null
@@ -256,17 +274,14 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
             Opacity(
               opacity: _mayPress(c) ? 1 : AppColors.disabledOpacity,
               child: ListRow(
-                leading: const _CodePlate(),
+                leading: IconPlate(AppIcons.gridView, tint: context.pal.accent),
                 title: (c['name'] as String?) ?? t('Code'),
-                subtitle: c['description'] as String?,
+                subtitle: switch (c['description']) {
+                  final String means => t(means),
+                  _ => null,
+                },
                 trailing: _pressing == c['id']
-                    ? SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: context.pal.accent,
-                        ),
-                      )
+                    ? const Spinner()
                     : RowValue(
                         (c['code_number'] as String?) ?? '',
                         color: context.pal.accentInk,
@@ -276,33 +291,10 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
                     : () => _press(c),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
         ],
       ],
     );
   }
-}
-
-/// The code glyph on the fire plate.
-class _CodePlate extends StatelessWidget {
-  const _CodePlate();
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: context.pal.wellFor(context.pal.accent),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        AppIcons.gridView,
-        size: 20,
-        color: context.pal.glyphOn(context.pal.accent),
-      ),
-    ),
-  );
 }

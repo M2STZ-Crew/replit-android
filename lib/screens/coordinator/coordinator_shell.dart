@@ -56,12 +56,17 @@ class CoordinatorShell extends StatefulWidget {
   static CoordinatorShellState? _mounted;
 
   /// Bring the mounted shell to LIVE on [areaId], closing anything pushed
-  /// over it. False when no coordinator shell is showing.
-  static bool showLive(NavigatorState nav, String areaId) {
+  /// over it; with [route], the road there opens over it. False when no
+  /// coordinator shell is showing.
+  static bool showLive(
+    NavigatorState nav,
+    String areaId, {
+    bool route = false,
+  }) {
     final shell = _mounted;
     if (shell == null || !shell.mounted) return false;
     nav.popUntil((route) => route.isFirst);
-    shell.showLive(areaId);
+    shell.showLive(areaId, route: route);
     return true;
   }
 
@@ -91,6 +96,10 @@ class CoordinatorShellState extends State<CoordinatorShell> {
   /// The Area LIVE shows; null lets it choose.
   String? _liveFocus;
 
+  /// The Area LIVE is to open the road to, once: "Accept and go" leads
+  /// straight to the routes (COO-05, COO-09).
+  String? _routeTo;
+
   CoordinatorTab get tab => _tab;
 
   @override
@@ -114,9 +123,10 @@ class CoordinatorShellState extends State<CoordinatorShell> {
     });
   }
 
-  void showLive(String areaId) {
+  void showLive(String areaId, {bool route = false}) {
     setState(() {
       _liveFocus = areaId;
+      _routeTo = route ? areaId : null;
       _tab = CoordinatorTab.live;
       _built.add(CoordinatorTab.live);
     });
@@ -133,7 +143,12 @@ class CoordinatorShellState extends State<CoordinatorShell> {
       feed: feed,
       focus: _liveFocus,
       visible: _tab == CoordinatorTab.live,
-      onFocus: (id) => setState(() => _liveFocus = id),
+      onFocus: (id) => setState(() {
+        _liveFocus = id;
+        _routeTo = null;
+      }),
+      routeTo: _routeTo,
+      onRouted: () => _routeTo = null,
     ),
     CoordinatorTab.profile => ReadingColumn(child: ProfileTab(feed: feed)),
     // Report opens the camera; it has no page of its own.

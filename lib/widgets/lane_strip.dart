@@ -39,12 +39,10 @@ class LaneStrip extends StatelessWidget {
               height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: lanes[i].valid
-                    ? pal.accent.withValues(alpha: 0.16)
-                    : Colors.transparent,
+                color: lanes[i].valid ? pal.selectedFill : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: lanes[i].valid ? pal.accent : pal.line,
+                  color: lanes[i].valid ? pal.selectedEdge : pal.line,
                   width: lanes[i].valid ? 1.5 : 1,
                 ),
               ),

@@ -92,7 +92,7 @@ void main() {
     expect(find.text('Pending reports'), findsNothing);
     expect(find.text('Responders'), findsNothing, reason: 'coordinators only');
     expect(
-      find.text('AI summaries'),
+      find.text('Incident records'),
       findsNothing,
       reason: 'coordinators only',
     );
@@ -109,7 +109,7 @@ void main() {
     expect(find.text('Hercules Fire Brigade · Fire Volunteer'), findsOneWidget);
     expect(find.text('Pending reports'), findsOneWidget);
     expect(find.text('Responders'), findsOneWidget, reason: 'their accounts');
-    expect(find.text('AI summaries'), findsOneWidget);
+    expect(find.text('Incident records'), findsOneWidget);
     expect(find.text('My duty'), findsNothing);
     expect(find.text('Alarm Escalations'), findsNothing, reason: 'BFP only');
   });
@@ -119,21 +119,24 @@ void main() {
     await openMenu(tester);
     expect(find.text('Alarm Escalations'), findsOneWidget);
     expect(find.text('Pending reports'), findsOneWidget);
-    expect(find.text('AI summaries'), findsOneWidget);
+    expect(find.text('Incident records'), findsOneWidget);
   });
 
-  testWidgets('a barangay coordinator has no AI summaries: the server keeps '
-      'them to the fire agencies', (tester) async {
-    await pump(tester, const {
-      'id': 'u4',
-      'full_name': 'Lolo Donat',
-      'role': 'sub_admin',
-      'agency_type': 'barangay',
-    });
-    await openMenu(tester);
-    expect(find.text('Responders'), findsOneWidget);
-    expect(find.text('AI summaries'), findsNothing);
-  });
+  testWidgets(
+    'a barangay coordinator has no incident records: the server keeps '
+    'them to the fire agencies',
+    (tester) async {
+      await pump(tester, const {
+        'id': 'u4',
+        'full_name': 'Lolo Donat',
+        'role': 'sub_admin',
+        'agency_type': 'barangay',
+      });
+      await openMenu(tester);
+      expect(find.text('Responders'), findsOneWidget);
+      expect(find.text('Incident records'), findsNothing);
+    },
+  );
 
   testWidgets('inside an incident: Back, the same tag, and the same menu', (
     tester,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'coordinator_kit.dart';
 import 'map_marker.dart';
@@ -104,7 +105,7 @@ class _AreaMapPreviewState extends State<AreaMapPreview> {
                         height: MapMarker.target,
                         child: MapMarker(
                           kind: MapMarkerKind.incident,
-                          label: widget.label,
+                          label: t(widget.label),
                           selected: true,
                         ),
                       ),

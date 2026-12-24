@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'phone_numbers.dart';
 
@@ -81,10 +82,10 @@ class VerificationState {
   Color colour(AppPalette pal) => badge == 'yellow' ? pal.warn : pal.ok;
 
   String get badgeName => switch (badge) {
-    'light_green' => 'Light green',
-    'green' => 'Green',
-    'green_check' => 'Verified',
-    _ => 'Yellow',
+    'light_green' => t('Light green'),
+    'green' => t('Green'),
+    'green_check' => t('Verified'),
+    _ => t('Yellow'),
   };
 
   /// The single most useful thing left to do, for the profile's prompt — or

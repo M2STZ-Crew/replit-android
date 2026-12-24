@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
+import 'app_icon.dart';
 import 'app_icons.dart';
 import 'motion.dart';
+import 'spinner.dart';
 import '../i18n/i18n.dart';
 
+export 'app_icon.dart';
 export 'motion.dart';
 export 'scroll_fade.dart';
+export 'spinner.dart';
 
 /// The handful of shapes the "General User App v2" hand-off repeats on every
 /// screen. Building them once is what keeps forty-odd screens looking like one
@@ -127,6 +131,44 @@ class _LabeledFieldState extends State<LabeledField> {
   );
 }
 
+/// The line under a field (Text field, Show helper and State=Error): what it
+/// is for, or what to fix, in red with its icon.
+class FieldNote extends StatelessWidget {
+  const FieldNote(this.text, {super.key, this.wrong = false});
+
+  final String text;
+  final bool wrong;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    if (!wrong) {
+      return Text(text, style: context.type.detail.copyWith(color: pal.label));
+    }
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: ExcludeSemantics(
+              child: Icon(AppIcons.warning, size: 14, color: pal.live),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: context.type.detail.copyWith(color: pal.live),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The plate a map card leads with: where a resident is, a team, a unit
 /// (Map place card, pass 5). One treatment for every role, on
 /// color/brand/primary-solid: on dark the solid #B56648 with a white glyph
@@ -140,26 +182,21 @@ class CoralPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = context.pal.isLight;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: light ? AppColors.gradientStart : AppColors.markerIncident,
+        color: context.pal.primarySolid,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Icon(
-        icon,
-        size: 20,
-        color: light ? context.pal.onBackground : Colors.white,
-      ),
+      child: AppIcon(icon, size: 20, color: context.pal.onBackground),
     );
   }
 }
 
 /// A non-interactive status pill (04 · Status badge): the word carries the
 /// meaning; the tint and the dot reinforce it (WCAG 1.4.1). Label small in
-/// the tone, on the tone's tint — 12 % for live, 14 % for the others.
+/// the tone, on the tone's tint, after a dot in its mark.
 class StatusBadge extends StatelessWidget {
   const StatusBadge(
     this.label, {
@@ -175,16 +212,13 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final live = tone == pal.live;
     // Tone=Accent (Figma CIT-10's "Nearby alert"): color/action/selected and
     // a brand dot on both grounds, under the text/accent word.
     final accent = tone == pal.accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: accent
-            ? pal.selectedFill
-            : tone.withValues(alpha: live ? 0.12 : 0.14),
+        color: accent ? pal.selectedFill : pal.statusTint(tone),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -195,7 +229,7 @@ class StatusBadge extends StatelessWidget {
               width: 6,
               height: 6,
               decoration: BoxDecoration(
-                color: accent ? AppColors.gradientStart : tone,
+                color: accent ? AppColors.gradientStart : pal.statusMark(tone),
                 shape: BoxShape.circle,
               ),
             ),
@@ -357,7 +391,11 @@ class SettingOption extends StatelessWidget {
                     ),
                     if (selected) ...[
                       const SizedBox(width: 12),
-                      Icon(AppIcons.check, size: 24, color: pal.onBackground),
+                      AppIcon(
+                        AppIcons.check,
+                        size: 24,
+                        color: pal.onBackground,
+                      ),
                     ],
                   ],
                 ),
@@ -452,7 +490,11 @@ class TextLink extends StatelessWidget {
                   ),
                   if (icon != null) ...[
                     const SizedBox(width: 6),
-                    Icon(icon, size: 16, color: color ?? context.pal.accentInk),
+                    AppIcon(
+                      icon,
+                      size: 16,
+                      color: color ?? context.pal.accentInk,
+                    ),
                   ],
                 ],
               ),
@@ -547,7 +589,11 @@ class Tag extends StatelessWidget {
       curve: Motion.standard,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: solid ? color : context.pal.statusTint(color),
+        color: solid
+            ? color
+            : color == context.pal.accentInk
+            ? context.pal.selectedFill
+            : context.pal.statusTint(color),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -558,7 +604,10 @@ class Tag extends StatelessWidget {
               child: Container(
                 width: 6,
                 height: 6,
-                decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: solid ? ink : context.pal.statusMark(color),
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -589,29 +638,29 @@ class LifecycleChip extends StatelessWidget {
 
   final String status;
 
-  /// The PRD word for a public.area_status value.
+  /// The PRD word for a public.area_status value. "Fire out" is the crews'
+  /// own word in Tagalog too, as on the button that marks it; residents read
+  /// "Patay na ang sunog" ([residentWord]).
   static String word(String status) => switch (status) {
-    'reported' => 'Reported',
-    'verified' || 'acknowledged' => 'Acknowledged',
-    'declined' => 'Declined',
-    'en_route' => 'On route',
-    'arrived' => 'Arrived',
+    'reported' || '' => t('Reported'),
+    'verified' || 'acknowledged' => t('Acknowledged'),
+    'declined' => t('Declined'),
+    'en_route' => t('On route'),
+    'arrived' => t('Arrived'),
     'fire_out' => 'Fire out',
-    'post_incident_report' => 'Report pending',
-    'closed' => 'Closed',
-    'rejected' => 'Rejected',
-    'merged' => 'Merged',
+    'post_incident_report' => t('Report pending'),
+    'closed' => t('Closed'),
+    'rejected' => t('Rejected'),
+    'merged' => t('Merged'),
     _ =>
-      status.isEmpty
-          ? 'Reported'
-          : '${status[0].toUpperCase()}${status.substring(1).replaceAll('_', ' ')}',
+      '${status[0].toUpperCase()}${status.substring(1).replaceAll('_', ' ')}',
   };
 
   @override
   Widget build(BuildContext context) {
     final label = word(status);
     return Semantics(
-      label: 'Status: $label',
+      label: t('Status: {status}', {'status': label}),
       excludeSemantics: true,
       child: Tag(label, color: context.pal.forStatus(status), dot: true),
     );
@@ -623,22 +672,20 @@ class IconWell extends StatelessWidget {
   const IconWell({
     super.key,
     required this.tint,
-    this.asset,
-    this.icon,
+    required this.icon,
     this.size = 42,
     this.glyph = 20,
   });
 
   final Color tint;
-  final String? asset;
-  final IconData? icon;
+  final IconData icon;
   final double size;
   final double glyph;
 
   @override
   Widget build(BuildContext context) {
     // The DAWI wells: the accent's deep 900 shade with the glyph in white
-    // (AppPalette.wellFor). The asset glyphs are white already.
+    // (AppPalette.wellFor).
     return Container(
       width: size,
       height: size,
@@ -647,13 +694,7 @@ class IconWell extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.28),
       ),
       alignment: Alignment.center,
-      child: asset != null
-          ? Image.asset(asset!, width: glyph, height: glyph)
-          : Icon(
-              icon ?? AppIcons.circle,
-              size: glyph,
-              color: context.pal.glyphOn(tint),
-            ),
+      child: AppIcon(icon, size: glyph, color: context.pal.glyphOn(tint)),
     );
   }
 }
@@ -673,8 +714,10 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.height = 54,
     this.busy = false,
+    this.busyLabel,
     this.large = false,
     this.run = false,
+    this.inset = 0,
   }) : _tone = _Tone.primary;
 
   const AppButton.secondary(
@@ -684,8 +727,10 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.height = 54,
     this.busy = false,
+    this.busyLabel,
     this.large = false,
     this.run = false,
+    this.inset = 0,
   }) : _tone = _Tone.secondary;
 
   /// Destructive — the design uses a red-tinted glass panel, never a red fill.
@@ -696,15 +741,28 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.height = 54,
     this.busy = false,
+    this.busyLabel,
     this.large = false,
     this.run = false,
+    this.inset = 0,
   }) : _tone = _Tone.danger;
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final double height;
+
+  /// At work on the press: the size, the fill and the words stay, behind a
+  /// [Spinner]; it takes no other press.
   final bool busy;
+
+  /// The space at each side of a button as wide as its words: 24 in Figma. A
+  /// button that fills its row keeps 8.
+  final double inset;
+
+  /// What it is doing while [busy]: "Sending…". The [label] stays when there
+  /// is no better word for it.
+  final String? busyLabel;
 
   /// Type/Button large, sentence case: the onboarding tour's call to action.
   /// A welcome screen is not the place for 12px shouting.
@@ -717,32 +775,32 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     final enabled = onPressed != null && !busy;
-    final Color fg;
-    final Color? bg;
-    final Gradient? gradient;
-    final Color? border;
-
-    switch (_tone) {
-      case _Tone.primary:
-        fg = AppColors.accentText;
-        bg = null;
-        gradient = enabled ? AppColors.accentGradient : null;
-        border = enabled ? null : context.pal.line;
-      // Secondary is a surface with the 3 : 1 control edge; destructive a
-      // red tint with a red edge, never solid (04 · Button, pass 4).
-      case _Tone.secondary:
-        // Figma Button, Secondary: the label in text/primary.
-        fg = context.pal.onBackground;
-        bg = context.pal.glass;
-        gradient = null;
-        border = context.pal.lineStrong;
-      case _Tone.danger:
-        fg = context.pal.live;
-        bg = context.pal.live.withValues(alpha: 0.12);
-        gradient = null;
-        border = context.pal.live;
-    }
+    // Secondary is a surface with the 3 : 1 control edge; destructive a red
+    // tint with a red edge, never solid (04 · Button, pass 4).
+    final (
+      Color ink,
+      Color? fill,
+      Gradient? gradient,
+      Color? edge,
+    ) = switch (_tone) {
+      _Tone.primary => (
+        AppColors.accentText,
+        null,
+        AppColors.accentGradient,
+        null,
+      ),
+      _Tone.secondary => (pal.onBackground, pal.glass, null, pal.lineStrong),
+      _Tone.danger => (
+        pal.live,
+        pal.statusTint(pal.live),
+        null,
+        pal.statusMark(pal.live),
+      ),
+    };
+    final primary = _tone == _Tone.primary;
+    final words = busy ? busyLabel ?? label : label;
 
     // The overhaul draws every button at the control radius and flat: glow is
     // reserved for the splash mark and the SOS disc (§2.7), so the v2 coral
@@ -751,7 +809,9 @@ class AppButton extends StatelessWidget {
     return Pressable(
       enabled: enabled,
       child: Opacity(
-        opacity: enabled ? 1 : AppColors.disabledOpacity,
+        // Disabled is the same button at 38 %, its coral kept (Figma Button,
+        // State=Disabled); a busy one is not disabled, it is at work.
+        opacity: enabled || busy ? 1 : AppColors.disabledOpacity,
         child: Material(
           color: Colors.transparent,
           borderRadius: shape,
@@ -761,51 +821,48 @@ class AppButton extends StatelessWidget {
             // Hover and pressed are a token overlay over the same fill, so the
             // gradient still shows through (COMPONENTS: Button).
             overlayColor: const WidgetStatePropertyAll(null),
-            hoverColor: context.pal.hover,
-            highlightColor: context.pal.pressed,
-            splashColor: context.pal.pressed,
+            hoverColor: pal.hover,
+            highlightColor: pal.pressed,
+            splashColor: pal.pressed,
             focusColor: Colors.transparent,
             child: Container(
               height: run ? 56 : height,
+              // Never edge to edge: a longer language, or larger text, takes
+              // a second line instead.
+              padding: EdgeInsets.symmetric(horizontal: inset < 8 ? 8 : inset),
               decoration: BoxDecoration(
-                color: gradient == null ? (bg ?? context.pal.glass) : null,
+                color: fill,
                 gradient: gradient,
                 borderRadius: shape,
-                border: border == null ? null : Border.all(color: border),
+                border: edge == null ? null : Border.all(color: edge),
               ),
               alignment: Alignment.center,
-              child: busy
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: fg,
-                      ),
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (icon != null) ...[
-                          // The Large button's icon is 20 px, 8 px from its
-                          // label (Figma CIT-13's "Call BFP").
-                          Icon(icon, size: run ? 20 : 16, color: fg),
-                          SizedBox(width: run ? 8 : 10),
-                        ],
-                        Flexible(
-                          child: Text(
-                            large ? label : label.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: large
-                                ? context.type.actionLarge.copyWith(color: fg)
-                                : run
-                                ? context.type.actionRun.copyWith(color: fg)
-                                : context.type.action.copyWith(color: fg),
-                          ),
-                        ),
-                      ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // At work, the spinner stands where the icon was.
+                  if (busy) ...[
+                    Spinner(color: primary ? ink : pal.onBackground),
+                    const SizedBox(width: 8),
+                  ] else if (icon != null) ...[
+                    _ButtonIcon(icon!, backed: primary),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      large ? words : words.toUpperCase(),
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: large
+                          ? context.type.actionLarge.copyWith(color: ink)
+                          : run
+                          ? context.type.actionRun.copyWith(color: ink)
+                          : context.type.action.copyWith(color: ink),
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -814,27 +871,57 @@ class AppButton extends StatelessWidget {
   }
 }
 
+/// A button's icon: 20 px in icon/primary. On the coral it stands on a round
+/// brand/primary-deep backing, which keeps it readable there; the other two
+/// types need none (Figma Button, pass 5).
+class _ButtonIcon extends StatelessWidget {
+  const _ButtonIcon(this.icon, {required this.backed});
+
+  final IconData icon;
+  final bool backed;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final glyph = AppIcon(icon, size: 20, color: pal.onBackground);
+    if (!backed) return glyph;
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(color: pal.brandDeep, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: glyph,
+    );
+  }
+}
+
 /// Back chevron in its own glass well — the design's only back affordance.
 /// 48px square at the control radius with a hairline edge ("Back" in every
 /// REPLIT-OVERHAUL frame that has one).
 class BackWell extends StatelessWidget {
-  const BackWell({super.key, this.onTap});
+  const BackWell({super.key, this.onTap}) : _closes = false;
+
+  /// The same button as Close, beside a drawer's heading (Figma COO-11b).
+  const BackWell.close({super.key, this.onTap}) : _closes = true;
 
   final VoidCallback? onTap;
+  final bool _closes;
 
   @override
   Widget build(BuildContext context) {
     final shape = BorderRadius.circular(AppRadius.control);
+    final back = onTap ?? () => Navigator.of(context).maybePop();
     return Semantics(
       button: true,
-      label: t('Back'),
+      label: _closes ? t('Close') : t('Back'),
       excludeSemantics: true,
+      onTap: back,
       child: Material(
         color: context.pal.glass,
         borderRadius: shape,
         child: InkWell(
           borderRadius: shape,
-          onTap: onTap ?? () => Navigator.of(context).maybePop(),
+          onTap: back,
           child: Container(
             width: 48,
             height: 48,
@@ -843,9 +930,9 @@ class BackWell extends StatelessWidget {
               border: Border.all(color: context.pal.line),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              AppIcons.chevronLeft,
-              size: 22,
+            child: AppIcon(
+              _closes ? AppIcons.close : AppIcons.chevronLeft,
+              size: 24,
               color: context.pal.onBackground,
             ),
           ),
@@ -985,7 +1072,7 @@ class IconWellButton extends StatelessWidget {
                 borderRadius: shape,
                 border: Border.all(color: context.pal.line),
               ),
-              child: Icon(
+              child: AppIcon(
                 icon,
                 size: size * 0.43,
                 color: tint ?? context.pal.onBackground,
@@ -1067,7 +1154,7 @@ class EmptyState extends StatelessWidget {
                 color: pal.surfaceSubtle,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 20, color: tone ?? pal.onBackground),
+              child: AppIcon(icon, size: 20, color: tone ?? pal.onBackground),
             ),
           ),
           const SizedBox(height: 12),
@@ -1131,7 +1218,7 @@ class EmptyState extends StatelessWidget {
 }
 
 /// The grab handle at the top of every bottom sheet in the design: 80 × 4 in
-/// color/border/strong (04 · Map sheet, pass 2).
+/// color/border/strong (04 · Map sheet, pass 2), in both themes.
 class SheetHandle extends StatelessWidget {
   const SheetHandle({
     super.key,
@@ -1146,9 +1233,7 @@ class SheetHandle extends StatelessWidget {
     height: 4,
     margin: margin,
     decoration: BoxDecoration(
-      color: context.pal.isLight
-          ? context.pal.label.withValues(alpha: 0.35)
-          : const Color(0xFF979797),
+      color: context.pal.borderStrong,
       borderRadius: BorderRadius.circular(2),
     ),
   );
@@ -1262,7 +1347,7 @@ class FilterChips extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (on) ...[
-                            Icon(
+                            AppIcon(
                               AppIcons.check,
                               size: 16,
                               color: context.pal.accent,
@@ -1331,6 +1416,7 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final mark = context.pal.statusMark(widget.color ?? context.pal.live);
     return FadeTransition(
       opacity: Tween<double>(
         begin: 1,
@@ -1340,13 +1426,10 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
         width: widget.size,
         height: widget.size,
         decoration: BoxDecoration(
-          color: widget.color ?? context.pal.live,
+          color: mark,
           shape: BoxShape.circle,
           boxShadow: [
-            BoxShadow(
-              color: (widget.color ?? context.pal.live).withValues(alpha: 0.8),
-              blurRadius: 8,
-            ),
+            BoxShadow(color: mark.withValues(alpha: 0.8), blurRadius: 8),
           ],
         ),
       ),
@@ -2019,9 +2102,6 @@ class AppCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final fill = pal.isLight
-        ? AppColors.gradientStart
-        : AppColors.markerIncident;
     return Semantics(
       checked: value,
       child: GestureDetector(
@@ -2039,14 +2119,14 @@ class AppCheckbox extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: value ? fill : Colors.transparent,
+                  color: value ? pal.primarySolid : Colors.transparent,
                   borderRadius: BorderRadius.circular(4),
                   border: value
                       ? null
                       : Border.all(color: pal.lineStrong, width: 1.5),
                 ),
                 child: value
-                    ? Icon(AppIcons.check, size: 16, color: pal.onBackground)
+                    ? AppIcon(AppIcons.check, size: 16, color: pal.onBackground)
                     : null,
               ),
               const SizedBox(width: 12),

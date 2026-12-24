@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../theme.dart';
+import 'app_icon.dart';
 import 'app_icons.dart';
 import 'map_glass.dart';
 import 'map_marker.dart';
@@ -15,26 +16,25 @@ import 'map_marker.dart';
 /// ([MapMarkerKind.tone]). One definition, so the resident's, the
 /// coordinator's and the responder's maps — and their chips — agree.
 abstract final class MapAreas {
-  /// Incident radius ("INCIDENT RADIUS | FIRE"): the coral at 10 % inside a
-  /// 1 px coral edge at 80 %. [metres] is the caller's radius; this only
-  /// paints it.
+  /// Incident radius (Figma Area radius 436:893): color/map/tint-incident
+  /// inside a 1 px edge in the fire's own colour (color/agency/fire).
+  /// [metres] is the caller's radius; this only paints it.
   static CircleMarker incidentRadius(
     AppPalette pal,
     LatLng centre, {
     required double metres,
   }) {
-    final tone = MapMarkerKind.incident.tone(pal);
     return CircleMarker(
       point: centre,
       radius: metres,
       useRadiusInMeter: true,
-      color: tone.withValues(alpha: 0.10),
-      borderColor: tone.withValues(alpha: 0.8),
+      color: pal.incidentTint,
+      borderColor: pal.accentInk,
       borderStrokeWidth: 1,
     );
   }
 
-  /// A risk zone's drawn area: red at 8 % inside a 1 px red edge at 45 %.
+  /// A risk zone's drawn area: color/map/tint-risk inside a 1 px red edge.
   /// [geojson] is the zone's Polygon or MultiPolygon as the server sends it
   /// (`area_geojson`); a zone without one draws nothing here and keeps its
   /// marker.
@@ -45,8 +45,8 @@ abstract final class MapAreas {
         Polygon(
           points: shape.outer,
           holePointsList: shape.holes,
-          color: tone.withValues(alpha: 0.08),
-          borderColor: tone.withValues(alpha: 0.45),
+          color: pal.mapTint(tone),
+          borderColor: tone,
           borderStrokeWidth: 1,
         ),
     ];
@@ -79,10 +79,42 @@ abstract final class MapAreas {
   }
 }
 
-/// A Map layers chip (04 · pass 2): a 36 px glass pill in a 44 px target. A
-/// layer that is on is washed in its tone at 10 %, edged in it and checked,
-/// so "on" never rests on colour alone; one that is off is plain glass with
-/// its tone's dot. The label stays light either way.
+/// The ground fading down from the top of a full-screen map (Figma "Top
+/// veil"), so the status bar and what floats under it can be read. 180 px
+/// under a row of chips, 120 on a run.
+class MapVeil extends StatelessWidget {
+  const MapVeil({super.key, this.height = 180});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final veil = context.pal.mapVeil;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [veil, veil.withValues(alpha: 0)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A Map layers chip (Figma Map layer chip 436:739): a 36 px glass pill in a
+/// 44 px target. A layer that is on is washed in its tone over the glass,
+/// edged in it and checked, so "on" never rests on colour alone; one that is
+/// off is plain glass with its tone's dot. The label and the check stay in
+/// text/primary either way.
 class MapLayerChip extends StatelessWidget {
   const MapLayerChip({
     super.key,
@@ -103,11 +135,12 @@ class MapLayerChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.chip);
+    final glass = MapGlass.glass(context);
     final pill = Container(
       constraints: const BoxConstraints(minHeight: 36),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: on ? tone.withValues(alpha: 0.1) : MapGlass.glass(context),
+        color: on ? Color.alphaBlend(pal.mapTint(tone), glass) : glass,
         borderRadius: shape,
         border: Border.all(color: on ? tone : pal.line),
       ),
@@ -115,7 +148,7 @@ class MapLayerChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (on)
-            Icon(AppIcons.check, size: 14, color: tone)
+            AppIcon(AppIcons.check, size: 14, color: pal.onBackground)
           else
             Container(
               width: 6,
@@ -125,9 +158,7 @@ class MapLayerChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label.toUpperCase(),
-            style: context.type.eyebrow.copyWith(
-              color: on ? pal.onBackground : pal.label,
-            ),
+            style: context.type.eyebrow.copyWith(color: pal.onBackground),
           ),
         ],
       ),
@@ -137,6 +168,7 @@ class MapLayerChip extends StatelessWidget {
       toggled: on,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

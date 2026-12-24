@@ -907,9 +907,9 @@ class PracticeModePill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: pal.warn.withValues(alpha: 0.14),
+          color: pal.statusTint(pal.warn),
           borderRadius: BorderRadius.circular(AppRadius.chip),
-          border: Border.all(color: pal.warn),
+          border: Border.all(color: pal.statusMark(pal.warn)),
         ),
         child: Text(
           'PRACTICE MODE',
@@ -977,7 +977,7 @@ class _IconControl extends StatelessWidget {
         onTap: onTap,
         child: SizedBox.square(
           dimension: 48,
-          child: Icon(
+          child: AppIcon(
             icon,
             size: 22,
             color: onTap == null ? pal.line : pal.onBackground,

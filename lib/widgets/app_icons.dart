@@ -362,6 +362,9 @@ abstract final class AppIcons {
   /// Material Symbols "refresh".
   static const IconData refresh = IconData(0xe5d5, fontFamily: _family);
 
+  /// Material Symbols "remove".
+  static const IconData remove = IconData(0xe15b, fontFamily: _family);
+
   /// Material Symbols "restart_alt".
   static const IconData restartAlt = IconData(0xf053, fontFamily: _family);
 
@@ -383,6 +386,9 @@ abstract final class AppIcons {
   /// Material Symbols "smartphone".
   static const IconData smartphone = IconData(0xe0d4, fontFamily: _family);
 
+  /// Material Symbols "straight".
+  static const IconData straight = IconData(0xeb95, fontFamily: _family);
+
   /// Material Symbols "straighten".
   static const IconData straighten = IconData(0xe41c, fontFamily: _family);
 
@@ -394,6 +400,27 @@ abstract final class AppIcons {
 
   /// Material Symbols "trending_up".
   static const IconData trendingUp = IconData(0xe8e5, fontFamily: _family);
+
+  /// Material Symbols "turn_left".
+  static const IconData turnLeft = IconData(0xeba6, fontFamily: _family);
+
+  /// Material Symbols "turn_right".
+  static const IconData turnRight = IconData(0xebab, fontFamily: _family);
+
+  /// Material Symbols "turn_sharp_left".
+  static const IconData turnSharpLeft = IconData(0xeba7, fontFamily: _family);
+
+  /// Material Symbols "turn_sharp_right".
+  static const IconData turnSharpRight = IconData(0xebaa, fontFamily: _family);
+
+  /// Material Symbols "turn_slight_left".
+  static const IconData turnSlightLeft = IconData(0xeba4, fontFamily: _family);
+
+  /// Material Symbols "turn_slight_right".
+  static const IconData turnSlightRight = IconData(0xeb9a, fontFamily: _family);
+
+  /// Material Symbols "u_turn_left".
+  static const IconData uTurnLeft = IconData(0xeba1, fontFamily: _family);
 
   /// Material Symbols "verified".
   static const IconData verified = IconData(0xe031, fontFamily: _family);

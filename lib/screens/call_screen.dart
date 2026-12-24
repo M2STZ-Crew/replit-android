@@ -11,6 +11,7 @@ import '../widgets/design.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../widgets/sheet_grip.dart' show FrozenHandleSheet;
+import '../widgets/toast.dart';
 
 /// "CIT-11 — Hotlines" from REPLIT (MAIN) — "Call for help".
 ///
@@ -134,9 +135,7 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: context.pal.live),
-    );
+    ScaffoldMessenger.of(context).toast(message, ToastTone.error);
   }
 
   @override

@@ -34,6 +34,7 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/toast.dart';
 
 /// Reports join an area only from within this distance of its centre
 /// (clustering, Master Context §3.4) — the circle on the map extract.
@@ -178,9 +179,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     } catch (_) {
       // Said below.
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(t('Could not open the dialer for 911.'))),
-    );
+    messenger.toast(t('Could not open the dialer for 911.'), ToastTone.error);
   }
 
   Future<void> _load() async {
@@ -195,7 +194,9 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       unawaited(_loadVote());
     } catch (_) {
       if (mounted && _area == null) {
-        setState(() => _error = 'Could not load this area. Check your signal.');
+        setState(
+          () => _error = t('Could not load this area. Check your signal.'),
+        );
       }
     }
   }
@@ -356,12 +357,9 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final here = _here;
     if (here == null) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            t('Turn on location so RepLiT can check you are near the fire.'),
-          ),
-        ),
+      messenger.toast(
+        t('Turn on location so RepLiT can check you are near the fire.'),
+        ToastTone.info,
       );
       return;
     }
@@ -375,19 +373,15 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       );
       if (mounted) setState(() => _vote = vote);
     } on ApiException catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(switch (e.code) {
-            'too_far' => t(
-              'You are more than 100 m from the fire, so your vote was not sent.',
-            ),
-            'not_on_scene' => t(
-              'Responders are no longer on scene, so your vote was not sent.',
-            ),
-            _ => e.message,
-          }),
+      messenger.toast(switch (e.code) {
+        'too_far' => t(
+          'You are more than 100 m from the fire, so your vote was not sent.',
         ),
-      );
+        'not_on_scene' => t(
+          'Responders are no longer on scene, so your vote was not sent.',
+        ),
+        _ => e.message,
+      }, ToastTone.error);
       if (e.code == 'not_on_scene') unawaited(_load());
     } finally {
       if (mounted) setState(() => _voting = false);
@@ -479,8 +473,11 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
         runSpacing: 8,
         children: [
           _Fact(residentWord(_status), tone: tone),
-          _Fact('$_reports ${_reports == 1 ? 'report' : 'reports'}'),
-          if (away != null) _Fact('${_distance(away)} away'),
+          _Fact(
+            _reports == 1 ? t('1 report') : t('{n} reports', {'n': _reports}),
+          ),
+          if (away != null)
+            _Fact(t('{distance} away', {'distance': _distance(away)})),
         ],
       ),
       // No distance because location is off or not allowed: say how to see it.
@@ -536,7 +533,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
         ),
         const SizedBox(height: 16),
       ],
-      LifecycleRail(status: (_area?['status'] as String?) ?? 'arrived'),
+      LifecycleRail(
+        status: (_area?['status'] as String?) ?? 'arrived',
+        resident: true,
+      ),
       if (_voted) ...[
         const SizedBox(height: 16),
         _voteSent(),
@@ -715,7 +715,11 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
                 child: Eyebrow(t('Confidence'), color: context.pal.muted),
               ),
               if (band != null) ...[
-                Eyebrow(band, color: context.pal.accent),
+                Eyebrow(switch (band) {
+                  'high' => t('High'),
+                  'medium' => t('Medium'),
+                  _ => t('Low'),
+                }, color: context.pal.accent),
                 const SizedBox(width: 8),
               ],
               for (var i = 0; i < 3; i++) ...[
@@ -735,10 +739,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
           ),
           const SizedBox(height: 14),
           _Score(
-            'Corroboration',
+            t('Corroboration'),
             _reports >= 10
-                ? '$_reports reports — full weight'
-                : '$_reports of 10 reports',
+                ? t('{n} reports — full weight', {'n': _reports})
+                : t('{n} of 10 reports', {'n': _reports}),
             n,
           ),
           const SizedBox(height: 14),
@@ -847,8 +851,8 @@ class _NearFire extends StatelessWidget {
         // Call 911's own 44 px tap height stands in for the bottom padding.
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
         radius: AppRadius.card,
-        color: pal.live.withValues(alpha: 0.12),
-        border: pal.live.withValues(alpha: 0.5),
+        color: pal.statusTint(pal.live),
+        border: pal.statusMark(pal.live).withValues(alpha: 0.5),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

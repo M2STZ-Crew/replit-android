@@ -259,6 +259,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               key: const ValueKey('delete-account-button'),
               run: true,
               busy: _busy,
+              busyLabel: t('Deleting…'),
               onPressed: _busy ? null : () => unawaited(_delete()),
             ),
             const SizedBox(height: 14),

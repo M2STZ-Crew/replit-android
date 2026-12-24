@@ -328,14 +328,12 @@ class _NavItem extends StatelessWidget {
                   color: on ? context.pal.selectedFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: on
-                        ? context.pal.selectedEdge
-                        : Colors.transparent,
+                    color: on ? context.pal.selectedEdge : Colors.transparent,
                     width: 1.5,
                   ),
                 ),
                 alignment: Alignment.center,
-                child: Icon(item.icon, size: 24, color: color),
+                child: AppIcon(item.icon, size: 24, color: color),
               ),
             ),
           ),

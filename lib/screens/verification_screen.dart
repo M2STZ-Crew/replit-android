@@ -114,7 +114,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   'Verification never blocks a report. It tells responders how '
                   'much weight to give what you send.',
                 ),
-                style: context.type.body,
+                style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
               const SizedBox(height: 24),
               _progress(s),
@@ -129,16 +129,19 @@ class _VerificationScreenState extends State<VerificationScreen> {
               const SizedBox(height: 24),
               Eyebrow(t('Badges'), color: context.pal.muted),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: _Legend(t('Under 50'), context.pal.warn)),
-                  SizedBox(width: 8),
-                  Expanded(child: _Legend('50 to 89', context.pal.ok)),
-                  SizedBox(width: 8),
-                  Expanded(child: _Legend('90 to 99', context.pal.ok)),
-                  SizedBox(width: 8),
-                  Expanded(child: _Legend('100', context.pal.ok)),
-                ],
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _Legend(t('Under 50'), context.pal.warn)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _Legend(t('50 to 89'), context.pal.ok)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _Legend(t('90 to 99'), context.pal.ok)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _Legend('100', context.pal.ok)),
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
               Text(
@@ -158,6 +161,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   Widget _progress(VerificationState s) {
     final pct = s.percent.clamp(0, 100);
+    final mark = context.pal.statusMark(s.colour(context.pal));
     return Panel(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -181,11 +185,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: s.colour(context.pal).withValues(alpha: 0.14),
+                  color: context.pal.statusTint(s.colour(context.pal)),
                   borderRadius: BorderRadius.circular(AppRadius.chip),
-                  border: Border.all(
-                    color: s.colour(context.pal).withValues(alpha: 0.4),
-                  ),
+                  border: Border.all(color: mark),
                 ),
                 child: Text(
                   s.badgeName.toUpperCase(),
@@ -202,8 +204,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
             child: LinearProgressIndicator(
               value: pct / 100,
               minHeight: 6,
-              backgroundColor: context.pal.lineStrong,
-              color: s.colour(context.pal),
+              backgroundColor: context.pal.borderStrong,
+              color: mark,
             ),
           ),
         ],
@@ -341,7 +343,7 @@ class _Channel extends StatelessWidget {
         title: t(channel.label),
         subtitle: '+${channel.percent}% · $line',
         subtitleColor: tone,
-        leading: IconPlate(icon, tint: tint),
+        leading: IconPlate(icon, tint: tint, tile: done),
         trailing: done
             ? Text(
                 t('Verified'),
@@ -363,6 +365,7 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
       decoration: BoxDecoration(
@@ -377,7 +380,12 @@ class _Legend extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              // Figma's "Under 50" dot is color/text/warning, a step darker
+              // than the mark.
+              color: color == pal.warn ? color : pal.statusMark(color),
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(height: 6),
           Text(

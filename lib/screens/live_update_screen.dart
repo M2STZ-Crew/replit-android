@@ -33,18 +33,12 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/toast.dart';
+import '../widgets/whole_words.dart';
 
 /// How much of the screen the sheet covers when open: the map keeps the top
 /// 44%, where the fire and the trucks are framed.
 const double _kSheetOpen = 0.56;
-
-/// White glyph per agency, as on the report screen.
-const Map<String, String> _glyphs = {
-  'fire_volunteer': Art.agFire,
-  'medical': Art.agMedical,
-  'police': Art.agPolice,
-  'barangay': Art.agBarangay,
-};
 
 /// "10 Live tracking" from the REPLIT-OVERHAUL Figma — Track It Live: the
 /// resident's own incident, followed live.
@@ -347,20 +341,25 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     ];
     if (points.length < 2) return;
     _framed = true;
-    final height = MediaQuery.sizeOf(context).height;
     try {
-      _camera.fitCamera(
-        CameraFit.coordinates(
-          coordinates: points,
-          // The sheet covers the lower part of the map; frame what is left.
-          padding: EdgeInsets.fromLTRB(56, 130, 56, height * _kSheetOpen + 40),
-          maxZoom: 16.5,
-        ),
-      );
+      _camera.fitCamera(_inView(points, maxZoom: 16.5));
     } catch (_) {
       // A screen too small to frame into: the map stays on the fire.
     }
   }
+
+  /// [points] in what the banner and the open sheet leave of the map.
+  CameraFit _inView(List<LatLng> points, {required double maxZoom}) =>
+      CameraFit.coordinates(
+        coordinates: points,
+        padding: EdgeInsets.fromLTRB(
+          56,
+          130,
+          56,
+          MediaQuery.sizeOf(context).height * _kSheetOpen + 40,
+        ),
+        maxZoom: maxZoom,
+      );
 
   void _focus(TrackedUnit unit) {
     final at = unit.position;
@@ -376,25 +375,27 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     final String state;
     final at = u.position;
     if (at == null) {
-      state = 'Waiting for its location';
+      state = t('Waiting for its location');
     } else if (snap.isStale(u)) {
       final age = snap.ageOf(u);
       state = age == null
           ? t('Location lost')
-          : 'Location lost · last seen ${_since(age)}';
+          : t('Location lost · last seen {when}', {'when': _since(age)});
     } else {
       final d = metresBetween(at, snap.centre);
       state = d <= snap.arrivalRadiusMetres
           ? t('On scene')
-          : 'On the way · ${formatDistance(d)} from the fire';
+          : t('On the way · {distance} from the fire', {
+              'distance': formatDistance(d),
+            });
     }
     return org.isEmpty ? state : '$org · $state';
   }
 
   static String _since(Duration d) {
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-    return '${d.inHours} h ago';
+    if (d.inMinutes < 1) return t('just now');
+    if (d.inMinutes < 60) return t('{n} min ago', {'n': d.inMinutes});
+    return t('{n} h ago', {'n': d.inHours});
   }
 
   /// What was asked for on this incident: at the SOS, and on any visit here
@@ -483,10 +484,8 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     });
   }
 
-  void _toast(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message, [ToastTone tone = ToastTone.error]) {
+    ScaffoldMessenger.of(context).toast(message, tone);
   }
 
   /// In-app directions to the nearest shelter — a map with the route drawn
@@ -529,7 +528,10 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       });
       _refreshStatus();
       final names = extras.map(_titleFor).join(', ');
-      _toast('Added: $names. Dispatch has been told.');
+      _toast(
+        t('Added: {names}. Dispatch has been told.', {'names': names}),
+        ToastTone.success,
+      );
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -548,14 +550,6 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     return key;
   }
 
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-    if (d.inHours < 24) return '${d.inHours} h ago';
-    return '${d.inDays} ${d.inDays == 1 ? 'day' : 'days'} ago';
-  }
-
   String _next(String status) => switch (status) {
     'reported' => t(
       'Responders have your location and photo. A Fire Volunteer coordinator '
@@ -572,8 +566,15 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       'still see a fire, report it again.',
     ),
     'en_route' =>
-      'Responders are on the way. Keep the street clear and stay somewhere '
-          'safe.${_units.isEmpty ? '' : ' The map shows where they are.'}',
+      _units.isEmpty
+          ? t(
+              'Responders are on the way. Keep the street clear and stay '
+              'somewhere safe.',
+            )
+          : t(
+              'Responders are on the way. Keep the street clear and stay '
+              'somewhere safe. The map shows where they are.',
+            ),
     'arrived' => t('Responders are at the fire. Follow their instructions.'),
     'fire_out' => t(
       'Resolved. Thank you for reporting — it is how help found '
@@ -695,8 +696,9 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     return FlutterMap(
       mapController: _camera,
       options: MapOptions(
-        initialCenter: centre ?? _from,
-        initialZoom: 15.4,
+        // Over the sheet, close enough to tell the fire from where it was
+        // reported (Figma CIT-09), as on the incident's own page.
+        initialCameraFit: _inView([?centre, _from], maxZoom: 17.2),
         onMapReady: () {
           _mapReady = true;
           _frameOnce();
@@ -722,6 +724,32 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
         MarkerLayer(
           rotate: true,
           markers: [
+            // Where the report was sent from, under the fire: with one
+            // report they are the same place.
+            Marker(
+              point: _from,
+              width: 34,
+              height: 34,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.pal.accent.withValues(alpha: 0.28),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: context.pal.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: context.pal.surfaceSolid,
+                      width: 3,
+                    ),
+                  ),
+                ),
+              ),
+            ),
             if (_shelter case final s?)
               Marker(
                 point: LatLng(
@@ -753,31 +781,6 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                   }.contains(status),
                 ),
               ),
-            // Where the report was sent from.
-            Marker(
-              point: _from,
-              width: 34,
-              height: 34,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: context.pal.accent.withValues(alpha: 0.28),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: context.pal.accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: context.pal.surfaceSolid,
-                      width: 3,
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
         // Above the fire and the resident, so a truck is never hidden under
@@ -812,8 +815,8 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   Widget _banner() {
     final status = _status;
     final over = residentOver(status);
-    // Figma "Live banner" (Inline alert, Glass): glass strong under a 10 %
-    // coral wash, the selected edge, the red live dot and LIVE. Once it is
+    // Figma "Live banner" (Inline alert, Glass): glass strong under the
+    // fire's wash, the selected edge, the red live dot and LIVE. Once it is
     // over (CIT-09B): plain glass, the default edge, a muted dot, CLOSED.
     final pal = context.pal;
     final tone = over ? pal.label : pal.accentInk;
@@ -833,10 +836,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
           decoration: BoxDecoration(
             color: over
                 ? pal.glassStrong
-                : Color.alphaBlend(
-                    AppColors.gradientStart.withValues(alpha: 0.1),
-                    pal.glassStrong,
-                  ),
+                : Color.alphaBlend(pal.incidentTint, pal.glassStrong),
             borderRadius: shape,
             border: Border.all(color: over ? pal.lineStrong : pal.selectedEdge),
           ),
@@ -863,9 +863,11 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                       closed
                           ? t('YOUR REPORT IS CLOSED')
                           : over
-                          ? 'YOUR REPORT IS ${residentWord(status).toUpperCase()}'
+                          ? t('YOUR REPORT IS {status}', {
+                              'status': residentWord(status).toUpperCase(),
+                            })
                           : t('YOUR REPORT IS LIVE'),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: context.type.cardTitleSm,
                     ),
@@ -977,7 +979,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                             ] else if (reported != null) ...[
                               const SizedBox(height: 4),
                               Text(
-                                'Reported ${_ago(reported)}',
+                                t('Reported {when}', {'when': tAgo(reported)}),
                                 style: context.type.caption,
                               ),
                             ],
@@ -1032,13 +1034,15 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                         const SizedBox(height: 10),
                         _Row(
                           tint: context.pal.ok,
-                          asset: Art.evac,
+                          icon: MapMarkerKind.shelter.glyph,
                           title:
                               (_shelter!['name'] as String?) ??
                               t('Evacuation site'),
                           line: _shelterMetres == null
                               ? t('Nearest open shelter')
-                              : 'Nearest open shelter · ${_shelterMetres! < 1000 ? '${_shelterMetres!.round()} m' : '${(_shelterMetres! / 1000).toStringAsFixed(1)} km'}',
+                              : t('Nearest open shelter · {distance}', {
+                                  'distance': formatDistance(_shelterMetres!),
+                                }),
                           trailing: t('WAY'),
                           onTap: _showMeTheWay,
                         ),
@@ -1094,15 +1098,19 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     return Semantics(
       label: at < 0
           ? residentWord(_status)
-          : 'Step ${at + 1} of ${kResidentRail.length}: '
-                '${residentWord(kResidentRail[at])}',
+          : t('Step {n} of {of}: {step}', {
+              'n': at + 1,
+              'of': kResidentRail.length,
+              'step': residentWord(kResidentRail[at]),
+            }),
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(child: Eyebrow(t('Progress'), color: pal.label)),
+              Eyebrow(t('Progress'), color: pal.label),
               const SizedBox(width: 12),
               Flexible(
                 child: Text(
@@ -1139,13 +1147,17 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
               for (var i = 0; i < kResidentRail.length; i++) ...[
                 if (i > 0) const SizedBox(width: 4),
                 Expanded(
-                  child: Text(
-                    residentWord(kResidentRail[i]),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: i == at
-                        ? context.type.labelSm.copyWith(color: pal.onBackground)
-                        : context.type.caption.copyWith(color: pal.label),
+                  child: WholeWords(
+                    child: Text(
+                      residentWord(kResidentRail[i]),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: i == at
+                          ? context.type.labelSm.copyWith(
+                              color: pal.onBackground,
+                            )
+                          : context.type.caption.copyWith(color: pal.label),
+                    ),
                   ),
                 ),
               ],
@@ -1195,14 +1207,15 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     ];
     final end = labels.last;
     return Semantics(
-      label: 'Step 4 of 4: $end',
+      label: t('Step {n} of {of}: {step}', {'n': 4, 'of': 4, 'step': end}),
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(child: Eyebrow(t('Progress'), color: pal.label)),
+              Eyebrow(t('Progress'), color: pal.label),
               const SizedBox(width: 12),
               Flexible(
                 child: Text(
@@ -1243,13 +1256,17 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
               for (var i = 0; i < labels.length; i++) ...[
                 if (i > 0) const SizedBox(width: 4),
                 Expanded(
-                  child: Text(
-                    labels[i],
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: i == labels.length - 1
-                        ? context.type.labelSm.copyWith(color: pal.onBackground)
-                        : context.type.caption.copyWith(color: pal.label),
+                  child: WholeWords(
+                    child: Text(
+                      labels[i],
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: i == labels.length - 1
+                          ? context.type.labelSm.copyWith(
+                              color: pal.onBackground,
+                            )
+                          : context.type.caption.copyWith(color: pal.label),
+                    ),
                   ),
                 ),
               ],
@@ -1274,10 +1291,10 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
             ? context.pal.ok
             : context.pal.forAgency(snap.verifiedByAgency),
         icon: AppIcons.verified,
-        title: 'Acknowledged by $team',
+        title: t('Acknowledged by {team}', {'team': team}),
         line: at == null
             ? t('Seen and being checked')
-            : 'Seen and being checked · ${_ago(at)}',
+            : t('Seen and being checked · {when}', {'when': tAgo(at)}),
       ),
     ];
   }
@@ -1333,12 +1350,10 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       ),
       const SizedBox(height: 12),
       for (final u in _available) ...[
-        _AgencyToggle(
+        AgencyCard(
+          agency: u.key,
           label: t(u.title),
-          glyph: _glyphs[u.key],
-          icon: u.icon,
-          color: context.pal.forAgency(u.key),
-          on: _extra.contains(u.key),
+          selected: _extra.contains(u.key),
           onTap: () => setState(() {
             if (!_extra.remove(u.key)) _extra.add(u.key);
           }),
@@ -1509,7 +1524,7 @@ class _UnitsLayerState extends State<_UnitsLayer>
         colour: ranked.first,
         behind: ranked.length > 1 ? ranked[1] : ranked.first,
         stale: live.isEmpty,
-        label: '${units.length} trucks: $names',
+        label: t('{n} trucks: {names}', {'n': units.length, 'names': names}),
         onTap: () => _openGroup(context, members),
       ),
     );
@@ -1551,7 +1566,10 @@ class _UnitsLayerState extends State<_UnitsLayer>
         child: FrozenHandleSheet(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           children: [
-            Text('${members.length} TRUCKS HERE', style: sheet.type.headline),
+            Text(
+              t('{n} TRUCKS HERE', {'n': members.length}),
+              style: sheet.type.headline,
+            ),
             const SizedBox(height: 14),
             for (final m in members) ...[
               Row(
@@ -1574,7 +1592,7 @@ class _UnitsLayerState extends State<_UnitsLayer>
                             [
                               ?m.unit.organization,
                               if (widget.snapshot.isStale(m.unit))
-                                'Location lost',
+                                t('Location lost'),
                             ].join(' · '),
                             style: sheet.type.caption,
                           ),
@@ -1606,7 +1624,7 @@ class _UnitMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: stale ? '$label, location lost' : label,
+      label: stale ? t('{label}, location lost', {'label': label}) : label,
       child: Opacity(
         opacity: stale ? 0.6 : 1,
         child: Container(
@@ -1650,40 +1668,35 @@ class _Vignette extends StatelessWidget {
   );
 }
 
-/// A 64px row in the sheet: tinted well, two lines, an optional action word.
+/// A 64px row in the sheet: a tinted plate, two lines, an optional action
+/// word.
 class _Row extends StatelessWidget {
   const _Row({
     required this.tint,
+    required this.icon,
     required this.title,
     required this.line,
-    this.icon,
-    this.asset,
     this.trailing,
     this.onTap,
   });
 
   final Color tint;
+  final IconData icon;
   final String title;
   final String line;
-  final IconData? icon;
-  final String? asset;
   final String? trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     // Figma List item: a 40 Icon plate, Row title large over Body small.
-    final glyph = icon;
     return Panel(
       radius: AppRadius.card,
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          if (glyph != null)
-            IconPlate(glyph, tint: tint)
-          else
-            IconWell(tint: tint, asset: asset, size: 40, glyph: 20),
+          IconPlate(icon, tint: tint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1702,95 +1715,9 @@ class _Row extends StatelessWidget {
               trailing!,
               style: context.type.tag.copyWith(color: context.pal.ok),
             ),
-            Icon(AppIcons.chevronRight, size: 18, color: context.pal.ok),
+            AppIcon(AppIcons.chevronRight, size: 18, color: context.pal.ok),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// One agency that can still be added, as a toggle.
-class _AgencyToggle extends StatelessWidget {
-  const _AgencyToggle({
-    required this.label,
-    required this.color,
-    required this.on,
-    required this.onTap,
-    this.glyph,
-    this.icon,
-  });
-
-  final String label;
-  final Color color;
-  final bool on;
-  final VoidCallback onTap;
-  final String? glyph;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      checked: on,
-      label: label,
-      excludeSemantics: true,
-      child: Panel(
-        radius: AppRadius.card,
-        onTap: onTap,
-        color: on ? color.withValues(alpha: 0.16) : context.pal.glass,
-        border: on ? color : context.pal.line,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                // DAWI "Responders": the agency's deep 900 well.
-                color: context.pal.wellFor(color),
-                borderRadius: BorderRadius.circular(AppRadius.chip),
-              ),
-              alignment: Alignment.center,
-              child: glyph != null
-                  ? Image.asset(glyph!, width: 15, height: 15)
-                  : Icon(icon, size: 15, color: context.pal.glyphOn(color)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.type.cardTitleSm.copyWith(
-                  color: on ? context.pal.onBackground : context.pal.textSoft,
-                ),
-              ),
-            ),
-            Container(
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: on ? color : context.pal.muted,
-                  width: 1.5,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: on
-                  ? Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                  : null,
-            ),
-          ],
-        ),
       ),
     );
   }

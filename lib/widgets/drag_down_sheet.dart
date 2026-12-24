@@ -14,6 +14,9 @@ import '../i18n/i18n.dart';
 ///
 /// [frame] draws the sheet itself — its glass, corners and padding — around
 /// the header and body, so the frame's own padding is part of what drags.
+///
+/// Given a height limit, the [body] is held to what the header leaves of it;
+/// a body that can be taller scrolls by itself.
 class DragDownSheet extends StatefulWidget {
   const DragDownSheet({
     super.key,
@@ -163,13 +166,16 @@ class DragDownSheetState extends State<DragDownSheet>
               ),
               // Folded, the rows are clipped away, out of reach of a tap and
               // of a screen reader alike.
-              ExcludeSemantics(
-                excluding: !_open,
-                child: SizeTransition(
-                  sizeFactor: _openness,
-                  // Keep the top of the rows attached to the title as it folds.
-                  alignment: Alignment.topCenter,
-                  child: KeyedSubtree(key: _bodyKey, child: widget.body),
+              Flexible(
+                child: ExcludeSemantics(
+                  excluding: !_open,
+                  child: SizeTransition(
+                    sizeFactor: _openness,
+                    // Keep the top of the rows attached to the title as it
+                    // folds.
+                    alignment: Alignment.topCenter,
+                    child: KeyedSubtree(key: _bodyKey, child: widget.body),
+                  ),
                 ),
               ),
             ],

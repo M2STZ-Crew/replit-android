@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../location/last_place.dart';
 import '../../location/live_position.dart';
 import '../../models/area_view.dart';
 import '../../models/water_source.dart';
@@ -13,6 +14,7 @@ import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/design.dart';
+import '../../widgets/map_cards.dart';
 import '../../widgets/map_glass.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_marker.dart';
@@ -28,8 +30,7 @@ import 'responder_incident_screen.dart';
 import 'responder_shell.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/map_layer_gate.dart';
-
-const LatLng _pasay = LatLng(14.5378, 121.0014);
+import '../../widgets/toast.dart';
 
 /// The field map (REPLIT (MAIN) 07 · R11): every live Area the agency sees,
 /// over what a crew fights a fire with — hydrants, shelters, water, cisterns
@@ -67,6 +68,7 @@ const double _reportTab = 54;
 const double _reportTabTuck = 12;
 
 class _FieldMapTabState extends State<FieldMapTab> {
+  final MapController _mapController = MapController();
   late final MapFollow _follow = MapFollow()..makeRoom = _makeRoom;
   final ValueNotifier<double> _cover = ValueNotifier(0);
 
@@ -124,7 +126,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
     kBarangaysLayer => t('Barangays'),
     'fire' => t('Fire stations'),
     'police' => t('Police'),
-    _ => layer.label,
+    _ => t(layer.label),
   };
 
   /// What one point is, in a row.
@@ -185,6 +187,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
     _position.release();
     _follow.dispose();
     _cover.dispose();
+    _mapController.dispose();
     _sheetSize.dispose();
     super.dispose();
   }
@@ -201,10 +204,9 @@ class _FieldMapTabState extends State<FieldMapTab> {
       if (mounted) setState(() => _cache[layer.key] = points);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(t('Could not load {label}.', {'label': layer.label})),
-          ),
+        ScaffoldMessenger.of(context).toast(
+          t('Could not load {label}.', {'label': t(layer.label).toLowerCase()}),
+          ToastTone.error,
         );
       }
     }
@@ -289,6 +291,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
         return Stack(
           children: [
             Positioned.fill(child: _map(areas)),
+            const MapVeil(),
             SafeArea(
               bottom: false,
               child: Column(
@@ -297,7 +300,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
                   const SizedBox(height: 8),
                   SizedBox(height: 44, child: _chips()),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 80, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     child: _unitCard(),
                   ),
                 ],
@@ -344,12 +347,19 @@ class _FieldMapTabState extends State<FieldMapTab> {
               ),
             ),
     ];
+    final start = LastPlace.start;
     return FlutterMap(
+      mapController: _mapController,
       options: MapOptions(
-        initialCenter: _pasay,
-        initialZoom: 14,
+        initialCenter: start ?? metroManilaCenter,
+        initialZoom: start == null ? metroManilaZoom : 14,
         backgroundColor: pal.background,
         interactionOptions: kMapGestures,
+        // Clear of the sheet from the start (Figma RES-11).
+        onMapReady: () => openInView(
+          _mapController,
+          _mapController.camera.nonRotatedSize.height * _sheetStart,
+        ),
         onMapEvent: _follow.onMapEvent,
       ),
       children: [
@@ -387,9 +397,14 @@ class _FieldMapTabState extends State<FieldMapTab> {
         MapLocationButtons(
           follow: _follow,
           alignment: Alignment.topRight,
+          // Under the chips and the unit card.
           padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + 60,
-            right: 16,
+            top:
+                MediaQuery.paddingOf(context).top +
+                64 +
+                MapPlaceCard.heightOf(context) +
+                10,
+            right: 24,
           ),
         ),
         MapTiles.attribution(),
@@ -400,7 +415,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
   Widget _chips() {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       itemCount: _layers.length,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (_, i) {
@@ -415,50 +430,19 @@ class _FieldMapTabState extends State<FieldMapTab> {
     );
   }
 
-  /// The unit and whether its location is going out (Glass strong: it
-  /// carries a status line).
+  /// The unit and whether its location is going out.
   Widget _unitCard() {
     final feed = widget.feed;
     final sharing = feed.tracker.isSharing;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: MapGlass.strong(context),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: context.pal.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CoralPlate(AppIcons.fireTruck),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    feed.unit.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.cardTitle,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sharing
-                        ? t('Location sharing is on')
-                        : t('Location sharing is off'),
-                    style: context.type.caption.copyWith(
-                      color: sharing ? context.pal.ok : context.pal.textSoft,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      child: MapPlaceCard(
+        icon: AppIcons.fireTruck,
+        title: feed.unit,
+        line: sharing
+            ? t('Location sharing is on')
+            : t('Location sharing is off'),
+        lineColour: sharing ? context.pal.ok : null,
       ),
     );
   }
@@ -548,6 +532,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
           child: AppButton.secondary(
             t('Report a fire'),
             icon: AppIcons.localFireDepartment,
+            inset: 24,
             onPressed: () => openStaffReport(context),
           ),
         ),
@@ -599,7 +584,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
         ListRow(
           leading: IconPlate(
             f.layer.kind?.glyph ?? AppIcons.locationOn,
-            tint: f.layer.colour(pal),
+            tint: f.layer.ink(pal),
           ),
           title: _noun(f.layer.key),
           subtitle: line(f.point),

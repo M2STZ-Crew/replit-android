@@ -96,10 +96,6 @@ class AppColors {
   /// primary button from reading as a warning.
   static const Color accentText = Color(0xFF581A00);
 
-  /// color/brand/primary-solid: the filled check badge on a selected Choice
-  /// row (04 · pass 6), the same step the incident marker surface uses.
-  static const Color accentSolid = markerIncident;
-
   // ── meaning ─────────────────────────────────────────────────────────────
   static const Color live = Color(0xFFFF544E); // active incident, destructive
   static const Color ok = Color(0xFF22C55E); // resolved, verified, ready
@@ -322,6 +318,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get successSolid =>
       isLight ? const Color(0xFF22C55E) : AppColors.markerShelterSurface;
 
+  /// A stopped step's plate (Figma Progress step, COO-14b), under a
+  /// text/primary cross.
+  Color get failedSolid => isLight ? liveSolid : AppColors.markerRisk;
+
   /// The accent as a wash behind an icon or a selected chip.
   Color get accentTint => accentInk.withValues(alpha: 0.15);
 
@@ -355,9 +355,64 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get incidentTint =>
       isLight ? const Color(0x29D2560A) : const Color(0x1AFF9066);
 
+  /// color/brand/primary-solid: a ticked box, a chosen row's tick and the
+  /// plate behind a place's glyph. A white mark sits on it on dark, the dark
+  /// ink on light ([onBackground] on both).
+  Color get primarySolid =>
+      isLight ? AppColors.gradientStart : AppColors.markerIncident;
+
+  /// color/map/veil: the ground fading down from the top of a full-screen
+  /// map, behind the status bar and the chips.
+  Color get mapVeil =>
+      isLight ? const Color(0xE0F6F5F3) : const Color(0xEB131313);
+
+  /// color/map/incident and color/map/route: a fire in the map's legend and
+  /// the road to it — the coral on dark, a deeper orange on light. A word
+  /// takes [accentInk] instead.
+  Color get mapIncident =>
+      isLight ? const Color(0xFFD2560A) : const Color(0xFFFF9066);
+
+  /// color/map/route-alt: another road there.
+  Color get routeAlt =>
+      isLight ? const Color(0xFF8A847E) : const Color(0xFF8A8A8A);
+
+  /// color/map/tint-*: the wash of a map layer in its [tone], over the glass
+  /// of a chip that is on and inside an area. On dark it is the tone at 10 %;
+  /// on light the fires' and risk zones' are 16 %, the others' 14 %.
+  Color mapTint(Color tone) {
+    if (!isLight) return tone.withValues(alpha: 0.10);
+    if (tone == mapIncident) return incidentTint;
+    if (tone == live) return tone.withValues(alpha: 0.16);
+    if (tone == water) return const Color(0x245B93F5);
+    if (tone == statusMark(ok)) return const Color(0x2422C55E);
+    return tone.withValues(alpha: 0.14);
+  }
+
   /// color/progress/track: the empty part of a loader (Figma CIT-01).
   Color get progressTrack =>
       isLight ? const Color(0xFFECEAE6) : const Color(0xFF4A4A4A);
+
+  /// color/spinner's ring under its arc (Figma Spinner 380:2).
+  Color get spinnerTrack =>
+      isLight ? const Color(0x1A17140F) : const Color(0x1FFFFFFF);
+
+  /// color/skeleton/base: the quiet shapes where something is loading, as
+  /// they look on a card. Not see-through: a gradient from this faint dark to
+  /// the light's strong white would pass through a grey darker than both.
+  Color get skeleton => Color.alphaBlend(
+    isLight ? const Color(0x1417140F) : const Color(0x1AFFFFFF),
+    surface,
+  );
+
+  /// The same under color/skeleton/highlight: the light passing over them.
+  Color get skeletonLight => Color.alphaBlend(
+    isLight ? const Color(0xB2FFFFFF) : const Color(0x33FFFFFF),
+    skeleton,
+  );
+
+  /// color/brand/primary-deep: the round backing that keeps a button's icon
+  /// readable on the coral.
+  Color get brandDeep => isLight ? const Color(0xFFFFCCB9) : AppColors.wellFire;
 
   /// The coral's solid plate under a white glyph: brand/primary-deep on dark,
   /// color/tile/accent on light (CIT-12's "Start here" icon, CIT-13's step
@@ -372,9 +427,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get outline =>
       isLight ? const Color(0x33000000) : const Color(0x33FFFFFF);
 
-  /// Informational blue — never a status on its own, only a marker tint
-  /// (color/status/info).
-  Color get info => isLight ? const Color(0xFF5386DF) : AppColors.info;
+  /// Informational blue (color/text/info): the Acknowledged status and the
+  /// chosen route.
+  Color get info => isLight ? const Color(0xFF4168AE) : AppColors.info;
 
   /// Agency colours. The dark values are the DAWI design's 500s; the light
   /// ones are the Figma's light mode (color/agency/*), where it has them.
@@ -427,12 +482,32 @@ class AppPalette extends ThemeExtension<AppPalette> {
     _ => muted,
   };
 
-  /// The tint behind a status word: 12 % for live, 14 % for the others, and
-  /// the hover overlay for the grey statuses that have left the live feed
+  /// A status [tone] where it is not a word (color/status/*): an alert's
+  /// edge, a badge's dot, the ring round a plate. The light theme darkens a
+  /// status for its words alone (color/text/*), so there the mark is brighter
+  /// than the tone; on dark the two are one colour.
+  Color statusMark(Color tone) {
+    if (!isLight) return tone;
+    if (tone == live) return const Color(0xFFE84C47);
+    if (tone == ok) return const Color(0xFF188C43);
+    if (tone == warn) return const Color(0xFFB57D17);
+    if (tone == info) return const Color(0xFF5386DF);
+    return tone;
+  }
+
+  /// The tint behind a status word (color/status/*-tint): on dark 12 % for
+  /// live and 14 % for the others, in light 10 %, and 12 % for a warning. The
+  /// grey statuses that have left the live feed take the hover overlay
   /// (04 · Status badge).
-  Color statusTint(Color tone) => tone == textSoft
-      ? hover
-      : tone.withValues(alpha: tone == live ? 0.12 : 0.14);
+  Color statusTint(Color tone) {
+    if (tone == textSoft) return hover;
+    if (isLight) {
+      if (tone == live || tone == info) return tone.withValues(alpha: 0.10);
+      if (tone == ok) return statusMark(tone).withValues(alpha: 0.10);
+      if (tone == warn) return statusMark(tone).withValues(alpha: 0.12);
+    }
+    return tone.withValues(alpha: tone == live ? 0.12 : 0.14);
+  }
 
   // Materials (03 · pass 2). Glass is for floating map UI with short bold
   // labels; Glass strong for anything over a map that carries body text.
@@ -963,6 +1038,23 @@ SystemUiOverlayStyle overlayFor(AppPalette pal) => SystemUiOverlayStyle(
       : Brightness.light,
 );
 
+/// A camera's screen, or a photo's: dark on the light ground too, and the
+/// status bar's glyphs with it.
+class DarkGround extends StatelessWidget {
+  const DarkGround({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: buildAppTheme(),
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayFor(AppPalette.dark),
+      child: child,
+    ),
+  );
+}
+
 ThemeData buildAppTheme([AppPalette pal = AppPalette.dark]) {
   final base = pal.isLight
       ? ThemeData.light(useMaterial3: true)
@@ -975,11 +1067,25 @@ ThemeData buildAppTheme([AppPalette pal = AppPalette.dark]) {
       OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.control),
         borderSide: BorderSide(color: color, width: width),
+        // Material adds this gap to the field's padding: with 1, the words
+        // start 17 px in, as Figma's do (16 px and the 1 px edge).
+        gapPadding: 1,
       );
 
   final type = AppType(pal);
+
+  // Figma sets its text without letter spacing unless a style names one.
+  // Material's geometry adds 0.25 to body text and 0.5 to fields, and merges
+  // under every style that does not say, so it goes from the geometry itself.
+  final words = base.typography;
+
   return base.copyWith(
     extensions: <ThemeExtension<dynamic>>[pal],
+    typography: words.copyWith(
+      englishLike: words.englishLike.apply(letterSpacingFactor: 0),
+      dense: words.dense.apply(letterSpacingFactor: 0),
+      tall: words.tall.apply(letterSpacingFactor: 0),
+    ),
     // Every pushed page in its own frame: a column on a tablet, or the whole
     // tablet for a map or a camera (ResponsiveFrame, v1.12.43).
     pageTransitionsTheme: FramedPageTransitions.around(
@@ -1066,10 +1172,11 @@ ThemeData buildAppTheme([AppPalette pal = AppPalette.dark]) {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? pal.surfaceSolid : pal.label,
+        (s) => s.contains(WidgetState.selected) ? pal.background : pal.label,
       ),
+      // The coral in both themes, as AppSwitch draws it.
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? pal.accent : pal.glass,
+        (s) => s.contains(WidgetState.selected) ? pal.gradientStart : pal.glass,
       ),
       // Off, the track needs the 3 : 1 control edge to be seen at all.
       trackOutlineColor: WidgetStateProperty.resolveWith(

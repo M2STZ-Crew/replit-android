@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/api_client.dart';
+import '../i18n/i18n.dart';
 import '../models/facility.dart';
 import '../theme.dart';
 import 'map_marker.dart';
@@ -20,21 +21,12 @@ import 'map_marker.dart';
 /// the same as on the resident's map: incidents coral, risk zones red, water
 /// blue, shelters green.
 
-/// A map point, and whether it is a shelter outside Pasay (§2.4), drawn as a
-/// hollow ring with an outward arrow so the destination's distance reads at a
-/// glance. A risk zone also carries its drawn [area] (GeoJSON), when the
+/// A map point. A risk zone also carries its drawn [area] (GeoJSON), when the
 /// server has one.
 class OpsPoint {
-  const OpsPoint(
-    this.point, {
-    this.outside = false,
-    this.name,
-    this.area,
-    this.row,
-  });
+  const OpsPoint(this.point, {this.name, this.area, this.row});
 
   final LatLng point;
-  final bool outside;
 
   /// The place's own name, for a screen reader and a list of what is near.
   final String? name;
@@ -63,6 +55,9 @@ class OpsLayer {
 
   /// The layer's colour on its chip and its points.
   Color colour(AppPalette pal) => kind?.tone(pal) ?? pal.textSoft;
+
+  /// The same as words and on a row's plate ([MapMarkerKind.ink]).
+  Color ink(AppPalette pal) => kind?.ink(pal) ?? pal.textSoft;
 }
 
 List<OpsPoint> _points(
@@ -94,7 +89,6 @@ List<OpsLayer> opsLayers(ApiClient api) => [
               (r['latitude'] as num).toDouble(),
               (r['longitude'] as num).toDouble(),
             ),
-            outside: r['outside_pasay'] == true,
             name: r['name'] as String?,
             row: r,
           ),
@@ -151,10 +145,9 @@ List<OpsLayer> opsLayers(ApiClient api) => [
   ),
 ];
 
-/// The marker for one GIS point: the layer's map marker (04 · Map marker),
-/// a shelter outside Pasay badged with an outward arrow; a station without a
-/// marker kind is a small dot in the layer's tone. [onTap] opens what the
-/// point is (a water source's sheet, v1.12.55).
+/// The marker for one GIS point: the layer's map marker (04 · Map marker); a
+/// station without a marker kind is a small dot in the layer's tone. [onTap]
+/// opens what the point is (a water source's sheet, v1.12.55).
 Marker opsMarker(
   AppPalette pal,
   OpsLayer layer,
@@ -169,8 +162,7 @@ Marker opsMarker(
       height: MapMarker.target,
       child: MapMarker(
         kind: kind,
-        label: p.name ?? (p.row?['code'] as String?) ?? layer.label,
-        badge: p.outside ? const OutsidePasayBadge() : null,
+        label: p.name ?? (p.row?['code'] as String?) ?? t(layer.label),
         // A hydrant unchecked for 6 months is gray (v1.12.58).
         muted: kind == MapMarkerKind.hydrant && p.row?['verified'] != true,
         onTap: onTap,

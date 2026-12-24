@@ -7,10 +7,10 @@ import 'app_icons.dart';
 /// The arrow for a turn-by-turn maneuver (PRD v12 §4.9.3, "visual arrow"):
 /// straight, bear, turn, sharp turn, U-turn or roundabout, left or right.
 ///
-/// Drawn rather than taken from the icon font: the app's font is a subset cut
-/// to the icons it uses, and the turn arrows are not among them. Departure
-/// and arrival use the font's navigation arrow and flag. Decorative — the
-/// instruction beside it says the same in words.
+/// From the app's one icon family, as Figma's Maneuver banner draws it. The
+/// family's roundabouts leave only to the left or the right, so those are
+/// drawn here, in the same line, with the arrow at the exit's own angle.
+/// Decorative — the instruction beside it says the same in words.
 class ManeuverArrow extends StatelessWidget {
   const ManeuverArrow({
     super.key,
@@ -27,18 +27,17 @@ class ManeuverArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final roundabout =
+        (type.contains('roundabout') || type.contains('rotary')) &&
+        modifier != 'uturn';
     final Widget child = switch (type) {
       'arrive' => Icon(AppIcons.flag, size: size * 0.8, color: color),
       'depart' => Icon(AppIcons.navigation, size: size * 0.8, color: color),
-      _ => CustomPaint(
+      _ when roundabout => CustomPaint(
         size: Size.square(size),
-        painter: _ArrowPainter(
-          angle: turnAngle(modifier),
-          roundabout: type.contains('roundabout') || type.contains('rotary'),
-          uturn: modifier == 'uturn',
-          color: color,
-        ),
+        painter: _RoundaboutPainter(angle: turnAngle(modifier), color: color),
       ),
+      _ => Icon(turnIcon(modifier), size: size, color: color),
     };
     return ExcludeSemantics(
       child: SizedBox.square(
@@ -47,6 +46,19 @@ class ManeuverArrow extends StatelessWidget {
       ),
     );
   }
+
+  /// The arrow for a turn, by the provider's word for it. A U-turn goes round
+  /// to the left: traffic keeps right here.
+  static IconData turnIcon(String? modifier) => switch (modifier) {
+    'slight left' => AppIcons.turnSlightLeft,
+    'left' => AppIcons.turnLeft,
+    'sharp left' => AppIcons.turnSharpLeft,
+    'slight right' => AppIcons.turnSlightRight,
+    'right' => AppIcons.turnRight,
+    'sharp right' => AppIcons.turnSharpRight,
+    'uturn' => AppIcons.uTurnLeft,
+    _ => AppIcons.straight,
+  };
 
   /// Degrees clockwise from straight ahead: right is positive.
   static double turnAngle(String? modifier) => switch (modifier) {
@@ -60,17 +72,12 @@ class ManeuverArrow extends StatelessWidget {
   };
 }
 
-class _ArrowPainter extends CustomPainter {
-  _ArrowPainter({
-    required this.angle,
-    required this.roundabout,
-    required this.uturn,
-    required this.color,
-  });
+/// Up into the ring and out of it at [angle], in the icon family's line (2 px
+/// at 24) with its open arrowhead.
+class _RoundaboutPainter extends CustomPainter {
+  _RoundaboutPainter({required this.angle, required this.color});
 
   final double angle;
-  final bool roundabout;
-  final bool uturn;
   final Color color;
 
   @override
@@ -79,63 +86,30 @@ class _ArrowPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.1
+      ..strokeWidth = s / 12
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final bottom = Offset(s * 0.5, s * 0.92);
-
-    if (uturn) {
-      // Up, round to the left, and back down (traffic keeps right here).
-      final r = s * 0.17;
-      final path = Path()
-        ..moveTo(s * 0.62, s * 0.92)
-        ..lineTo(s * 0.62, s * 0.42)
-        ..arcToPoint(
-          Offset(s * 0.62 - 2 * r, s * 0.42),
-          radius: Radius.circular(r),
-          clockwise: false,
-        )
-        ..lineTo(s * 0.62 - 2 * r, s * 0.66);
-      canvas.drawPath(path, stroke);
-      _head(canvas, Offset(s * 0.62 - 2 * r, s * 0.7), math.pi, s, stroke);
-      return;
-    }
-
-    final joint = Offset(s * 0.5, s * (roundabout ? 0.62 : 0.5));
-    if (roundabout) {
-      final centre = Offset(s * 0.5, s * 0.44);
-      canvas.drawCircle(centre, s * 0.18, stroke..strokeWidth = s * 0.08);
-      stroke.strokeWidth = s * 0.1;
-    }
-    canvas.drawLine(bottom, joint, stroke);
+    final centre = Offset(s * 0.5, s * 0.5);
+    final radius = s * 0.2;
+    canvas
+      ..drawCircle(centre, radius, stroke)
+      ..drawLine(Offset(s * 0.5, s * 0.95), centre + Offset(0, radius), stroke);
     final rad = angle * math.pi / 180;
-    final length = s * (roundabout ? 0.3 : 0.36);
-    final start = roundabout
-        ? Offset(s * 0.5, s * 0.44) +
-              Offset(math.sin(rad), -math.cos(rad)) * (s * 0.18)
-        : joint;
-    final end = start + Offset(math.sin(rad), -math.cos(rad)) * length;
-    canvas.drawLine(start, end, stroke);
-    _head(canvas, end, rad, s, stroke);
-  }
-
-  /// An open arrowhead at [tip], pointing [rad] clockwise from up.
-  void _head(Canvas canvas, Offset tip, double rad, double s, Paint stroke) {
-    final back = s * 0.16;
-    for (final side in [-0.6, 0.6]) {
+    Offset out(double far) =>
+        centre + Offset(math.sin(rad), -math.cos(rad)) * far;
+    final tip = out(s * 0.45);
+    canvas.drawLine(out(radius), tip, stroke);
+    for (final side in const [-math.pi / 4, math.pi / 4]) {
       final a = rad + math.pi + side;
       canvas.drawLine(
         tip,
-        tip + Offset(math.sin(a), -math.cos(a)) * back,
+        tip + Offset(math.sin(a), -math.cos(a)) * (s * 0.16),
         stroke,
       );
     }
   }
 
   @override
-  bool shouldRepaint(_ArrowPainter old) =>
-      old.angle != angle ||
-      old.roundabout != roundabout ||
-      old.uturn != uturn ||
-      old.color != color;
+  bool shouldRepaint(_RoundaboutPainter old) =>
+      old.angle != angle || old.color != color;
 }

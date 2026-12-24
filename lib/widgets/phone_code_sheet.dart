@@ -110,7 +110,9 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
       if (wait != null) _startCountdown(wait);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not send the code. Check your signal.');
+        setState(
+          () => _error = t('Could not send the code. Check your signal.'),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -120,7 +122,7 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
   Future<void> _verify() async {
     final code = _code.text.trim();
     if (code.length < 4) {
-      setState(() => _error = 'Enter the code from the text message.');
+      setState(() => _error = t('Enter the code from the text message.'));
       return;
     }
     setState(() {
@@ -134,7 +136,9 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
       if (mounted) setState(() => _error = phoneErrorText(e));
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not check the code. Check your signal.');
+        setState(
+          () => _error = t('Could not check the code. Check your signal.'),
+        );
       }
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -197,6 +201,7 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
           AppButton(
             t('Verify'),
             busy: _checking,
+            busyLabel: t('Checking…'),
             onPressed: busy ? null : _verify,
           ),
           const SizedBox(height: 6),

@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../i18n/i18n.dart';
+
 /// "450 m" below a kilometre, "1.3 km" from there.
 ///
 /// Rounded before choosing the unit, so 999.6 m reads "1.0 km", never
@@ -15,7 +17,8 @@ String formatDistance(double metres) {
 }
 
 /// "450 m away", "1.3 km away".
-String distanceAway(double metres) => '${formatDistance(metres)} away';
+String distanceAway(double metres) =>
+    t('{distance} away', {'distance': formatDistance(metres)});
 
 /// Great-circle metres between two points.
 double metresBetween(LatLng a, LatLng b) =>
@@ -87,12 +90,12 @@ class LivePosition with WidgetsBindingObserver {
   static const Duration preciseInterval = Duration(seconds: 1);
 
   /// The ongoing notification while a responder shares their location.
-  static const ForegroundNotificationConfig sharingNotification =
+  static ForegroundNotificationConfig get sharingNotification =>
       ForegroundNotificationConfig(
-        notificationTitle: 'Sharing your location with command',
-        notificationText: 'RepLiT sends your position while you respond.',
-        notificationChannelName: 'Response location',
-        notificationIcon: AndroidResource(name: 'ic_stat_replit'),
+        notificationTitle: t('Sharing your location with command'),
+        notificationText: t('RepLiT sends your position while you respond.'),
+        notificationChannelName: t('Response location'),
+        notificationIcon: const AndroidResource(name: 'ic_stat_replit'),
         enableWakeLock: true,
         setOngoing: true,
       );

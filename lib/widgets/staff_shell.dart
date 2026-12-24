@@ -7,7 +7,7 @@ import '../location/responder_tracker.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/responder/responder_status.dart';
-import '../screens/subadmin/ai_summaries_screen.dart';
+import '../screens/subadmin/incident_records_screen.dart';
 import '../screens/subadmin/pending_reports_screen.dart';
 import '../screens/subadmin/subadmin_home_screen.dart';
 import '../screens/subadmin/team_screen.dart';
@@ -50,7 +50,7 @@ enum StaffRole {
 }
 
 /// The console's sections — what the menu opens.
-enum StaffPage { dashboard, incidents, reports, team, summaries, alarms }
+enum StaffPage { dashboard, incidents, reports, team, records, alarms }
 
 /// The signed-in staff account, for the screens opened without one in hand
 /// (the pending-report tray, the alarm queue). Set when a staff console opens.
@@ -203,7 +203,7 @@ class RoleTag extends StatelessWidget {
 ///
 /// Dashboard and Incidents for everyone; My duty for a responder; Pending
 /// reports (each team files its own Post-Incident Report) and Responders (the
-/// responder accounts they make) for a coordinator; AI summaries for a Fire
+/// responder accounts they make) for a coordinator; Incident records for a Fire
 /// Volunteer or BFP coordinator; Alarm requests for BFP, whose authority
 /// executing them is. Choosing a
 /// section goes back to the dashboard and opens it from there, so Back from
@@ -235,7 +235,7 @@ class _StaffDrawerState extends State<StaffDrawer> {
   String? get _agency => widget.me?['agency_type'] as String?;
   bool get _bfp => _role == StaffRole.coordinator && _agency == 'bfp';
 
-  /// The fire agencies coordinate; the server keeps the AI summaries to them.
+  /// The fire agencies coordinate; the server keeps the records to them.
   bool get _fireCoordinator =>
       _role == StaffRole.coordinator &&
       (_agency == 'fire_volunteer' || _agency == 'bfp');
@@ -270,7 +270,7 @@ class _StaffDrawerState extends State<StaffDrawer> {
     StaffPage.incidents => SubAdminHomeScreen(me: me),
     StaffPage.reports => const PendingReportsScreen(),
     StaffPage.team => TeamScreen(me: me),
-    StaffPage.summaries => AiSummariesScreen(me: me),
+    StaffPage.records => const IncidentRecordsScreen(),
     StaffPage.alarms => const BfpAlarmRequestsScreen(),
   };
 
@@ -349,9 +349,9 @@ class _StaffDrawerState extends State<StaffDrawer> {
             ],
             if (_fireCoordinator)
               _item(
-                AppIcons.autoAwesome,
-                t('AI summaries'),
-                StaffPage.summaries,
+                AppIcons.description,
+                t('Incident records'),
+                StaffPage.records,
               ),
             if (_bfp)
               _item(
@@ -395,7 +395,7 @@ class _StaffDrawerState extends State<StaffDrawer> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
-        leading: Icon(icon, size: 20),
+        leading: AppIcon(icon, size: 20),
         title: Text(
           label,
           style: context.type.label.copyWith(

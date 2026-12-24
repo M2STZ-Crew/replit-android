@@ -8,9 +8,12 @@ import '../../theme.dart';
 import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/map_cards.dart';
+import '../../widgets/map_marker.dart';
 import 'coordinator_feed.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
+import '../../widgets/toast.dart';
 
 /// Two Areas that have grown into each other (06 · C07): merge them into one
 /// incident or keep them separate. The server folds the newer Area (B) into
@@ -91,28 +94,26 @@ class _OverlapScreenState extends State<OverlapScreen> {
       } else {
         await _api.keepOverlapSeparate(id);
       }
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            merge
-                ? t('{_name} merged into {_name2}.', {
-                    '_name': _name('area_b_designation'),
-                    '_name2': _name('area_a_designation'),
-                  })
-                : t('Kept as two incidents.'),
-          ),
-        ),
+      messenger.toast(
+        merge
+            ? t('{_name} merged into {_name2}.', {
+                '_name': _name('area_b_designation'),
+                '_name2': _name('area_a_designation'),
+              })
+            : t('Kept as two incidents.'),
+        ToastTone.success,
       );
       navigator.pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.toast(e.message, ToastTone.error);
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text(t('Could not decide. Check your signal.'))),
+      messenger.toast(
+        t('Could not decide. Check your signal.'),
+        ToastTone.error,
       );
     }
   }
@@ -174,7 +175,7 @@ class _OverlapScreenState extends State<OverlapScreen> {
                       const SizedBox(height: 16),
                     ],
                     _row(_a, a),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     _row(_b, b),
                     const SizedBox(height: 16),
                     InlineAlert(
@@ -194,7 +195,9 @@ class _OverlapScreenState extends State<OverlapScreen> {
                               }),
                         body: over
                             ? t('They stay as two incidents.')
-                            : t('If nobody decides, they stay as two incidents.'),
+                            : t(
+                                'If nobody decides, they stay as two incidents.',
+                              ),
                       ),
                     ],
                   ],
@@ -211,27 +214,23 @@ class _OverlapScreenState extends State<OverlapScreen> {
       '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   Widget _row(AreaView? area, String name) {
-    if (area == null) {
-      return ListRow(leading: const AgencyPlate(), title: name);
-    }
+    Widget row(String line, [Widget? signal]) => MapRow(
+      icon: MapMarkerKind.incident.glyph,
+      tint: context.pal.accent,
+      title: name,
+      line: line,
+      signal: signal,
+    );
+    // Its own record is still loading; the queue had only its name.
+    if (area == null) return row(t('Loading…'));
     return AreaPlace(
       area: area,
-      builder: (context, place) => ListRow(
-        leading: const AgencyPlate(),
-        title: name,
-        subtitle:
-            '${place.street ?? placeLine(area, place)} · '
-            '${area.reports == 1 ? t('1 report') : t('{reports} reports', {'reports': area.reports})}',
-        trailing: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Eyebrow(
-              LifecycleChip.word(area.status),
-              color: context.pal.forStatus(area.status),
-            ),
-            const SizedBox(height: 4),
-            Eyebrow(area.bandWord, color: context.pal.label),
-          ],
+      builder: (context, place) => row(
+        '${place.street ?? placeLine(area, place)} · '
+        '${area.reports == 1 ? t('1 report') : t('{reports} reports', {'reports': area.reports})}',
+        AreaSignal.confidence(
+          status: LifecycleChip.word(area.status),
+          band: area.band,
         ),
       ),
     );

@@ -5,6 +5,7 @@ import '../../models/coordinator_powers.dart';
 import '../../sound/sound_cues.dart';
 import '../../theme.dart';
 import '../../updates/app_updates.dart';
+import '../../widgets/affiliate_registration_row.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
@@ -13,7 +14,7 @@ import '../../widgets/staff_shell.dart';
 import '../bfp/bfp_alarm_requests_screen.dart';
 import '../notifications_screen.dart';
 import '../responder/responder_status.dart';
-import '../subadmin/ai_summaries_screen.dart';
+import '../subadmin/incident_records_screen.dart';
 import '../subadmin/team_screen.dart';
 import 'coordinator_feed.dart';
 import 'my_decisions_screen.dart';
@@ -21,8 +22,9 @@ import '../../i18n/i18n.dart';
 import '../../widgets/confirm_log_out.dart';
 
 /// The Profile tab (06 · C15): who you are, what you may do, how the fire
-/// alert sounds, and the rest of the console — your decisions, your
-/// responders' accounts, the AI summaries, BFP's alarm requests.
+/// alert sounds, and the rest of the console — your responders' accounts,
+/// your decisions, the incident records, BFP's alarm requests. Language,
+/// theme and password, which Figma leaves out, keep their Account section.
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key, required this.feed});
 
@@ -148,6 +150,7 @@ class _ProfileTabState extends State<ProfileTab> {
       'barangay' => t('Barangay'),
       _ => t('Fire'),
     };
+    // Figma COO-15 spaces everything 8 px apart, the headers too.
     const gap = SizedBox(height: 8);
     return SafeArea(
       bottom: false,
@@ -166,7 +169,11 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
                 children: [
                   ListRow(
-                    leading: AgencyPlate(agency: widget.feed.agency ?? ''),
+                    leading: AgencyPlate(
+                      agency: widget.feed.agency ?? '',
+                      icon: AppIcons.person,
+                      edge: true,
+                    ),
                     title: name,
                     subtitle: t('Coordinator · {value}', {
                       'value': team == null || team.isEmpty
@@ -175,8 +182,11 @@ class _ProfileTabState extends State<ProfileTab> {
                     }),
                   ),
                   gap,
+                  // Figma edges this card in coral too. The app keeps that
+                  // edge for what is selected (ListRow): testers read the
+                  // idle card as pressed.
                   ListRow(
-                    leading: const IconPlate(AppIcons.shield),
+                    leading: IconPlate(AppIcons.localPolice, tint: pal.accent),
                     title: powers.rejects
                         ? t('You can accept and reject')
                         : t('You can accept'),
@@ -192,9 +202,9 @@ class _ProfileTabState extends State<ProfileTab> {
                     chevron: true,
                     onTap: () => _push(PermissionsScreen(me: _me)),
                   ),
-                  const SizedBox(height: 16),
+                  gap,
                   SectionHeader(t('Alerts')),
-                  const SizedBox(height: 12),
+                  gap,
                   ListRow(
                     leading: const IconPlate(AppIcons.volumeUp),
                     title: t('Fire alert sound'),
@@ -202,7 +212,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       'Rings in the app when a new incident asks for {asked}. With the app closed, Android\'s {asked2} alerts channel rings it.',
                       {'asked': asked, 'asked2': asked},
                     ),
-                    trailing: Switch(
+                    trailing: AppSwitch(
                       value: _alarmOn ?? true,
                       onChanged: _alarmOn == null ? null : _setAlarm,
                     ),
@@ -215,10 +225,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     leading: const IconPlate(AppIcons.volumeUp),
                     title: t('Alert volume'),
                     subtitle: t('In the app only. At 0% it is quiet here.'),
-                    trailing: RowValue(
-                      '${((_volume ?? 1) * 100).round()}%',
-                      color: pal.onBackground,
-                    ),
+                    trailing: RowValue('${((_volume ?? 1) * 100).round()}%'),
                     onTap: _pickVolume,
                   ),
                   gap,
@@ -226,13 +233,19 @@ class _ProfileTabState extends State<ProfileTab> {
                     leading: const IconPlate(AppIcons.explore),
                     title: t('Map rotation'),
                     subtitle: t('Heading-up while moving, compass when still'),
-                    trailing: RowValue(t('Hybrid'), color: pal.onBackground),
+                    trailing: RowValue(t('Hybrid')),
                   ),
-                  const SizedBox(height: 16),
-                  StaffAccountSection(api: widget.feed.api, me: _me),
-                  const SizedBox(height: 16),
+                  gap,
                   SectionHeader(t('More')),
-                  const SizedBox(height: 12),
+                  gap,
+                  ListRow(
+                    leading: const IconPlate(AppIcons.groups),
+                    title: t('Responders'),
+                    subtitle: t('Create and manage your team’s accounts'),
+                    chevron: true,
+                    onTap: () => _push(TeamScreen(me: _me)),
+                  ),
+                  gap,
                   ListRow(
                     leading: const IconPlate(AppIcons.history),
                     title: t('My decisions'),
@@ -242,26 +255,18 @@ class _ProfileTabState extends State<ProfileTab> {
                     chevron: true,
                     onTap: () => _push(MyDecisionsScreen(feed: widget.feed)),
                   ),
-                  gap,
-                  ListRow(
-                    leading: const IconPlate(AppIcons.group),
-                    title: t('Responders'),
-                    subtitle: t("Make and manage your responders' accounts"),
-                    chevron: true,
-                    onTap: () => _push(TeamScreen(me: _me)),
-                  ),
-                  // The server keeps AI summaries to the coordinators who run
+                  // The server keeps the records to the coordinators who run
                   // the response (ai.py: assert_coordinator).
                   if (powers.coordinates) ...[
                     gap,
                     ListRow(
-                      leading: const IconPlate(AppIcons.autoAwesome),
-                      title: t('AI summaries'),
+                      leading: const IconPlate(AppIcons.description),
+                      title: t('Incident records'),
                       subtitle: t(
-                        'What each fire your teams filed for came to',
+                        'The CIAR of each fire your teams reported on',
                       ),
                       chevron: true,
-                      onTap: () => _push(AiSummariesScreen(me: _me)),
+                      onTap: () => _push(const IncidentRecordsScreen()),
                     ),
                   ],
                   if (bfp) ...[
@@ -282,6 +287,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     chevron: true,
                     onTap: () => _push(const NotificationsScreen()),
                   ),
+                  gap,
+                  const AffiliateRegistrationRow(),
                   if (AppUpdates.supported) ...[
                     gap,
                     ListRow(
@@ -296,15 +303,21 @@ class _ProfileTabState extends State<ProfileTab> {
                       onTap: () => showUpdateSheet(context),
                     ),
                   ],
-                  const SizedBox(height: 24),
-                  AppButton.danger(
-                    t('Log out'),
-                    icon: AppIcons.logout,
-                    onPressed: () async {
-                      final nav = Navigator.of(context);
-                      if (!await confirmLogOut(context)) return;
-                      await staffSignOut(nav, api: widget.feed.api);
-                    },
+                  gap,
+                  StaffAccountSection(api: widget.feed.api, me: _me),
+                  gap,
+                  // Figma's low-emphasis Text button, at the start.
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextLink(
+                      t('Sign out'),
+                      padding: 12,
+                      onTap: () async {
+                        final nav = Navigator.of(context);
+                        if (!await confirmLogOut(context)) return;
+                        await staffSignOut(nav, api: widget.feed.api);
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -325,17 +338,30 @@ class PermissionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bfp = me['agency_type'] == 'bfp';
     final powers = CoordinatorPowers.of(me);
+    final eyebrow = t('Coordinator · {responderAgencyLabel}', {
+      'responderAgencyLabel': responderAgencyLabel(
+        me['agency_type'] as String?,
+      ),
+    });
+    final accounts = (
+      t('Create Responder accounts'),
+      t('For your own organisation only'),
+    );
+    final approve = (
+      t('Approve affiliates or Coordinator accounts'),
+      t('Admins, on the web console'),
+    );
+    final reopen = (
+      t('Reopen a closed, rejected, declined or merged incident'),
+      t('Those states are final'),
+    );
     if (!powers.coordinates) {
       // A Police, Medical or Barangay coordinator (06 · C01P): the server
       // lets them acknowledge their agency's Areas and follow them.
       return CapabilitiesScreen(
-        eyebrow: t('Coordinator · {responderAgencyLabel}', {
-          'responderAgencyLabel': responderAgencyLabel(
-            me['agency_type'] as String?,
-          ),
-        }),
+        coordinator: true,
+        eyebrow: eyebrow,
         can: [
           (
             t('Accept an incident'),
@@ -349,25 +375,32 @@ class PermissionsScreen extends StatelessWidget {
             t('Follow an incident on LIVE and the map'),
             t('Its units and its alarm level'),
           ),
-          (t('Route to an incident'), t('Directions, once it has been accepted')),
-          (t("Make your responders' accounts"), t('Under Profile, Responders')),
+          (
+            t('Route to an incident'),
+            t('Directions, once it has been accepted'),
+          ),
+          (
+            t('Request equipment or backup'),
+            t('Once your unit is on scene — your Admin gets it'),
+          ),
+          accounts,
         ],
         cannot: [
           (t('Reject an incident'), t('Fire Volunteer and BFP coordinators')),
           (t('Respond or mark fire out'), t('Fire Volunteer and BFP')),
           (t('Press fire codes'), t('Fire Volunteer and BFP coordinators')),
           (t('File the post-incident report'), t('The responding fire team')),
-          (t('Change the alarm level'), t('BFP coordinators only')),
+          (t('Set the alarm level'), t('BFP coordinators only')),
+          approve,
+          reopen,
         ],
       );
     }
+    final bfp = powers.decidesAlarm;
     final can = <(String, String)>[
       (
         t('Accept an incident'),
-        t(
-          'Verifies it — and puts you on the way, on your unit, if you are '
-          'going too',
-        ),
+        t('Acknowledges it — and dispatches your unit if you are going too'),
       ),
       (t('Reject an incident'), t('Fire Volunteer and BFP coordinators only')),
       (t('Merge or keep separate'), t('When two incidents overlap')),
@@ -380,26 +413,55 @@ class PermissionsScreen extends StatelessWidget {
         t('File the post-incident report'),
         t('Once per incident for your team, no draft'),
       ),
-      (t("Make your responders' accounts"), t('Under Profile, Responders')),
-      if (bfp)
+      if (bfp) ...[
         (
-          t('Raise the alarm level'),
+          t('Set the alarm level'),
           t('From the alarm escalations Fire Volunteer sends'),
-        )
-      else
-        (t('Ask BFP to raise the alarm'), t('From the alarm level on LIVE')),
+        ),
+        (
+          t('Request water, equipment or backup'),
+          t(
+            'From the scene, after you pick the fire type — your Admin gets it',
+          ),
+        ),
+      ] else
+        (
+          t('Request water, equipment, backup or escalation'),
+          t(
+            'From the scene, after you pick the fire type. Escalation goes to '
+            'BFP, the rest to your Admin.',
+          ),
+        ),
+      (
+        t('Update water levels'),
+        t('In 5% steps, at a fire you went to, after drawing water'),
+      ),
+      (
+        t('Set a hydrant’s status'),
+        t('On every map at once, after you check it'),
+      ),
+      accounts,
     ];
     final cannot = <(String, String)>[
-      if (!bfp) (t('Change the alarm level'), t('BFP coordinators only')),
-      (t('Edit a filed report'), t('A post-incident report saves once')),
-      (t('Reopen a rejected incident'), t('It has left the live feed for good')),
+      if (!bfp)
+        (
+          t('Set the alarm level'),
+          t('BFP only — you can ask for it from the scene'),
+        ),
+      approve,
+      (
+        t('Edit map layers'),
+        t('Admins only. They approve the water sources you suggest.'),
+      ),
+      (
+        t('Edit a filed report'),
+        t('It saves once. An Admin adds corrections beside it.'),
+      ),
+      reopen,
     ];
     return CapabilitiesScreen(
-      eyebrow: t('Coordinator · {responderAgencyLabel}', {
-        'responderAgencyLabel': responderAgencyLabel(
-          me['agency_type'] as String?,
-        ),
-      }),
+      coordinator: true,
+      eyebrow: eyebrow,
       can: can,
       cannot: cannot,
     );

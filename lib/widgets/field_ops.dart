@@ -17,6 +17,8 @@ import 'sheet_grip.dart';
 import 'staff_shell.dart' show StaffAccount;
 import '../i18n/i18n.dart';
 import 'no_emoji.dart';
+import 'toast.dart';
+import 'whole_words.dart';
 
 /// REPLIT (MAIN) 04 · V13 field operations (pass 6): the Choice row, the
 /// on-scene Action tile and its Field actions grid, the neighbourhood Safety
@@ -29,39 +31,6 @@ import 'no_emoji.dart';
 /// and shows a result only when its caller hands one back. Where the backend
 /// has no endpoint yet (PRD v13 §17.3) the screens that use these stay out of
 /// the live app; see docs/FRONTEND_INTEGRATION_HANDOFF.md.
-
-/// Lays out the eyebrow, prompt and body a pass 6 sheet opens with.
-class _SheetHead extends StatelessWidget {
-  const _SheetHead({
-    required this.eyebrow,
-    required this.title,
-    required this.body,
-  });
-
-  final String eyebrow;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Eyebrow(eyebrow, color: context.pal.accentInk),
-        const SizedBox(height: 6),
-        Semantics(
-          header: true,
-          child: Text(title, style: context.type.sheetTitle),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          body,
-          style: context.type.body.copyWith(color: context.pal.textSoft),
-        ),
-      ],
-    );
-  }
-}
 
 /// A sheet's surface: 20px top corners, the grabber, 24px sides and the
 /// home indicator's clearance (04 · Request sheet, Fire type sheet).
@@ -109,7 +78,7 @@ class _ChoiceIndicator extends StatelessWidget {
       width: 22,
       height: 22,
       decoration: BoxDecoration(
-        color: selected ? AppColors.accentSolid : null,
+        color: selected ? context.pal.primarySolid : null,
         shape: BoxShape.circle,
         border: selected
             ? null
@@ -117,7 +86,7 @@ class _ChoiceIndicator extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: selected
-          ? const Icon(AppIcons.check, size: 16, color: Colors.white)
+          ? AppIcon(AppIcons.check, size: 16, color: context.pal.onBackground)
           : null,
     );
   }
@@ -190,14 +159,12 @@ class ChoiceRow extends StatelessWidget {
               duration: Motion.of(context).state,
               curve: Motion.standard,
               constraints: const BoxConstraints(minHeight: 56),
-              padding: EdgeInsets.fromLTRB(lead == null ? 16 : 8, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
               decoration: BoxDecoration(
-                color: selected
-                    ? pal.accent.withValues(alpha: 0.16)
-                    : pal.surface,
+                color: selected ? pal.selectedFill : pal.surface,
                 borderRadius: shape,
                 border: Border.all(
-                  color: selected ? pal.accent : pal.line,
+                  color: selected ? pal.selectedEdge : pal.line,
                   width: selected ? 1.5 : 1,
                 ),
               ),
@@ -310,10 +277,45 @@ class ActionTile extends StatelessWidget {
   }
 }
 
+/// The best answer yet among the organizations a request was passed on to:
+/// one that accepted counts before one that only read it.
+PassedOnRequest? _bestAnswer(List<PassedOnRequest> passedOn) {
+  for (final status in const [
+    'done',
+    'accepted',
+    'acknowledged',
+    'sent',
+    'declined',
+  ]) {
+    for (final p in passedOn) {
+      if (p.status == status) return p;
+    }
+  }
+  return null;
+}
+
+/// What another organization did with the request the Admin passed on to it:
+/// "BFP Pasay accepted 9:56 PM".
+String _passedOnMeta(PassedOnRequest p) {
+  final organization = p.organization ?? t('Another organization');
+  final at = p.answeredAt == null ? null : clockText(p.answeredAt!);
+  final said = {'organization': organization, 'time': at};
+  return switch (p.status) {
+    'accepted' ||
+    'done' when at != null => t('{organization} accepted {time}', said),
+    'accepted' || 'done' => t('{organization} accepted it', said),
+    'acknowledged' => t('{organization} has seen it', said),
+    'declined' when at != null => t('{organization} declined {time}', said),
+    'declined' => t('{organization} declined it', said),
+    _ => t('Passed on to {organization}', said),
+  };
+}
+
 /// Where each kind's latest request from this organization stands, for the
 /// tiles of [FieldActions] (Figma RES-18, COO-20e). [requests] come newest
 /// first; only the newest of each kind counts. [myId] tells "Sent 9:54"
-/// (this person's) from "R. Alonzo asked 9:54" (a teammate's).
+/// (this person's) from "R. Alonzo asked 9:54" (a teammate's). Once the
+/// Admin passes one on, it says what that organization answered.
 Map<FieldRequestType, String> requestMetas(
   List<SentRequest> requests, {
   String? myId,
@@ -328,7 +330,9 @@ Map<FieldRequestType, String> requestMetas(
       null => null,
     };
     final mine = myId != null && r.requestedBy == myId;
+    final passedOn = _bestAnswer(r.passedOn);
     final meta = switch (r.status) {
+      'sent' || 'acknowledged' when passedOn != null => _passedOnMeta(passedOn),
       'sent' when sent == null => t('Sent · waiting on Admin'),
       'sent' when mine => t('Sent {time} · waiting on Admin', {'time': sent}),
       'sent' => t('{name} asked {time} · waiting on Admin', {
@@ -339,6 +343,10 @@ Map<FieldRequestType, String> requestMetas(
         'time': answered,
       }),
       'acknowledged' => t('Seen by your Admin'),
+      'declined' when answered != null => t('Declined by your Admin {time}', {
+        'time': answered,
+      }),
+      'declined' => t('Declined by your Admin'),
       'done' when answered != null => t('Done {time}', {'time': answered}),
       'done' => t('Done'),
       _ => null,
@@ -416,23 +424,21 @@ class FieldActions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         // The scope reads in sentence case beside the eyebrow (RES-18), and
-        // gives way to it on a narrow phone.
+        // under it where a narrow phone or a longer language has no room for
+        // both.
         Semantics(
           header: true,
-          child: Row(
+          child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 12,
+            overflowSpacing: 4,
             children: [
               Eyebrow(t('On-scene requests'), color: pal.accentInk),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  locked
-                      ? t('Locked')
-                      : t('Unlocked · {label}', {'label': fireType!.label}),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.type.caption.copyWith(color: pal.label),
-                ),
+              Text(
+                locked
+                    ? t('Locked')
+                    : t('Unlocked · {label}', {'label': fireType!.label}),
+                style: context.type.caption.copyWith(color: pal.label),
               ),
             ],
           ),
@@ -477,37 +483,11 @@ class SentBanner extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: pal.surfaceSolid,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(color: pal.ok),
-        ),
-        child: Row(
-          children: [
-            Icon(AppIcons.check, size: 18, color: pal.onBackground),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                text,
-                style: context.type.label.copyWith(
-                  color: pal.onBackground,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    container: true,
+    child: ToastBody(text, tone: ToastTone.success),
+  );
 }
 
 /// What the neighbourhood card shows once "Are you safe?" has an answer.
@@ -556,7 +536,9 @@ class _SafetyResult extends StatelessWidget {
         decoration: BoxDecoration(
           color: tone == null ? pal.background : pal.statusTint(tone),
           borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(color: tone ?? pal.lineStrong),
+          border: Border.all(
+            color: tone == null ? pal.lineStrong : pal.statusMark(tone),
+          ),
         ),
         child: Row(
           children: [
@@ -875,7 +857,7 @@ class SafetyRollCallStrip extends StatelessWidget {
                     width: 6,
                     height: 6,
                     decoration: BoxDecoration(
-                      color: dot,
+                      color: pal.statusMark(dot),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -884,11 +866,13 @@ class SafetyRollCallStrip extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.type.caption.copyWith(color: pal.label),
+              WholeWords(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.type.caption.copyWith(color: pal.label),
+                ),
               ),
             ],
           ),
@@ -918,14 +902,17 @@ class SafetyRollCallStrip extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              count(rollCall.safe, t('Safe'), pal.ok),
-              const SizedBox(width: 8),
-              count(rollCall.needHelp, t('Need help'), pal.live),
-              const SizedBox(width: 8),
-              count(rollCall.notInArea, t('Not in area'), pal.muted),
-            ],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                count(rollCall.safe, t('Safe'), pal.ok),
+                const SizedBox(width: 8),
+                count(rollCall.needHelp, t('Need help'), pal.live),
+                const SizedBox(width: 8),
+                count(rollCall.notInArea, t('Not in area'), pal.muted),
+              ],
+            ),
           ),
         ],
       ),
@@ -984,9 +971,7 @@ class HelpAlertCard extends StatefulWidget {
       ok = false;
     }
     if (!ok) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(t('Could not open the phone app.'))),
-      );
+      messenger?.toast(t('Could not open the phone app.'), ToastTone.error);
     }
   }
 
@@ -1013,7 +998,9 @@ class _HelpAlertCardState extends State<HelpAlertCard> {
         decoration: BoxDecoration(
           color: fresh ? pal.statusTint(pal.live) : pal.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: fresh ? pal.live : pal.lineStrong),
+          border: Border.all(
+            color: fresh ? pal.statusMark(pal.live) : pal.lineStrong,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1218,9 +1205,13 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: (widget.active ? pal.ok : pal.lineStrong).withValues(
-                      alpha: widget.active && phase > 0 ? 1 - phase : 1,
-                    ),
+                    color:
+                        (widget.active
+                                ? pal.statusMark(pal.ok)
+                                : pal.lineStrong)
+                            .withValues(
+                              alpha: widget.active && phase > 0 ? 1 - phase : 1,
+                            ),
                     width: 1.5,
                   ),
                 ),
@@ -1283,7 +1274,9 @@ class FireOutSignalCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: fresh ? pal.statusTint(pal.ok) : pal.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: fresh ? pal.ok : pal.lineStrong),
+          border: Border.all(
+            color: fresh ? pal.statusMark(pal.ok) : pal.lineStrong,
+          ),
         ),
         child: Row(
           children: [
@@ -1324,83 +1317,48 @@ class FireOutSignalCard extends StatelessWidget {
   }
 }
 
-/// Lit in his slot (04 · Lit placeholder): the dashed coral circle, with his
-/// face in it (12 November 2026: "put the face of lit inside of it"), cut
-/// from the tutorial's art (assets/tutorial/lit/face.png, by
-/// tool/tutorial/import_lit.dart). Still: he is writing, not talking.
-class LitPlaceholder extends StatelessWidget {
-  const LitPlaceholder({super.key});
+/// Lit writing the CIAR (Figma COO-14, node 1892:50084): the drawing that
+/// stands where his placeholder did. Still: he is writing, not talking.
+class LitWriting extends StatelessWidget {
+  const LitWriting({super.key});
 
-  static const String face = 'assets/tutorial/lit/face.png';
+  static const String drawing = 'assets/tutorial/lit/writing.png';
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return ExcludeSemantics(
-      child: CustomPaint(
-        painter: _DashedCircle(pal.accent),
-        child: Container(
-          width: 64,
-          height: 64,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: pal.accent.withValues(alpha: 0.16),
-            shape: BoxShape.circle,
-          ),
-          child: ClipOval(
-            child: Image.asset(
-              face,
-              key: const ValueKey('lit-face'),
-              fit: BoxFit.cover,
-              // A small circle: no need to decode it any bigger.
-              cacheWidth: 192,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    drawing,
+    key: const ValueKey('lit-writing'),
+    width: 64,
+    height: 64,
+    excludeFromSemantics: true,
+  );
 }
 
-class _DashedCircle extends CustomPainter {
-  _DashedCircle(this.colour);
-
-  final Color colour;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = colour
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final rect = Offset.zero & size;
-    const dashes = 24;
-    const sweep = 2 * 3.141592653589793 / dashes;
-    for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(rect.deflate(0.75), i * sweep, sweep * 0.55, false, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedCircle old) => old.colour != colour;
-}
-
-/// The CIAR after fire out (04 · CIAR status; PRD v13 §4.8): Lit while it is
-/// written, what to do when it could not be, and View once it is attached.
-/// There is no regenerate — the CIAR is immutable; corrections go on record.
+/// The CIAR after fire out (04 · CIAR status; PRD v13 §4.8): who it waits
+/// for, Lit while it is written, what to do when it could not be, and View
+/// once it is attached. There is no regenerate — the CIAR is immutable;
+/// corrections go on record.
 class CiarStatusCard extends StatelessWidget {
   const CiarStatusCard({
     super.key,
     required this.state,
     required this.reference,
+    this.noAiKey = false,
+    this.waitingOn = const [],
     this.lockedAt,
     this.onView,
   });
 
   final CiarState state;
 
-  /// "IR-2026-00142".
-  final String reference;
+  /// "IR-2026-00142"; null while it is not known.
+  final String? reference;
+
+  /// [CiarState.failed] for good: this server writes none.
+  final bool noAiKey;
+
+  /// The teams still to send their report, while [CiarState.waiting].
+  final List<String> waitingOn;
 
   /// "10:24 PM", when [state] is ready.
   final String? lockedAt;
@@ -1409,12 +1367,35 @@ class CiarStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final stopped = state == CiarState.failed && !noAiKey;
     final (title, body) = switch (state) {
+      CiarState.waiting => (
+        switch (waitingOn.length) {
+          0 => t('Waiting for the other teams'),
+          1 => t('Waiting for 1 more report'),
+          final n => t('Waiting for {count} more reports', {'count': n}),
+        },
+        [
+          t(
+            'The CIAR is written once every team that joined has sent its '
+            'Post-Incident Report.',
+          ),
+          if (waitingOn.isNotEmpty)
+            t('Still to send: {teams}.', {'teams': waitingOn.join(', ')}),
+        ].join(' '),
+      ),
       CiarState.generating => (
         t('Writing the CIAR'),
         t(
           'Lit is composing the formal report from your Post-Incident Report. '
-          'Usually under 10 seconds.',
+          'Usually under a minute.',
+        ),
+      ),
+      CiarState.failed when noAiKey => (
+        t('No CIAR for this incident'),
+        t(
+          'This server isn’t set up to write one. The reports and the audit '
+          'log are on record, and the PDF has them.',
         ),
       ),
       CiarState.failed => (
@@ -1438,22 +1419,24 @@ class CiarStatusCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: state == CiarState.failed
-              ? pal.statusTint(pal.live)
-              : pal.surface,
+          color: stopped ? pal.statusTint(pal.live) : pal.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
-            color: switch (state) {
-              CiarState.generating => pal.line,
-              CiarState.failed => pal.live,
-              CiarState.ready => pal.lineStrong,
-            },
+            color: stopped
+                ? pal.statusMark(pal.live)
+                : state == CiarState.ready
+                ? pal.lineStrong
+                : pal.line,
           ),
         ),
         child: Row(
           children: [
             switch (state) {
-              CiarState.generating => const LitPlaceholder(),
+              CiarState.generating => const LitWriting(),
+              CiarState.waiting => const IconPlate(AppIcons.schedule),
+              CiarState.failed when noAiKey => const IconPlate(
+                AppIcons.description,
+              ),
               CiarState.failed => IconPlate(AppIcons.error, tint: pal.live),
               CiarState.ready => IconPlate(AppIcons.description, tint: pal.ok),
             },
@@ -1462,10 +1445,7 @@ class CiarStatusCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Eyebrow(
-                    t('CIAR · {reference}', {'reference': reference}),
-                    color: pal.label,
-                  ),
+                  Eyebrow(ciarName(reference), color: pal.label),
                   const SizedBox(height: 2),
                   Text(title, style: context.type.listTitle),
                   const SizedBox(height: 2),
@@ -1478,7 +1458,8 @@ class CiarStatusCard extends StatelessWidget {
             ),
             if (state == CiarState.ready && onView != null) ...[
               const SizedBox(width: 8),
-              TextLink(t('View'), onTap: onView!),
+              // Figma's Text button: 12 px either side.
+              TextLink(t('View'), padding: 12, onTap: onView!),
             ],
           ],
         ),
@@ -1487,10 +1468,15 @@ class CiarStatusCard extends StatelessWidget {
   }
 }
 
+/// "CIAR · IR-2026-00142"; "CIAR" while its reference is not known.
+String ciarName(String? reference) => reference == null
+    ? t('CIAR')
+    : t('CIAR · {reference}', {'reference': reference});
+
 /// The fill colour a water level is drawn in: none at 0 %, amber while low
 /// (5–25 %), water blue above.
 Color _waterFill(AppPalette pal, int pct) =>
-    WaterLevel.low(pct) ? pal.warn : pal.water;
+    WaterLevel.low(pct) ? pal.statusMark(pal.warn) : pal.water;
 
 /// The level's header: what is measured, and the percentage — red "0 % — not
 /// usable" when it is empty.
@@ -1585,6 +1571,7 @@ class WaterLevelSlider extends StatelessWidget {
     required this.pct,
     required this.onChanged,
     this.label = 'Water level',
+    this.rule = true,
   }) : assert(pct >= 0 && pct <= 100);
 
   final int pct;
@@ -1592,6 +1579,9 @@ class WaterLevelSlider extends StatelessWidget {
   /// Null draws it read-only.
   final ValueChanged<int>? onChanged;
   final String label;
+
+  /// The rule under the steps. A sheet with two sliders says it once.
+  final bool rule;
 
   @override
   Widget build(BuildContext context) {
@@ -1660,11 +1650,13 @@ class WaterLevelSlider extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          t('Moves in 5% steps. 0% marks the source as not usable.'),
-          style: steps,
-        ),
+        if (rule) ...[
+          const SizedBox(height: 10),
+          Text(
+            t('Moves in 5% steps. 0% marks the source as not usable.'),
+            style: steps,
+          ),
+        ],
       ],
     );
   }
@@ -1750,7 +1742,7 @@ class _UrgencyChips extends StatelessWidget {
           children: [
             for (final u in Urgency.values)
               PickChip(
-                label: u.label,
+                label: t(u.label),
                 selected: value == u,
                 onTap: onChanged == null ? () {} : () => onChanged!(u),
               ),
@@ -1909,7 +1901,12 @@ class _RequestSheetState extends State<RequestSheet> {
 
     return _PassSixSheet(
       children: [
-        _SheetHead(eyebrow: widget.eyebrow, title: title, body: body),
+        SheetTitles(
+          eyebrow: widget.eyebrow,
+          title: title,
+          body: body,
+          compact: true,
+        ),
         const SizedBox(height: 16),
         switch (widget.type) {
           FieldRequestType.water => _field(
@@ -1937,8 +1934,8 @@ class _RequestSheetState extends State<RequestSheet> {
               for (final (i, a) in BackupAgency.values.indexed) ...[
                 if (i > 0) const SizedBox(height: 8),
                 ChoiceRow(
-                  title: a.label,
-                  meta: a.recipients,
+                  title: t(a.label),
+                  meta: t(a.recipients),
                   leading: AgencyPlate(agency: a.agency),
                   selected: _agency == a,
                   onTap: editable ? () => setState(() => _agency = a) : null,
@@ -1991,21 +1988,7 @@ class _RequestSheetState extends State<RequestSheet> {
         ],
         if (missing != null) ...[
           const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              children: [
-                Icon(AppIcons.error, size: 16, color: pal.live),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    missing,
-                    style: context.type.detail.copyWith(color: pal.live),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          FieldNote(missing, wrong: true),
         ],
         const SizedBox(height: 16),
         Row(
@@ -2025,7 +2008,13 @@ class _RequestSheetState extends State<RequestSheet> {
           InlineAlert(body: _error!, tone: AlertTone.danger),
         ],
         const SizedBox(height: 16),
-        AppButton(send, run: true, busy: _sending, onPressed: _send),
+        AppButton(
+          send,
+          run: true,
+          busy: _sending,
+          busyLabel: t('Sending…'),
+          onPressed: _send,
+        ),
         const SizedBox(height: 10),
         AppButton.secondary(
           t('Cancel'),
@@ -2092,6 +2081,45 @@ Future<FieldRequest?> showRequestSheet(
   ),
 );
 
+String _sourceName(WaterSource s) => s.name ?? s.code ?? s.kind.noun;
+
+/// The water sources to pick from, nearest first, each with its kind and how
+/// far it is from the [fire] (null leaves that out); or that there is none.
+List<Widget> waterSourceChoices(
+  BuildContext context, {
+  required List<WaterSource> sources,
+  required LatLng? fire,
+  required ValueChanged<WaterSource> onPick,
+}) {
+  if (sources.isEmpty) {
+    return [
+      InlineAlert(
+        icon: AppIcons.info,
+        title: t('No water source mapped near this fire'),
+        body: t('Only sources on the map within 1 km of the fire are listed.'),
+      ),
+    ];
+  }
+  return [
+    for (final (i, s) in sources.indexed) ...[
+      if (i > 0) const SizedBox(height: 8),
+      ChoiceRow(
+        key: ValueKey('water-source-${s.id}'),
+        title: _sourceName(s),
+        meta: fire == null
+            ? s.kind.noun
+            : t('{kind} · {distance} from the fire', {
+                'kind': s.kind.noun,
+                'distance': formatDistance(metresBetween(fire, s.point)),
+              }),
+        leading: IconPlate(s.kind.marker.glyph, tint: context.pal.water),
+        selected: false,
+        onTap: () => onPick(s),
+      ),
+    ],
+  ];
+}
+
 /// "Used a hydrant?" (Figma RES-18; backend v1.12.56): which water source the
 /// unit drew from, then how much is left in 5 % steps, for the CIAR's water
 /// record. One sheet, two steps: the sources near the fire, nearest first,
@@ -2141,17 +2169,6 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
     super.dispose();
   }
 
-  String _name(WaterSource s) => s.name ?? s.code ?? s.kind.noun;
-
-  String _meta(WaterSource s) {
-    final fire = widget.fire;
-    if (fire == null) return s.kind.noun;
-    return t('{kind} · {distance} from the fire', {
-      'kind': s.kind.noun,
-      'distance': formatDistance(metresBetween(fire, s.point)),
-    });
-  }
-
   Future<void> _save() async {
     final source = _source;
     if (source == null || _saving) return;
@@ -2176,37 +2193,23 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
     final source = _source;
     if (source == null) {
       return _PassSixSheet(
         children: [
-          _SheetHead(
+          SheetTitles(
+            compact: true,
             eyebrow: t('Water for the CIAR'),
             title: t('Used a hydrant?'),
             body: t('Pick the water source you drew from.'),
           ),
           const SizedBox(height: 16),
-          if (widget.sources.isEmpty)
-            InlineAlert(
-              icon: AppIcons.info,
-              title: t('No water source mapped near this fire'),
-              body: t(
-                'Only sources on the map within 1 km of the fire are listed.',
-              ),
-            )
-          else
-            for (final (i, s) in widget.sources.indexed) ...[
-              if (i > 0) const SizedBox(height: 8),
-              ChoiceRow(
-                key: ValueKey('water-source-${s.id}'),
-                title: _name(s),
-                meta: _meta(s),
-                leading: IconPlate(s.kind.marker.glyph, tint: pal.water),
-                selected: false,
-                onTap: () => setState(() => _source = s),
-              ),
-            ],
+          ...waterSourceChoices(
+            context,
+            sources: widget.sources,
+            fire: widget.fire,
+            onPick: (s) => setState(() => _source = s),
+          ),
           const SizedBox(height: 16),
           AppButton.secondary(
             t('Cancel'),
@@ -2218,8 +2221,9 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
     final editable = !_saving;
     return _PassSixSheet(
       children: [
-        _SheetHead(
-          eyebrow: {?source.code, _name(source)}.join(' · '),
+        SheetTitles(
+          compact: true,
+          eyebrow: {?source.code, _sourceName(source)}.join(' · '),
           title: t('How much water is left?'),
           body: t(
             'Set what was left after you drew from it. It goes into the CIAR.',
@@ -2258,6 +2262,7 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
           key: const ValueKey('water-level-save'),
           run: true,
           busy: _saving,
+          busyLabel: t('Saving…'),
           onPressed: _save,
         ),
         const SizedBox(height: 10),
@@ -2351,12 +2356,14 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
         },
         child: _PassSixSheet(
           children: [
-            _SheetHead(
+            SheetTitles(
+              compact: true,
+              gap: 14,
               eyebrow: t('{areaLabel} — {label} · step 2 of 2', {
                 'areaLabel': widget.areaLabel,
-                'label': type.label,
+                'label': t(type.label),
               }),
-              title: t('{label} — which kind?', {'label': type.label}),
+              title: t('{label} — which kind?', {'label': t(type.label)}),
               body: t(
                 'Pick the closest match. The Captain can correct it in '
                 'the post-incident report.',
@@ -2366,7 +2373,7 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
             for (final (i, s) in type.subtypes.indexed) ...[
               if (i > 0) const SizedBox(height: 8),
               ChoiceRow(
-                title: s,
+                title: t(s),
                 selected: _subtype == s,
                 onTap: () => setState(() => _subtype = s),
               ),
@@ -2376,8 +2383,8 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
               _subtype == null
                   ? t('Pick one to confirm')
                   : t('Confirm {label} — {_subtype}', {
-                      'label': type.label,
-                      '_subtype': _subtype,
+                      'label': t(type.label),
+                      '_subtype': t(_subtype!),
                     }),
               run: true,
               onPressed: _subtype == null ? null : _continue,
@@ -2392,7 +2399,9 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
         : t(' — arrived {arrivedAt}', {'arrivedAt': widget.arrivedAt});
     return _PassSixSheet(
       children: [
-        _SheetHead(
+        SheetTitles(
+          compact: true,
+          gap: 14,
           eyebrow: t('{areaLabel}{arrived} · required', {
             'areaLabel': widget.areaLabel,
             'arrived': arrived,
@@ -2407,8 +2416,8 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
         for (final (i, type) in FireType.values.indexed) ...[
           if (i > 0) const SizedBox(height: 8),
           ChoiceRow(
-            title: type.label,
-            meta: type.hasSubtypes ? type.subtypes.join(' · ') : null,
+            title: t(type.label),
+            meta: type.hasSubtypes ? type.subtypes.map(t).join(' · ') : null,
             icon: kFireTypeGlyphs[type],
             tint: pal.accent,
             selected: _type == type,
@@ -2422,7 +2431,7 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
         AppButton(
           type == null || type.hasSubtypes
               ? t('Continue')
-              : t('Confirm {label}', {'label': type.label}),
+              : t('Confirm {label}', {'label': t(type.label)}),
           run: true,
           onPressed: type == null ? null : _continue,
         ),

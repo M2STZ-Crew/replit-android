@@ -4,15 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/api/api_client.dart';
 import 'package:replit/i18n/i18n.dart';
 import 'package:replit/i18n/tagalog.dart';
+import 'package:replit/models/ciar.dart';
+import 'package:replit/models/field_ops.dart';
 import 'package:replit/models/guide_article.dart';
 import 'package:replit/models/hotline.dart';
+import 'package:replit/models/post_incident_report.dart';
 import 'package:replit/models/responder_unit.dart';
 import 'package:replit/models/verification_state.dart';
+import 'package:replit/screens/coordinator/my_decisions_screen.dart'
+    show Decision;
 import 'package:replit/screens/id_camera_screen.dart';
 import 'package:replit/widgets/app_nav_bar.dart';
 import 'package:replit/widgets/map_marker.dart';
+import 'package:replit/widgets/map_pitch.dart';
+import 'package:replit/widgets/ops_layers.dart';
 
 /// Tagalog mode (the 5 November issue list, 1.5): every line a resident can
 /// read has its B1 Tagalog, with the same blanks to fill, and switching
@@ -43,15 +51,39 @@ void main() {
         for (final lines in kCityHotlines.values)
           for (final h in lines) h.summary,
         for (final c in HotlineCategory.values) c.label,
-        for (final u in kResponderUnits) ...[u.title, u.subtitle],
+        for (final u in kResponderUnits) u.title,
         for (final tab in AppTab.values) tab.label,
         for (final c in VerifyChannel.values) c.label,
         for (final k in MapMarkerKind.values) k.noun,
         for (final s in IdShot.values) ...[s.title, s.step, s.hint],
+        // What names a CIAR's parts and rows, and a false alarm's reasons.
+        ...kCiarWords,
+        ...kFalseAlarmReasons,
         // Private lists, read from their source.
         ..._literalsIn('lib/screens/help_center_screen.dart', '_faqs = ['),
         ..._literalsIn('lib/screens/sos_report_screen.dart', '_agencies = ['),
         ..._literalsIn('lib/screens/my_reports_screen.dart', '_months = ['),
+        ..._literalsIn('lib/models/area_view.dart', '_months = ['),
+        ..._literalsIn('lib/screens/edit_profile_screen.dart', '_genders = ['),
+        // What is burning, what a unit asks for and what the maps show.
+        for (final f in FireType.values) ...[f.label, ...f.subtypes],
+        for (final c in DeclineCategory.values) c.label,
+        for (final r in FieldRequestType.values) r.label,
+        for (final u in Urgency.values) u.label,
+        for (final a in BackupAgency.values) ...[a.label, a.recipients],
+        for (final d in Decision.values) d.word,
+        // What the fire codes mean, as the server's fire_codes rows say it.
+        'Responding unit has arrived at the incident.',
+        'Fire is contained and no longer spreading.',
+        'Fire has been extinguished.',
+        'Checking for and extinguishing hidden/residual fire.',
+        'Unit is returning to base.',
+        'Additional water source/tanker required.',
+        'Request for more responding units.',
+        'Possible injured person(s) at the scene.',
+        for (final l in opsLayers(ApiClient())) l.label,
+        ...['Low', 'Medium', 'High'], // AreaView.bandWord
+        Map3dUnavailableBanner.message,
         ..._literalsIn(
           'lib/screens/map_screen.dart',
           'const _incidents = _Layer(',
@@ -107,11 +139,11 @@ void main() {
       final now = DateTime(2026, 11, 5, 12);
       expect(
         tAgo(now.subtract(const Duration(minutes: 5)), now: now),
-        '5 minuto na ang nakalipas',
+        '5 min ang nakalipas',
       );
       expect(
         tAgo(now.subtract(const Duration(days: 1)), now: now),
-        '1 araw na ang nakalipas',
+        '1 araw ang nakalipas',
       );
     });
   });

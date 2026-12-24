@@ -33,11 +33,19 @@ enum MapMarkerKind {
   /// What a screen reader calls it, before the place's own name.
   final String noun;
 
-  /// The category's colour in the legend and on the ground: a layer chip's
-  /// dot, wash and edge, and the area a layer draws (MapAreas). The bright
-  /// ink, where [surface] is the 700 step a white glyph sits on. Incident is
-  /// the fire's coral and a risk zone red, on every role's map.
+  /// The category's colour in the legend and on the ground (color/map/*): a
+  /// layer chip's dot, wash and edge, and the area a layer draws (MapAreas).
+  /// The bright mark, where [surface] is the 700 step a white glyph sits on.
+  /// Incident is the fire's coral and a risk zone red, on every role's map.
   Color tone(AppPalette pal) => switch (this) {
+    incident => pal.mapIncident,
+    shelter => pal.statusMark(pal.ok),
+    _ => ink(pal),
+  };
+
+  /// The category's colour as words and on a row's plate: [tone], darkened
+  /// on light where the mark would be too pale to read.
+  Color ink(AppPalette pal) => switch (this) {
     incident => pal.accentInk,
     risk || help => pal.live,
     hydrant || water || cistern => pal.water,
@@ -55,7 +63,8 @@ enum MapMarkerKind {
 /// carries the edge over the light OpenStreetMap fallback (11.2 : 1).
 ///
 /// Default 32 px (radius 8, 1.5 px edge, 20 px glyph, 38 px plate); selected
-/// 40 px (radius 10, 2 px edge, 24 px glyph, 48 px plate). Whatever its size
+/// 40 px (radius 10, 2 px edge, 24 px glyph, 48 px plate), the edge outside
+/// the square and the plate as far again outside that. Whatever its size
 /// it answers taps over 48 × 48, so put it in a 48 px flutter_map Marker.
 class MapMarker extends StatelessWidget {
   const MapMarker({
@@ -66,7 +75,6 @@ class MapMarker extends StatelessWidget {
     this.live = false,
     this.dimmed = false,
     this.muted = false,
-    this.badge,
     this.onTap,
   });
 
@@ -90,8 +98,6 @@ class MapMarker extends StatelessWidget {
   /// The gray a muted marker wears; the white glyph on it measures 4.8 : 1.
   static const Color mutedSurface = Color(0xFF6B7280);
 
-  /// A small sign on the corner (a shelter outside Pasay).
-  final Widget? badge;
   final VoidCallback? onTap;
 
   /// The tap target every marker gets.
@@ -107,7 +113,11 @@ class MapMarker extends StatelessWidget {
       decoration: BoxDecoration(
         color: muted ? mutedSurface : kind.surface,
         borderRadius: BorderRadius.circular(selected ? 10 : 8),
-        border: Border.all(color: Colors.white, width: selected ? 2 : 1.5),
+        border: Border.all(
+          color: Colors.white,
+          width: selected ? 2 : 1.5,
+          strokeAlign: BorderSide.strokeAlignOutside,
+        ),
       ),
       alignment: Alignment.center,
       child: Icon(kind.glyph, size: selected ? 24 : 20, color: Colors.white),
@@ -124,16 +134,10 @@ class MapMarker extends StatelessWidget {
             // color/background/ground: dark on the dark map, the pale
             // ground on the light one (Figma's light frames).
             color: context.pal.background,
-            borderRadius: BorderRadius.circular(selected ? 14 : 12),
+            borderRadius: BorderRadius.circular(selected ? 14 : 11),
           ),
         ),
         square,
-        if (badge != null)
-          Positioned(
-            right: (target - size) / 2 - 5,
-            top: (target - size) / 2 - 5,
-            child: badge!,
-          ),
       ],
     );
     return Semantics(
@@ -150,26 +154,6 @@ class MapMarker extends StatelessWidget {
           child: Opacity(opacity: dimmed ? 0.5 : 1, child: body),
         ),
       ),
-    );
-  }
-}
-
-/// The corner sign on a shelter outside Pasay (§2.4): an outward arrow on
-/// the shelter green, so the trip's length reads before the name does.
-class OutsidePasayBadge extends StatelessWidget {
-  const OutsidePasayBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(
-        color: context.pal.ok,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.background, width: 1.5),
-      ),
-      child: Icon(AppIcons.northEast, size: 9, color: AppColors.background),
     );
   }
 }

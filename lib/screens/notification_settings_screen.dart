@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
+import '../widgets/toast.dart';
 
 /// Notification settings — toggle emergency/neighborhood alerts on or off (which
 /// registers/unregisters this device with the backend) and send a test push.
@@ -50,21 +51,17 @@ class _NotificationSettingsScreenState
     try {
       final message = await _api.sendTestPush();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context).toast(message, ToastTone.success);
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).toast(e.message, ToastTone.error);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(t('Could not send a test notification.'))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).toast(t('Could not send a test notification.'), ToastTone.error);
       }
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -142,7 +139,7 @@ class _NotificationSettingsScreenState
             ),
           ),
           const SizedBox(width: 10),
-          Switch(value: _enabled, onChanged: _busy ? null : _toggle),
+          AppSwitch(value: _enabled, onChanged: _busy ? null : _toggle),
         ],
       ),
     );
@@ -151,6 +148,7 @@ class _NotificationSettingsScreenState
   Widget _testButton() => AppButton.secondary(
     t('Send test notification'),
     busy: _testing,
+    busyLabel: t('Sending…'),
     onPressed: (_enabled && !_testing) ? _sendTest : null,
   );
 

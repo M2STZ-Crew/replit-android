@@ -1,5 +1,5 @@
 name: replit
-description: "RepLiT — emergency reporting and response for Pasay City."
+description: "RepLiT — emergency reporting and response for Metro Manila."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -23,7 +23,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # The +1 here is only a placeholder: CI passes --build-number=<github run
 # number>, which is what becomes the Android versionCode. That has to rise on
 # every build or Android refuses the install, and a run number always does.
-version: 1.12.71+1
+version: 2.0.2+1
 
 environment:
   sdk: ^3.11.1

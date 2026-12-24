@@ -19,6 +19,7 @@ import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/toast.dart';
 
 /// "09 Submitting" from the REPLIT-OVERHAUL Figma — "Getting you help" — and
 /// the screen a resident stays on until the fire is out.
@@ -173,29 +174,23 @@ class ReportStatusScreen extends StatefulWidget {
     final report = ActiveReportStore.mine;
     if (report != null) {
       showOverMap(context, report);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'You already have a report in progress. It stays open until the '
-              'fire is out.',
-            ),
-          ),
+      messenger.toast(
+        t(
+          'You already have a report in progress. It stays open until the '
+          'fire is out.',
         ),
+        ToastTone.info,
       );
       return true;
     }
     if (ReportQueue.instance.pending.value.isNotEmpty) {
       AppNavBar.switchTo(context, AppTab.map);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'Your report is saved on this phone. It sends itself when the '
-              'signal is back.',
-            ),
-          ),
+      messenger.toast(
+        t(
+          'Your report is saved on this phone. It sends itself when the '
+          'signal is back.',
         ),
+        ToastTone.info,
       );
       return true;
     }
@@ -732,13 +727,16 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
     final pal = context.pal;
     // Figma draws the arc coral in both themes, on a faint track.
     final tone = _fireOut
-        ? pal.ok
+        ? pal.statusMark(pal.ok)
         : _refused
         ? pal.muted
         : AppColors.gradientStart;
     final k = size / 120;
     return Semantics(
-      label: '${(fraction * 100).round()} percent. $phase.',
+      label: t('{pct} percent. {phase}.', {
+        'pct': (fraction * 100).round(),
+        'phase': phase,
+      }),
       excludeSemantics: true,
       child: SizedBox(
         key: ReportStatusScreen.ringKey,
@@ -762,7 +760,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_fireOut)
-                      Icon(AppIcons.check, size: 30 * k, color: tone)
+                      AppIcon(AppIcons.check, size: 30 * k, color: tone)
                     else
                       Text(
                         '${(fraction * 100).round()}%',
@@ -795,26 +793,23 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
 }
 
 /// Figma's progress ring: a faint track and the arc from the top, round at
-/// both ends. [extent] of the box is the ring's outer edge: 108 of 120 for
-/// the big ring, all of it for the spinner.
+/// both ends, 108 across in its box of 120.
 class _RingPainter extends CustomPainter {
   const _RingPainter({
     required this.fraction,
     required this.stroke,
     required this.track,
     required this.tone,
-    this.extent = 0.9,
   });
 
   final double fraction;
   final double stroke;
   final Color track;
   final Color tone;
-  final double extent;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = size.shortestSide / 2 * extent - stroke / 2;
+    final r = size.shortestSide / 2 * 0.9 - stroke / 2;
     final c = size.center(Offset.zero);
     final paint = Paint()
       ..style = PaintingStyle.stroke
@@ -836,8 +831,7 @@ class _RingPainter extends CustomPainter {
       old.fraction != fraction ||
       old.stroke != stroke ||
       old.track != track ||
-      old.tone != tone ||
-      old.extent != extent;
+      old.tone != tone;
 }
 
 /// One step as the screen reads it.
@@ -871,15 +865,16 @@ class _StepRow extends StatelessWidget {
     final pal = context.pal;
     final later = state == _Step.later;
     final Widget marker = switch (state) {
+      // As Figma's Progress step draws one that stopped.
       _Step.done when refused => Container(
         width: 24,
         height: 24,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: pal.live.withValues(alpha: 0.14),
+          color: pal.failedSolid,
           shape: BoxShape.circle,
-          border: Border.all(color: pal.live, width: 1.5),
         ),
-        child: Icon(AppIcons.close, size: 16, color: pal.live),
+        child: AppIcon(AppIcons.close, size: 16, color: pal.onBackground),
       ),
       _Step.done => Container(
         width: 24,
@@ -888,12 +883,13 @@ class _StepRow extends StatelessWidget {
           color: pal.successSolid,
           shape: BoxShape.circle,
         ),
-        child: Icon(AppIcons.check, size: 16, color: pal.onBackground),
+        alignment: Alignment.center,
+        child: AppIcon(AppIcons.check, size: 16, color: pal.onBackground),
       ),
       _Step.now => const SizedBox(
         width: 24,
         height: 24,
-        child: Center(child: _Spinner()),
+        child: Center(child: Spinner()),
       ),
       _Step.later => Container(
         width: 24,
@@ -930,61 +926,6 @@ class _StepRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Figma's spinner, 20 across: a coral arc turning on a faint track, once
-/// every 900 ms; still under reduced motion, where the words carry it.
-class _Spinner extends StatefulWidget {
-  const _Spinner();
-
-  @override
-  State<_Spinner> createState() => _SpinnerState();
-}
-
-class _SpinnerState extends State<_Spinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.of(context).reduced) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _c,
-      child: SizedBox(
-        width: 20,
-        height: 20,
-        child: CustomPaint(
-          painter: _RingPainter(
-            fraction: 0.25,
-            stroke: 2.2,
-            extent: 1,
-            track: context.pal.isLight
-                ? const Color(0x1A17140F)
-                : const Color(0x1FFFFFFF),
-            tone: AppColors.gradientStart,
-          ),
-        ),
       ),
     );
   }

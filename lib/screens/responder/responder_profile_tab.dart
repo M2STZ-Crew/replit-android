@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../api/api_config.dart';
 import '../../app_version.dart';
 import '../../navigation/voice_guide.dart';
 import '../../sound/sound_cues.dart';
-import '../../theme.dart';
 import '../../updates/app_updates.dart';
+import '../../widgets/affiliate_registration_row.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
@@ -62,29 +60,6 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
   void _push(Widget screen) => Navigator.of(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => screen));
-
-  /// RES-13 "Affiliate registration": the Admin console's public
-  /// affiliation form, in the phone's browser.
-  Future<void> _registerAffiliate() async {
-    final url = Uri.parse(ApiConfig.affiliateRegisterUrl);
-    var opened = false;
-    try {
-      opened = await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // No browser to hand it to: say where it is instead.
-    }
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t('Could not open the page. Visit {url}.', {
-              'url': '${url.host}${url.path}',
-            }),
-          ),
-        ),
-      );
-    }
-  }
 
   /// RES-14 — what a responder may do. The server enforces every line.
   /// Verifying without going stays: the server allows it (Figma's list
@@ -147,7 +122,6 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
     final name =
         (_me['full_name'] as String?) ?? (_me['email'] as String?) ?? t('You');
     final agency = agencyLabel(widget.feed.agency);
@@ -190,7 +164,7 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                     subtitle: t(
                       'A longer alert when an incident asks for your agency',
                     ),
-                    trailing: Switch(
+                    trailing: AppSwitch(
                       value: _alarmOn ?? true,
                       onChanged: _alarmOn == null ? null : _setAlarm,
                     ),
@@ -206,7 +180,7 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                       leading: const IconPlate(AppIcons.route),
                       title: t('Voice directions'),
                       subtitle: t('Spoken turn-by-turn on runs'),
-                      trailing: Switch(
+                      trailing: AppSwitch(
                         value: on,
                         onChanged: (v) => _voice.setEnabled(v),
                       ),
@@ -218,13 +192,7 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                     leading: const IconPlate(AppIcons.explore),
                     title: t('Map rotation'),
                     subtitle: t('Heading-up while moving, compass when still'),
-                    trailing: RowValue(t('Hybrid'), color: pal.onBackground),
-                  ),
-                  gap,
-                  StaffAccountSection(
-                    api: widget.feed.api,
-                    me: _me,
-                    rowGap: 10,
+                    trailing: RowValue(t('Hybrid')),
                   ),
                   gap,
                   SectionHeader(t('More')),
@@ -237,15 +205,7 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                     onTap: () => _push(_capabilities()),
                   ),
                   gap,
-                  ListRow(
-                    leading: const IconPlate(AppIcons.openInNew),
-                    title: t('Affiliate registration'),
-                    subtitle: t(
-                      'Register a new organisation — opens in your browser',
-                    ),
-                    chevron: true,
-                    onTap: _registerAffiliate,
-                  ),
+                  const AffiliateRegistrationRow(),
                   if (AppUpdates.supported) ...[
                     gap,
                     ListRow(
@@ -260,6 +220,12 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                       onTap: () => showUpdateSheet(context),
                     ),
                   ],
+                  gap,
+                  StaffAccountSection(
+                    api: widget.feed.api,
+                    me: _me,
+                    rowGap: 10,
+                  ),
                   gap,
                   // Figma's low-emphasis Text button, at the start.
                   Align(

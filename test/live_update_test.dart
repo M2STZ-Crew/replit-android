@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:replit/api/session.dart';
 import 'package:replit/models/active_report.dart';
 import 'package:replit/screens/live_update_screen.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/map_marker.dart';
 
 /// "10 Live tracking": the resident's own incident, followed live.
 void main() {
@@ -161,6 +163,27 @@ void main() {
       expect(find.textContaining('STAND DOWN'), findsNothing);
     });
   }
+
+  // Figma CIT-09: before any truck moves there is nothing else to frame, and
+  // the fire was left under the sheet (v2.0.2).
+  testWidgets('the fire opens between the banner and the sheet', (
+    tester,
+  ) async {
+    await pump(tester, api());
+    final fire = find.byWidgetPredicate(
+      (w) => w is MapMarker && w.kind == MapMarkerKind.incident,
+    );
+    final banner = tester.getRect(find.text('YOUR REPORT IS LIVE'));
+    final sheet = tester.getRect(find.text('STATUS'));
+    // Over the dot of where it was reported, which with one report is the
+    // same place.
+    expect(
+      tester.widget<MarkerLayer>(find.byType(MarkerLayer).first).markers.last,
+      isA<Marker>().having((m) => m.child, 'child', isA<MapMarker>()),
+    );
+    expect(tester.getRect(fire).top, greaterThan(banner.bottom));
+    expect(tester.getRect(fire).bottom, lessThan(sheet.top - 24));
+  });
 
   testWidgets('more help lists only what was not asked for', (tester) async {
     await pump(tester, api());

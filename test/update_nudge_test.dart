@@ -85,6 +85,9 @@ void main() {
     expect(isNewerVersion('1.13.0', than: '1.12.99'), isTrue);
     expect(isNewerVersion('1.12.100', than: '1.12.99'), isTrue);
     expect(isNewerVersion('2.0', than: '1.99.99'), isTrue);
+    // Version 2, the new design, follows 1.12.71 (24 Dec 2026).
+    expect(isNewerVersion('2.0.2', than: '1.12.71'), isTrue);
+    expect(isNewerVersion('1.12.71', than: '2.0.2'), isFalse);
     expect(isNewerVersion('1.12.31+60', than: '1.12.31'), isFalse);
     expect(isNewerVersion('1.12.31', than: ''), isFalse);
     expect(isNewerVersion('soon', than: '1.12.30'), isFalse);

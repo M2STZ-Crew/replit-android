@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/ciar.dart';
 import '../models/field_ops.dart';
 import '../models/runs.dart';
 import 'account_freeze.dart';
@@ -1359,12 +1360,27 @@ class ApiClient {
     return _decode(resp);
   }
 
-  /// File the Post-Incident Report (team captain, Master Context v10 §2.5):
-  /// POST /incidents/{id}/post-incident-report. Single submit — the report and
-  /// the incident's close commit together, and a filed report cannot be edited.
+  /// What is already on record for my team's report — the water its units
+  /// recorded, the organisations that came: GET
+  /// /incidents/{id}/post-incident-report/prefill (captains; v1.12.57).
+  Future<Map<String, dynamic>> getPostIncidentPrefill(String id) async {
+    final resp = await _client.get(
+      Uri.parse(
+        '${ApiConfig.baseUrl}/incidents/$id/post-incident-report/prefill',
+      ),
+      headers: _auth,
+    );
+    return _decode(resp);
+  }
+
+  /// Send the Post-Incident Report (team captain, Master Context v10 §2.5):
+  /// POST /incidents/{id}/post-incident-report. Single submit — a sent report
+  /// cannot be edited. The last team's report starts the CIAR, and the
+  /// incident closes when that is attached (v1.12.57).
   ///
-  /// Everything here was picked on the form, not typed. [units] items are
-  /// {name, type?, equipment_id?}; [roster] items are {name, user_id?}.
+  /// [units] items are {name, type?, equipment_id?}; [roster] items are
+  /// {name, role?, user_id?}; [waterUsed] and [backupArrived] are as
+  /// [getPostIncidentPrefill] gives them. Answers with the report on record.
   Future<Map<String, dynamic>> filePostIncidentReport(
     String id, {
     DateTime? incidentAt,
@@ -1374,6 +1390,10 @@ class ApiClient {
     String? driverUserId,
     required List<Map<String, dynamic>> roster,
     required List<String> equipmentTaken,
+    List<String> smokeColours = const [],
+    List<String> sceneSigns = const [],
+    List<Map<String, dynamic>> waterUsed = const [],
+    List<Map<String, dynamic>> backupArrived = const [],
     String? notes,
     bool falseAlarm = false,
     String? falseAlarmNote,
@@ -1402,7 +1422,11 @@ class ApiClient {
         'driver_user_id': ?driverUserId,
         'roster': roster,
         'equipment_taken': equipmentTaken,
-        // The captain's own words; the AI summary reads them.
+        'smoke_colours': smokeColours,
+        'scene_signs': sceneSigns,
+        'water_used': waterUsed,
+        'backup_arrived': backupArrived,
+        // The narrative, in the captain's own words.
         'notes': ?notes,
         // v11 §2.5.3: the team reached the scene and found nothing. The server
         // requires the reason whenever the flag is set.
@@ -1474,12 +1498,14 @@ class ApiClient {
   /// Create a responder account: POST /team/responders. Returns
   /// {responder, email, personal_email, invite_email_sent, detail}: with
   /// [personalEmail] the link to set the password goes there (the 6 November
-  /// list). Without one, a temporary_password, only this once.
+  /// list). Without one, a temporary_password, only this once. [title] is what
+  /// they do on the team: "Driver" (backend v1.12.57).
   Future<Map<String, dynamic>> createResponder({
     required String firstName,
     required String lastName,
     String? personalEmail,
     String? mobile,
+    String? title,
   }) async {
     final resp = await _client.post(
       Uri.parse('${ApiConfig.baseUrl}/team/responders'),
@@ -1489,6 +1515,7 @@ class ApiClient {
         'last_name': lastName,
         'personal_email': ?personalEmail,
         'mobile': ?mobile,
+        'title': ?title,
       }),
     );
     return _decode(resp);
@@ -1538,11 +1565,22 @@ class ApiClient {
     return _decode(resp);
   }
 
+  /// A fire's CIAR, or where it stands: GET /incidents/{id}/ciar (v1.12.57).
+  /// For the teams that took part. Opening one that is due starts it.
+  Future<Ciar> getCiar(String id) async {
+    final resp = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$id/ciar'),
+      headers: _auth,
+    );
+    return Ciar.fromJson(_decode(resp));
+  }
+
   // ---- AI summaries (coordinator, v1.12.5) ----------------------------------
 
-  /// Every incident a team filed a report for, newest first, each with its
-  /// newest AI summary and a `state` — ready, writing (the server is writing
-  /// it; refresh shortly) or unavailable (no AI key): GET /ai-summaries.
+  /// Every incident a team sent a report for, newest first, each with the
+  /// summary its CIAR ends with and a `state` — ready, waiting (another team
+  /// still has to send its report), writing (refresh shortly) or unavailable
+  /// (no AI key): GET /ai-summaries.
   Future<List<dynamic>> getAiSummaries() async {
     final resp = await _client.get(
       Uri.parse('${ApiConfig.baseUrl}/ai-summaries'),
@@ -1563,7 +1601,8 @@ class ApiClient {
     return Uri.parse('${ApiConfig.baseUrl}${_decode(resp)['path']}');
   }
 
-  /// A filed Post-Incident Report: GET /incidents/{id}/post-incident-report.
+  /// My team's Post-Incident Report once it is sent, else the first one that
+  /// was; a 404 while there is none: GET /incidents/{id}/post-incident-report.
   Future<Map<String, dynamic>> getPostIncidentReport(String id) async {
     final resp = await _client.get(
       Uri.parse('${ApiConfig.baseUrl}/incidents/$id/post-incident-report'),
@@ -1598,7 +1637,10 @@ class ApiClient {
       headers: _auth,
     );
     if (resp.statusCode >= 400) {
-      throw ApiException(resp.statusCode, 'Failed to load $layer.');
+      throw ApiException(
+        resp.statusCode,
+        t('Could not load {layer}.', {'layer': layer.replaceAll('-', ' ')}),
+      );
     }
     final rows = jsonDecode(resp.body) as List<dynamic>;
     ApiCache.instance.put(ApiCache.mapLayer(layer), rows);
@@ -1800,7 +1842,7 @@ class ApiClient {
         ),
         _ =>
           (body['message'] as String?) ??
-              'Request failed (${resp.statusCode}).',
+              t('Request failed ({code}).', {'code': resp.statusCode}),
       };
       final details = body['details'] is Map<String, dynamic>
           ? body['details'] as Map<String, dynamic>
