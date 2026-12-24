@@ -14,6 +14,7 @@ library;
 import '../i18n/i18n.dart';
 import 'area_view.dart';
 import 'field_ops.dart';
+import 'runs.dart' show manilaTime;
 
 /// One line of a part: "Fire out confirmed", "10:11:02 PM".
 class CiarRow {
@@ -336,6 +337,11 @@ String? ciarSub(String? sub) {
   if (more != null) return t('and {count} more reports', {'count': more[1]});
   return sub;
 }
+
+/// When something on record happened, in Philippine time wherever the phone is
+/// set, as the record's own lines and its PDF have it.
+String recordMoment(DateTime at, {DateTime? now}) =>
+    momentText(manilaTime(at), now: manilaTime(now ?? DateTime.now()));
 
 /// "10:26 PM" today, "28 Nov, 10:26 PM" on another day, with the year of
 /// another one.

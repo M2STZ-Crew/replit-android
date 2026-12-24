@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:replit/api/api_cache.dart';
 import 'package:replit/api/live_hub.dart';
 import 'package:replit/location/last_place.dart';
+import 'package:replit/screens/splash_screen.dart';
 import 'package:replit/widgets/you_are_here.dart';
 
 /// Runs before every test file.
@@ -22,12 +23,19 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   LiveHub.instance = LiveHub(connect: (_, _) async => _SilentWire());
   MapLocationSource.positions = () => const Stream.empty();
   MapLocationSource.headings = () => const Stream.empty();
+  // The splash hands over by the test's clock, however slow the machine is.
+  SplashScreen.stopwatch = _StoppedWatch.new;
   // Every test starts with no answers kept from the one before (ApiCache).
   setUp(ApiCache.instance.reset);
   // ...and as a phone that has never had a fix: the map starts on Pasay
   // unless a test gives it a last spot (LastPlace).
   setUp(LastPlace.reset);
   await testMain();
+}
+
+class _StoppedWatch extends Stopwatch {
+  @override
+  void start() {}
 }
 
 class _SilentWire implements LiveWire {

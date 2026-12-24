@@ -120,7 +120,7 @@ class _IncidentRecordScreenState extends State<IncidentRecordScreen> {
               subtitle: locked == null
                   ? null
                   : t('Locked {time} · read only', {
-                      'time': momentText(locked),
+                      'time': recordMoment(locked),
                     }),
             ),
             Expanded(
@@ -184,7 +184,7 @@ class _IncidentRecordScreenState extends State<IncidentRecordScreen> {
         tone: AlertTone.warning,
         title: switch (c.at) {
           final at? => t('Correction on record · {time}', {
-            'time': momentText(at),
+            'time': recordMoment(at),
           }),
           null => t('Correction on record'),
         },
@@ -277,7 +277,7 @@ class CiarPartScreen extends StatelessWidget {
                   ? t('Part {numeral}', {'numeral': part.numeral})
                   : t('Part {numeral} · Locked {time}', {
                       'numeral': part.numeral,
-                      'time': momentText(locked),
+                      'time': recordMoment(locked),
                     }),
             ),
             Expanded(

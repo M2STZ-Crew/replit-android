@@ -55,23 +55,29 @@ void main() {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
+  /// That time of the evening of 28 November on this machine's own clock, as
+  /// the server sends it. The form shows its times by the phone's clock, so
+  /// they read the same in any time zone (GitHub's builds run on UTC).
+  String tonight(int hour, int minute, [int second = 0]) =>
+      DateTime(2026, 11, 28, hour, minute, second).toUtc().toIso8601String();
+
   final incident = <String, dynamic>{
     'id': 'a4',
     'designation': 'Near Example Street',
     'status': 'post_incident_report',
-    'reported_at': '2026-11-28T13:38:51Z',
-    'arrived_at': '2026-11-28T13:49:40Z',
-    'resolved_at': '2026-11-28T14:11:02Z',
+    'reported_at': tonight(21, 38, 51),
+    'arrived_at': tonight(21, 49, 40),
+    'resolved_at': tonight(22, 11, 2),
     'fire_type': 'structural',
     'fire_subtype': 'residential',
-    'fire_type_set_at': '2026-11-28T13:50:10Z',
+    'fire_type_set_at': tonight(21, 50, 10),
     'fire_type_set_by_name': 'Ramon Dizon',
     'fire_type_set_by': 'u9',
     'fire_type_org_id': 'o1',
     'fire_type_org_name': 'Example Fire Volunteers',
   };
 
-  const prefill = {
+  final prefill = {
     'water_used': [
       {
         'source_type': 'hydrant',
@@ -80,7 +86,7 @@ void main() {
         'before_pct': 80,
         'after_pct': 20,
         'recorded_by': 'J. Pineda',
-        'recorded_at': '2026-11-28T14:02:00Z',
+        'recorded_at': tonight(22, 2),
       },
     ],
     'backup': [
@@ -107,7 +113,7 @@ void main() {
     for (var i = 1; i <= 8; i++) {'id': 'x$i', 'full_name': 'Member $i'},
   ];
 
-  const dispatches = [
+  final dispatches = [
     {
       'id': 'd1',
       'responder_id': 'u1',
@@ -115,7 +121,7 @@ void main() {
       'status': 'completed',
       'vehicle_name': 'Apollo',
       'crew_role': 'Driver',
-      'dispatched_at': '2026-11-28T13:43:00Z',
+      'dispatched_at': tonight(21, 43),
     },
     {
       'id': 'd2',
@@ -124,7 +130,7 @@ void main() {
       'status': 'completed',
       'vehicle_name': 'Apollo',
       'crew_role': 'nozzle',
-      'dispatched_at': '2026-11-28T13:44:00Z',
+      'dispatched_at': tonight(21, 44),
     },
   ];
 
@@ -309,7 +315,7 @@ void main() {
           'before_pct': 80,
           'after_pct': 20,
           'recorded_by': 'J. Pineda',
-          'recorded_at': '2026-11-28T14:02:00.000Z',
+          'recorded_at': tonight(22, 2),
         },
       ]);
       expect(posted!['backup_arrived'], [
@@ -740,6 +746,18 @@ void main() {
         momentText(DateTime(2025, 11, 27, 22, 26), now: now),
         '27 Nov 2025, 10:26 PM',
       );
+    });
+
+    test('what is on record keeps Philippine time on any phone', () {
+      // 5:30 PM UTC on the 27th is 1:30 AM on the 28th in the Philippines.
+      final at = DateTime.utc(2026, 11, 27, 17, 30);
+      final thatDay = DateTime.utc(2026, 11, 28, 4);
+      final theNext = DateTime.utc(2026, 11, 28, 17);
+      for (final read in [at, at.toLocal()]) {
+        expect(recordMoment(read, now: thatDay), '1:30 AM');
+        expect(recordMoment(read, now: thatDay.toLocal()), '1:30 AM');
+        expect(recordMoment(read, now: theNext), '28 Nov, 1:30 AM');
+      }
     });
 
     test('equipment is counted', () {
