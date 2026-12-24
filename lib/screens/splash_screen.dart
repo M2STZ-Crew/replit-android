@@ -43,6 +43,12 @@ class SplashScreen extends StatefulWidget {
   /// flashed: trigger, then at least 0.8 s of loading.
   static const Duration shownAtLeast = Duration(milliseconds: 1400);
 
+  /// What tells how long the splash has been up. Tests put one here that
+  /// stands still: their timers run on a clock of their own, and the real one
+  /// of a slow machine runs ahead of it.
+  @visibleForTesting
+  static Stopwatch Function() stopwatch = Stopwatch.new;
+
   /// From the foot of the screen to the foot of the status line: the
   /// reference's 58 on its 874-high phone. Never closer than 24 above a home
   /// indicator or navigation bar.
@@ -61,7 +67,7 @@ class _SplashScreenState extends State<SplashScreen>
   );
 
   late final ApiClient _api = widget.api ?? ApiClient();
-  final Stopwatch _shown = Stopwatch()..start();
+  final Stopwatch _shown = SplashScreen.stopwatch()..start();
   Timer? _trigger;
   Timer? _slowTimer;
 

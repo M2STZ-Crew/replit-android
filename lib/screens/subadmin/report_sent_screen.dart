@@ -130,7 +130,7 @@ class _ReportSentScreenState extends State<ReportSentScreen> {
                         noAiKey: ciar.noAiKey,
                         waitingOn: ciar.waitingOn,
                         lockedAt: switch (ciar.lockedAt) {
-                          final at? => momentText(at),
+                          final at? => recordMoment(at),
                           null => null,
                         },
                         onView: _view,
@@ -161,9 +161,9 @@ class _ReportSentScreenState extends State<ReportSentScreen> {
     final sent =
         parseTime(widget.report?['submitted_at']) ?? ciar?.reportSentAt;
     final subtitle = closed && locked != null
-        ? t('CIAR attached {time}', {'time': momentText(locked)})
+        ? t('CIAR attached {time}', {'time': recordMoment(locked)})
         : [
-            if (sent != null) t('Sent {time}', {'time': momentText(sent)}),
+            if (sent != null) t('Sent {time}', {'time': recordMoment(sent)}),
             ?(ciar?.fireType ?? area?.fireType)?.label,
           ].join(' · ');
     Widget header(String eyebrow) => DetailHeader(

@@ -27,7 +27,8 @@ answers or passes on, water levels), which must be live first.
 - **Incident record**: the CIAR in its six parts, five built from the
   records and the sixth written by AI, read only, with any correction an
   Admin added shown above it, and the PDF. Incident records lists every fire
-  and where its CIAR stands.
+  and where its CIAR stands. Its dates are in Philippine time whatever the
+  phone is set to, as the record's own lines are.
 - **Responders** (COO-22): who is active, who has not signed in yet and who
   is deactivated, with who is on a run. Adding one asks for a first name and
   a surname, and shows the sign-in address made from them; the first password

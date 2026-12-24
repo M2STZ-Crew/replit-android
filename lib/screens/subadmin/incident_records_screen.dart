@@ -6,6 +6,7 @@ import '../../api/api_client.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../models/area_view.dart';
+import '../../models/runs.dart' show manilaTime;
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
@@ -188,8 +189,10 @@ class _RecordRow extends StatelessWidget {
       ),
       _ => (const IconPlate(AppIcons.description), t('No CIAR')),
     };
-    final at =
+    final reported =
         parseTime(item['reported_at']) ?? parseTime(item['last_filed_at']);
+    // The Philippine day, as on the record itself.
+    final at = reported == null ? null : manilaTime(reported);
     final teams = [
       for (final team in (item['teams'] as List?) ?? const [])
         if (team is String && team.isNotEmpty) team,
