@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../alerts/touch.dart';
 import '../../api/api_client.dart';
 import '../../i18n/i18n.dart';
 import '../../models/area_view.dart';
@@ -143,6 +144,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
         photoBytes: _photo,
       );
       if (!mounted) return;
+      Touch.sent();
       setState(() {
         _sending = false;
         _sent =
@@ -271,7 +273,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
                         label: t(c.label),
                         selected: _category == c,
                         onTap: _sending
-                            ? () {}
+                            ? null
                             : () => setState(() => _category = c),
                       ),
                   ],

@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../models/coordinator_powers.dart';
-import '../../theme.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
+import '../../widgets/glide_rows.dart';
 import '../bfp/bfp_alarm_requests_screen.dart';
 import '../responder/responder_status.dart';
 import '../subadmin/post_incident_report_screen.dart';
@@ -34,6 +35,12 @@ class QueueTab extends StatefulWidget {
 
 class _QueueTabState extends State<QueueTab> {
   QueueSegment _segment = QueueSegment.decide;
+
+  /// What is new in each part, seen or not (v2.0.9): it glows when its part
+  /// is next opened.
+  final Map<QueueSegment, Arrivals> _news = {
+    for (final s in QueueSegment.values) s: Arrivals(),
+  };
 
   CoordinatorFeed get _feed => widget.feed;
   CoordinatorPowers get _powers => CoordinatorPowers.of(_feed.me);
@@ -175,28 +182,50 @@ class _QueueTabState extends State<QueueTab> {
             QueueSegment.active => _activeList(),
             QueueSegment.file => _fileList(),
           };
-    return RefreshIndicator(
-      color: context.pal.accent,
+    for (final s in QueueSegment.values) {
+      _news[s]!.tell(_feed.loaded ? _idsOf(s) : null);
+    }
+    return PullToRefresh(
       onRefresh: _feed.load,
       child: ScrollFade(
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            24,
-            4,
-            24,
-            MediaQuery.paddingOf(context).bottom + kScrollFadeEndPadding,
-          ),
-          children: [
-            for (final (i, child) in children.indexed) ...[
-              if (i > 0) const SizedBox(height: 12),
-              child,
+        child: GlideRows(
+          key: ValueKey(_segment),
+          ids: _feed.loaded ? _idsOf(_segment) : null,
+          arrivals: _news[_segment],
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              MediaQuery.paddingOf(context).bottom + kScrollFadeEndPadding,
+            ),
+            addRepaintBoundaries: false,
+            children: [
+              for (final (i, child) in children.indexed) ...[
+                if (i > 0) const SizedBox(height: 12),
+                child,
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+
+  /// The rows of a part that can be new, as [GlideRow] knows them.
+  List<Object> _idsOf(QueueSegment s) => switch (s) {
+    QueueSegment.decide => [
+      if (_feed.alarmAsks.isNotEmpty) _askId(_feed.alarmAsks.first),
+      for (final o in _feed.overlaps.take(1)) _overlapId(o),
+      for (final a in _feed.toDecide) a.id,
+    ],
+    QueueSegment.active => [for (final a in _feed.active) a.id],
+    QueueSegment.file => [for (final a in _feed.owed) a.id],
+  };
+
+  static Object _askId(AlarmRequest ask) => ('ask', ask.id);
+  static Object _overlapId(Map<String, dynamic> o) => ('overlap', o['id']);
 
   String _areas(int n) =>
       n == 1 ? t('1 incident') : t('{n} incidents', {'n': n});
@@ -204,8 +233,13 @@ class _QueueTabState extends State<QueueTab> {
   List<Widget> _decideList() {
     final areas = _feed.toDecide;
     return [
-      if (_feed.alarmAsks.isNotEmpty) _alarmAlert(_feed.alarmAsks),
-      for (final o in _feed.overlaps.take(1)) _overlapAlert(o),
+      if (_feed.alarmAsks.isNotEmpty)
+        GlideRow(
+          id: _askId(_feed.alarmAsks.first),
+          child: _alarmAlert(_feed.alarmAsks),
+        ),
+      for (final o in _feed.overlaps.take(1))
+        GlideRow(id: _overlapId(o), child: _overlapAlert(o)),
       if (areas.isEmpty)
         // Figma COO-01 Empty.
         EmptyState(
@@ -214,7 +248,10 @@ class _QueueTabState extends State<QueueTab> {
           body: t('New incidents for your agency appear here.'),
         )
       else ...[
-        SectionHeader(t('Waiting on you'), meta: _areas(areas.length)),
+        GlideRow(
+          id: 'waiting',
+          child: SectionHeader(t('Waiting on you'), meta: _areas(areas.length)),
+        ),
         for (final (i, a) in areas.indexed)
           _card(
             a,
@@ -225,19 +262,19 @@ class _QueueTabState extends State<QueueTab> {
             facts: true,
           ),
       ],
-      if (_powers.rejects)
-        InlineAlert(
-          body: t('Only Fire Volunteer and BFP coordinators can reject.'),
-        )
-      else
-        // 06 · C01P: a PNP Coordinator's queue.
-        InlineAlert(
-          body: t(
-            'These incidents asked for {_askedWord}. Only Fire Volunteer and '
-            'BFP coordinators can reject.',
-            {'_askedWord': _askedWord},
-          ),
+      GlideRow(
+        id: 'rule',
+        child: InlineAlert(
+          body: _powers.rejects
+              ? t('Only Fire Volunteer and BFP coordinators can reject.')
+              // 06 · C01P: a PNP Coordinator's queue.
+              : t(
+                  'These incidents asked for {_askedWord}. Only Fire Volunteer '
+                  'and BFP coordinators can reject.',
+                  {'_askedWord': _askedWord},
+                ),
         ),
+      ),
     ];
   }
 
@@ -305,7 +342,10 @@ class _QueueTabState extends State<QueueTab> {
           body: t('Accepted incidents show here until the fire is out.'),
         ),
       if (ground.isNotEmpty) ...[
-        SectionHeader(t('On the ground'), meta: _areas(ground.length)),
+        GlideRow(
+          id: 'ground',
+          child: SectionHeader(t('On the ground'), meta: _areas(ground.length)),
+        ),
         for (final a in ground)
           _card(
             a,
@@ -316,9 +356,12 @@ class _QueueTabState extends State<QueueTab> {
           ),
       ],
       if (nobody.isNotEmpty) ...[
-        SectionHeader(
-          t('Accepted, nobody going yet'),
-          meta: _areas(nobody.length),
+        GlideRow(
+          id: 'nobody',
+          child: SectionHeader(
+            t('Accepted, nobody going yet'),
+            meta: _areas(nobody.length),
+          ),
         ),
         for (final a in nobody)
           _card(
@@ -329,7 +372,10 @@ class _QueueTabState extends State<QueueTab> {
             note: _acceptedNote(a),
           ),
       ],
-      InlineAlert(body: t('Only staff see who accepted.')),
+      GlideRow(
+        id: 'rule',
+        child: InlineAlert(body: t('Only staff see who accepted.')),
+      ),
     ];
   }
 
@@ -417,25 +463,28 @@ class _QueueTabState extends State<QueueTab> {
     String? note,
   }) {
     final reported = a.reportedAt;
-    return AreaPlace(
-      area: a,
-      builder: (context, place) => AreaCard(
-        status: a.status,
-        alarm: a.alarm,
-        agency: _feed.agency ?? 'fire_volunteer',
-        title: t('Fire report'),
-        place: cardPlace(a, place),
-        facts: facts
-            ? [
-                (t('Reports'), '${a.reports}'),
-                (t('Confidence'), a.confidence),
-                (t('Reported'), reported == null ? '—' : agoText(reported)),
-              ]
-            : const [],
-        note: note,
-        action: action,
-        onTap: onTap,
-        emphasis: emphasis,
+    return GlideRow(
+      id: a.id,
+      child: AreaPlace(
+        area: a,
+        builder: (context, place) => AreaCard(
+          status: a.status,
+          alarm: a.alarm,
+          agency: _feed.agency ?? 'fire_volunteer',
+          title: t('Fire report'),
+          place: cardPlace(a, place),
+          facts: facts
+              ? [
+                  (t('Reports'), '${a.reports}'),
+                  (t('Confidence'), a.confidence),
+                  (t('Reported'), reported == null ? '—' : agoText(reported)),
+                ]
+              : const [],
+          note: note,
+          action: action,
+          onTap: onTap,
+          emphasis: emphasis,
+        ),
       ),
     );
   }

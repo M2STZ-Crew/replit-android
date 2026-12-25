@@ -13,6 +13,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/field_ops.dart' show ChoiceRow;
 import '../../widgets/map_layer_gate.dart';
 import '../../widgets/map_layers.dart';
@@ -241,7 +242,14 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
     final needsName = _kind == WaterKind.water;
     return [
       if (_refusal case final why?) ...[
-        InlineAlert(tone: AlertTone.danger, title: t('Not sent'), body: why),
+        FeltProblem(
+          why,
+          child: InlineAlert(
+            tone: AlertTone.danger,
+            title: t('Not sent'),
+            body: why,
+          ),
+        ),
         gap,
       ],
       SectionHeader(t('Type'), meta: t('Required')),

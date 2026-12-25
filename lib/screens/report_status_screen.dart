@@ -59,6 +59,7 @@ class ReportStatusScreen extends StatefulWidget {
     this.status,
     this.api,
     this.practice = false,
+    this.justSent = false,
   });
 
   /// The screen for a report in progress.
@@ -67,6 +68,7 @@ class ReportStatusScreen extends StatefulWidget {
     Key? key,
     String? status,
     ApiClient? api,
+    bool justSent = false,
   }) : this(
          key: key,
          designation: report.designation,
@@ -79,6 +81,7 @@ class ReportStatusScreen extends StatefulWidget {
          selectedAgencies: report.agencies,
          status: status,
          api: api,
+         justSent: justSent,
        );
 
   final String designation;
@@ -101,6 +104,10 @@ class ReportStatusScreen extends StatefulWidget {
   /// and nothing on it leads anywhere real.
   final bool practice;
 
+  /// Straight from "Send report": the circle fills from nothing and the first
+  /// steps tick themselves off, one after the other (v2.0.9).
+  final bool justSent;
+
   static int _showing = 0;
 
   /// A status heard elsewhere (Track It Live) for the screen on the stack.
@@ -116,9 +123,15 @@ class ReportStatusScreen extends StatefulWidget {
     ActiveReport report, {
     String? status,
     ApiClient? api,
+    bool justSent = false,
   }) => MaterialPageRoute(
     settings: const RouteSettings(name: routeName),
-    builder: (_) => ReportStatusScreen.of(report, status: status, api: api),
+    builder: (_) => ReportStatusScreen.of(
+      report,
+      status: status,
+      api: api,
+      justSent: justSent,
+    ),
   );
 
   /// "Getting you help" for the LIT tutorial's practice report.
@@ -132,6 +145,7 @@ class ReportStatusScreen extends StatefulWidget {
       lng: lng,
       submittedAt: DateTime.now(),
       practice: true,
+      justSent: true,
     ),
   );
 
@@ -196,10 +210,14 @@ class ReportStatusScreen extends StatefulWidget {
 
   /// The report with only the map under it, so Back is the map — never the
   /// SOS dial or the form it was sent from.
-  static void showOverMap(BuildContext context, ActiveReport report) {
+  static void showOverMap(
+    BuildContext context,
+    ActiveReport report, {
+    bool justSent = false,
+  }) {
     final nav = Navigator.of(context);
     AppNavBar.switchTo(context, AppTab.map);
-    nav.push(route(report));
+    nav.push(route(report, justSent: justSent));
   }
 
   /// The percentage circle, for tests.
@@ -696,6 +714,9 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
             },
             refused: _refused && i == current,
             pad: pad,
+            // The three that are done as the page opens; a later one when
+            // it is reached.
+            tickAt: widget.justSent && i < 3 ? i : null,
           ),
         ],
       ],
@@ -736,7 +757,19 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
   /// The ring, [size] across (120 in Figma's CIT-08): how far the report
   /// has come, and the stage it is at, named under the figure when the ring
   /// is big enough to hold it (the steps name it too).
-  Widget _ring(double fraction, String phase, double size) {
+  ///
+  /// It fills and counts up to a new stage rather than jumping there.
+  Widget _ring(double fraction, String phase, double size) =>
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: widget.justSent ? 0 : fraction, end: fraction),
+        duration: Motion.of(context).reduced ? Duration.zero : _filling,
+        curve: Motion.standard,
+        builder: (context, shown, _) => _ringAt(shown, fraction, phase, size),
+      );
+
+  static const Duration _filling = Duration(milliseconds: 1100);
+
+  Widget _ringAt(double shown, double fraction, String phase, double size) {
     final pal = context.pal;
     // Figma draws the arc coral in both themes, on a faint track.
     final tone = _fireOut
@@ -757,7 +790,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         height: size,
         child: CustomPaint(
           painter: _RingPainter(
-            fraction: fraction,
+            fraction: shown,
             stroke: 3.75 * k,
             track: pal.isLight
                 ? const Color(0x0F17140F)
@@ -773,10 +806,17 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_fireOut)
-                      AppIcon(AppIcons.check, size: 30 * k, color: tone)
+                      _Pop(
+                        from: widget.status == null,
+                        child: AppIcon(
+                          AppIcons.check,
+                          size: 30 * k,
+                          color: tone,
+                        ),
+                      )
                     else
                       Text(
-                        '${(fraction * 100).round()}%',
+                        '${(shown * 100).round()}%',
                         style: context.type.numeralXl.copyWith(
                           fontSize: 25.5 * k,
                           letterSpacing: -1.2 * k,
@@ -847,6 +887,42 @@ class _RingPainter extends CustomPainter {
       old.tone != tone;
 }
 
+/// Its child, popped up from nothing when it is new ([from]).
+class _Pop extends StatelessWidget {
+  const _Pop({required this.child, this.from = true, this.after = 0});
+
+  final Widget child;
+  final bool from;
+
+  /// How far into [_whole] it waits its turn, 0 to 1.
+  final double after;
+
+  static const Duration _whole = Duration(milliseconds: 1100);
+
+  @override
+  Widget build(BuildContext context) {
+    final whole = Motion.of(context).reduced || !from
+        ? Duration.zero
+        : after == 0
+        ? const Duration(milliseconds: 380)
+        : _whole;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: whole,
+      curve: after == 0
+          ? Curves.easeOutBack
+          : Interval(
+              after,
+              math.min(1, after + 0.35),
+              curve: Curves.easeOutBack,
+            ),
+      builder: (context, size, child) =>
+          Transform.scale(scale: size, child: child),
+      child: child,
+    );
+  }
+}
+
 /// One step as the screen reads it.
 typedef _StepInfo = ({_Step state, String title, String line});
 
@@ -861,6 +937,7 @@ class _StepRow extends StatelessWidget {
     required this.line,
     this.refused = false,
     this.pad = 10,
+    this.tickAt,
   });
 
   final _Step state;
@@ -872,6 +949,10 @@ class _StepRow extends StatelessWidget {
 
   /// Above and below the row: 10 on a tall phone, as in the frame.
   final double pad;
+
+  /// Its place among the steps that tick themselves off as the page opens;
+  /// null for one that is done already.
+  final int? tickAt;
 
   @override
   Widget build(BuildContext context) {
@@ -918,7 +999,25 @@ class _StepRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(child: marker),
+          // A step reached while the page is open ticks itself off: its
+          // check pops up where the spinner was.
+          ExcludeSemantics(
+            child: AnimatedSwitcher(
+              duration: Motion.of(context).reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 380),
+              switchInCurve: Curves.easeOutBack,
+              switchOutCurve: const Threshold(0.99),
+              transitionBuilder: (child, shown) =>
+                  ScaleTransition(scale: shown, child: child),
+              child: KeyedSubtree(
+                key: ValueKey((state, refused)),
+                child: tickAt == null
+                    ? marker
+                    : _Pop(after: 0.12 + 0.2 * tickAt!, child: marker),
+              ),
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

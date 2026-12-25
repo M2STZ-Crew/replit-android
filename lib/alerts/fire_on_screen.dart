@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../api/push_service.dart';
 import '../widgets/toast.dart';
 
-/// What an alert about a fire says. [urgent] is told in red, with a flame.
-typedef FireNews = ({String title, String body, bool urgent});
+/// What an alert about a fire says. [urgent] is told in red, with a flame;
+/// [type] is the push's own word for it ("incident_new").
+typedef FireNews = ({String title, String body, bool urgent, String? type});
 
 /// A page about one fire (v2.0.6).
 ///
@@ -16,6 +17,14 @@ typedef FireNews = ({String title, String body, bool urgent});
 /// ([PushService.tell]).
 mixin ShowsFire<T extends StatefulWidget> on State<T> {
   static final List<ShowsFire> _open = [];
+  static final Set<String> _shown = {};
+
+  /// Whether a page about [areaId] has been opened since the app was: what a
+  /// map's card says of it is known then (v2.0.9).
+  static bool wasShown(String areaId) => _shown.contains(areaId);
+
+  @visibleForTesting
+  static void forget() => _shown.clear();
 
   /// The incident this page is about; null while it has none.
   String? get fireShown;
@@ -31,6 +40,7 @@ mixin ShowsFire<T extends StatefulWidget> on State<T> {
     // A message that was up as the page opened has nothing to add to it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(inFront(fireShown), this)) return;
+      _shown.add(fireShown!);
       PushService.messengerKey.currentState?.dropAlert(fireShown!);
     });
   }

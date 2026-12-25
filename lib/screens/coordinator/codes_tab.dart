@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../alerts/touch.dart';
 import '../../api/api_client.dart';
 import '../../models/area_view.dart';
 import '../../theme.dart';
@@ -137,6 +138,7 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
     try {
       final saved = await widget.api.pressFireCode(id, areaId: widget.area.id);
       if (!mounted) return;
+      Touch.sent();
       setState(() {
         _sent.insert(0, {
           'code_number': number,
@@ -163,6 +165,7 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
 
   void _refuse(String code, String why) {
     if (!mounted) return;
+    Touch.problem();
     setState(() {
       _recorded = null;
       _refused = (code: code, why: why);

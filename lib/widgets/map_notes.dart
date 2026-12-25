@@ -9,8 +9,8 @@ enum MapNote {
   /// The layers' places wait for a closer look (map_layer_gate.dart).
   zoomIn,
 
-  /// A fire risk in view is only an estimate (barangay_layer.dart).
-  riskEstimate,
+  /// What the fire risk's colours mean (barangay_layer.dart).
+  fireRisk,
 }
 
 /// The notes a map's layers have up. A layer says so as it draws; the screen
@@ -60,10 +60,8 @@ class MapNotesView extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: switch (note) {
                   MapNote.zoomIn => const ZoomInHint(),
-                  MapNote.riskEstimate => MapNotePill(
-                    key: const ValueKey('risk-estimate-note'),
-                    highRiskLabel(estimate: true),
-                    mark: const EstimateMark(),
+                  MapNote.fireRisk => const RiskLegend(
+                    key: ValueKey('risk-legend'),
                   ),
                 },
               ),
@@ -80,18 +78,18 @@ class ZoomInHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MapNotePill(
     key: const ValueKey('zoom-in-hint'),
-    t('Zoom in to see the places you turned on'),
+    child: Text(
+      t('Zoom in to see the places you turned on'),
+      style: context.type.caption.copyWith(color: context.pal.onBackground),
+    ),
   );
 }
 
 /// One note, small over the map.
 class MapNotePill extends StatelessWidget {
-  const MapNotePill(this.text, {super.key, this.mark});
+  const MapNotePill({super.key, required this.child});
 
-  final String text;
-
-  /// What it speaks of, as the map draws it.
-  final Widget? mark;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -103,18 +101,7 @@ class MapNotePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: pal.line),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (mark != null) ...[mark!, const SizedBox(width: 8)],
-          Flexible(
-            child: Text(
-              text,
-              style: context.type.caption.copyWith(color: pal.onBackground),
-            ),
-          ),
-        ],
-      ),
+      child: child,
     );
   }
 }

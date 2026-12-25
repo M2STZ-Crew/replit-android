@@ -6,6 +6,7 @@ import '../../api/api_client.dart';
 import '../../theme.dart';
 import '../../theme_choice.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/placeholder_box.dart';
 import '../../widgets/staff_shell.dart';
 import '../responder/responder_status.dart';
@@ -187,9 +188,7 @@ class _SubAdminHomeScreenState extends State<SubAdminHomeScreen> {
       return _centered(AppIcons.inbox, t('No incidents to review right now.'));
     }
     return ScrollFade(
-      child: RefreshIndicator(
-        color: context.pal.accent,
-        backgroundColor: context.pal.surfaceSolid,
+      child: PullToRefresh(
         onRefresh: _load,
         child: ListView.builder(
           padding: const EdgeInsets.only(bottom: kScrollFadeEndPadding),

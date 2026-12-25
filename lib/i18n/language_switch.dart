@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/session.dart';
 import '../theme.dart';
@@ -84,6 +85,7 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final onTap = selected ? this.onTap : Touch.ticks(this.onTap);
     return Semantics(
       button: true,
       selected: selected,

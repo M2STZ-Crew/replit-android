@@ -99,8 +99,11 @@ void main() {
         headings: const Stream.empty(),
       );
       var asked = 0;
-      follow.makeRoom = () => asked++;
-      follow.makeRoom?.call();
+      follow.makeRoom = () {
+        asked++;
+        return 200;
+      };
+      expect(follow.makeRoom?.call(), 200);
       expect(asked, 1);
       follow.dispose();
     });

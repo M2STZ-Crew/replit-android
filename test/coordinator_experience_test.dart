@@ -31,6 +31,8 @@ import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/widgets/map_marker.dart';
 
+import 'hold.dart';
+
 /// The Coordinator Experience (REPLIT (MAIN) 06): the queue counts what
 /// needs the coordinator, Accept verifies and — "I am going too" — responds
 /// on the unit picked, Reject asks why, LIVE lists the units and ends with
@@ -229,6 +231,14 @@ void main() {
     await tester.ensureVisible(find.text(text));
     await settle(tester);
     await tester.tap(find.text(text));
+    await settle(tester);
+  }
+
+  /// "Hold to confirm for crews" (v2.0.9): a second, and it is done.
+  Future<void> holdOnSheet(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await settle(tester);
+    await holdOn(tester, find.text(text));
     await settle(tester);
   }
 
@@ -437,10 +447,13 @@ void main() {
       await tester.tap(find.text('REJECT THIS INCIDENT'));
       await settle(tester);
       expect(find.text('Reject Area 2.1?'), findsOneWidget);
-      await tapOnSheet(tester, 'REJECT AREA 2.1');
+      await holdOnSheet(tester, 'HOLD TO REJECT');
       expect(posted, isEmpty, reason: 'no reason picked yet');
       await tapOnSheet(tester, 'Duplicate of another incident');
-      await tapOnSheet(tester, 'REJECT AREA 2.1');
+      await tapOnSheet(tester, 'HOLD TO REJECT');
+      expect(posted, isEmpty, reason: 'a tap is not enough');
+      await tester.pump(const Duration(seconds: 2));
+      await holdOnSheet(tester, 'HOLD TO REJECT');
       expect(posted.single.$2, '/incidents/a2/reject');
       expect(posted.single.$3['reason'], 'Duplicate of another incident');
       await done(tester);
@@ -572,7 +585,7 @@ void main() {
         'fire_out_last_at': ago(1),
       };
       await openLive(tester);
-      await scrollSheetTo(tester, find.text('MARK FIRE OUT'));
+      await scrollSheetTo(tester, find.text('HOLD FOR FIRE OUT'));
       expect(find.text('Citizens report fire out'), findsOneWidget);
       expect(
         find.text(
@@ -583,7 +596,7 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('Citizens report fire out')).dy,
-        lessThan(tester.getTopLeft(find.text('MARK FIRE OUT')).dy),
+        lessThan(tester.getTopLeft(find.text('HOLD FOR FIRE OUT')).dy),
       );
       await done(tester);
     });
@@ -611,7 +624,7 @@ void main() {
       expect(find.text('Reject Area 3.1?'), findsOneWidget);
       expect(find.byType(AreaDecisionScreen), findsNothing);
       await tapOnSheet(tester, 'Duplicate of another incident');
-      await tapOnSheet(tester, 'REJECT AREA 3.1');
+      await holdOnSheet(tester, 'HOLD TO REJECT');
       expect(posted.single.$2, '/incidents/a3/reject');
       expect(posted.single.$3['reason'], 'Duplicate of another incident');
       await done(tester);
@@ -692,12 +705,23 @@ void main() {
       expect(find.text('No location yet'), findsNothing);
 
       await tester.dragUntilVisible(
-        find.text('MARK FIRE OUT'),
+        find.text('HOLD FOR FIRE OUT'),
         find.byType(ListView).last,
         const Offset(0, -200),
       );
-      await tester.tap(find.text('MARK FIRE OUT'));
+      // A tap says how it works, and asks nothing any more.
+      await tester.tap(find.text('HOLD FOR FIRE OUT'));
       await settle(tester);
+      expect(find.text('HOLD FOR 1 SECOND'), findsOneWidget);
+      expect(find.text('Mark Area 3.1 fire out?'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(posted, isEmpty);
+      // A screen reader can't hold it: it is asked, as before.
+      final reader = tester.ensureSemantics();
+      await tester.pump();
+      tester.semantics.tap(find.semantics.byLabel('Hold for fire out'));
+      await settle(tester);
+      reader.dispose();
       expect(find.text('Mark Area 3.1 fire out?'), findsOneWidget);
       expect(
         find.textContaining('Tanker 1 and Dee stand down'),
@@ -706,6 +730,11 @@ void main() {
       await tester.tap(find.text('NOT YET, KEEP IT LIVE'));
       await settle(tester);
       expect(posted, isEmpty);
+      // A second of holding is all it takes.
+      await holdOn(tester, find.text('HOLD FOR FIRE OUT'));
+      await settle(tester);
+      expect(posted.map((p) => p.$2), ['/incidents/a3/resolve']);
+      expect(find.text('Mark Area 3.1 fire out?'), findsNothing);
       await done(tester);
     });
 
@@ -785,7 +814,7 @@ void main() {
       );
       expect(find.text('I AM GOING'), findsOneWidget);
       expect(find.text('CLOSE'), findsOneWidget);
-      expect(find.text('MARK FIRE OUT'), findsNothing);
+      expect(find.text('HOLD FOR FIRE OUT'), findsNothing);
       await done(tester);
     });
 
@@ -924,7 +953,7 @@ void main() {
         ),
       );
       expect(find.text('I AM GOING'), findsNothing);
-      expect(find.text('MARK FIRE OUT'), findsNothing);
+      expect(find.text('HOLD FOR FIRE OUT'), findsNothing);
       expect(find.text('Reject this incident'), findsNothing);
       await tester.dragUntilVisible(
         find.text('ROUTE TO THE FIRE'),

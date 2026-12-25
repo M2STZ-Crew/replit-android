@@ -5,6 +5,7 @@ import '../api/sign_in_limits.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
 import '../widgets/no_emoji.dart';
 import '../widgets/toast.dart';
 
@@ -170,7 +171,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 6),
-              FieldNote(_error!, wrong: true),
+              FeltProblem(_error!, child: FieldNote(_error!, wrong: true)),
             ],
           ],
           footer: AppButton(

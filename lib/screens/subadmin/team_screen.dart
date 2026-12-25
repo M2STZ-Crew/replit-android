@@ -10,6 +10,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/toast.dart';
 import 'add_responder_screen.dart';
@@ -293,7 +294,7 @@ class _TeamScreenState extends State<TeamScreen> {
             ),
             Expanded(
               child: ScrollFade(
-                child: RefreshIndicator(
+                child: PullToRefresh(
                   onRefresh: _load,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),

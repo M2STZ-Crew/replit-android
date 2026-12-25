@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/sos_location.dart';
@@ -163,6 +164,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
         accuracyM: at?.accuracy,
       );
       if (!mounted) return;
+      Touch.sent();
       setState(() {
         _answer = answer;
         _answeredAt = DateTime.now();

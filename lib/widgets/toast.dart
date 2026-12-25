@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'app_icons.dart';
@@ -156,9 +157,12 @@ extension Toasts on ScaffoldMessengerState {
   static final Expando<List<String?>> _alerts = Expando();
   List<String?> get _waiting => _alerts[this] ??= [];
 
+  /// A thing done, or one that failed, is felt too ([Touch]).
   void toast(String text, [ToastTone tone = ToastTone.info, double above = 0]) {
     if (_waiting.isEmpty) clearSnackBars();
     final failed = tone == ToastTone.error;
+    if (failed) Touch.problem();
+    if (tone == ToastTone.success) Touch.sent();
     showSnackBar(
       toastBar(
         ToastBody(

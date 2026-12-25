@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/phone_gate.dart';
 import '../api/session.dart';
 import '../models/ph_mobile.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
 import 'login_screen.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
@@ -120,6 +122,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
         return;
       }
       _code.clear();
+      Touch.sent();
       setState(() {
         _codeSent = true;
         _sentTo = localPhMobile(r['phone'] as String?);
@@ -242,7 +245,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                 if (!_codeSent) _phoneField() else _codeField(),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
-                  FieldNote(_error!, wrong: true),
+                  FeltProblem(_error!, child: FieldNote(_error!, wrong: true)),
                 ],
                 if (_info != null && _error == null) ...[
                   const SizedBox(height: 8),

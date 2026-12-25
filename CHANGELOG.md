@@ -11,6 +11,70 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.9 — 26 December 2026 — The app moves and answers the touch; a new fire comes up with its photo; fire risk in three colours
+
+Goes with backend v1.12.63, which must be live first. From 25 December 2026:
+"please improve the ux of the app itself (the animations of it)", with a video of
+a tab bar, and what was chosen from the suggestions after it. The same for
+citizens, responders and coordinators.
+
+**SOS**
+
+- **The button beats three times faster**, and two waves leave its edge with
+  every beat. On the SOS page the whole circle beats, in time with the one in the
+  bar.
+- **While it is held the phone hums**, barely at first and stronger towards the
+  end, under a tone that rises and ends in two bells as the camera opens. Silent
+  mode and Do Not Disturb keep the tone quiet; the phone's own touch feedback
+  setting is in charge of the hum. iOS gives apps no such vibration, so an iPhone
+  ticks, faster and faster.
+- Found on the way, in every version up to 2.0.8: a thumb that drifted 3 mm lost
+  the hold, and on a phone with "Remove animations" on it was over after a tenth
+  of a second instead of two. Neither sent anything, since a photo has to follow.
+  The hold now takes two seconds on every phone and lets a thumb wander.
+
+**Motion**
+
+- **A finger can slide along the tab bar.** The pill follows it, with the tab's
+  name over it, and letting go opens the tab. The bar looks as it did, and a tap
+  works as before.
+- **A report shows how far it is.** SEND REPORT turns into a check, the circle
+  fills and counts up, and each step ticks itself off as crews accept, set off
+  and arrive. The numbers jumped.
+- **Lists glide.** A new fire slides in and glows once, and a row that moves up or
+  down glides to its new place.
+- **The map flies** to you or to a fire, where it jumped, and a new fire drops in.
+- **Pages flow.** A tab comes in from the side it is on, and a row grows into the
+  page it opens.
+- A phone set to remove animations shows none of this.
+
+**A new fire on a crew's map**
+
+- With the map open it glides to a new fire, and a card comes up with the photo,
+  the place, the time and what the citizen wrote. While someone moves the map or
+  has a list open over it the map stays, and the card has "Show on map". Several
+  come one after the other. None comes up on the way to a fire or at one.
+
+**Vibrations**
+
+- **The same feel everywhere:** a tick for a tab, a switch or a choice, a firm tap
+  for a main button, two beats when something was sent, a buzz when it was not.
+- **Each alert has its own rhythm**, so a crew can tell it with the phone in a
+  pocket: three long ones for a new fire and all other news; two short and one
+  long when someone at a fire asks for help (FC-6, FC-7, FC-8, or a higher
+  alarm); four even ones when BFP raises the alarm. A channel's vibration is fixed
+  once it is made, so those three voices have new channels.
+- **"Fire out" and "Reject" are held for a second** in place of "Are you sure?". A
+  screen reader or a keyboard still gets the question.
+
+**Fire risk in three colours**
+
+- High is red, medium orange and low yellow, for every barangay where people live
+  ("high = red, medium = orange, low = yellow"). Maps no longer say "High fire
+  risk (estimate, not from BFP)"; the Help center, and Map credits for crews, say
+  whose estimate it is. Low doesn't mean safe.
+- A double tap on a coloured area zooms in, as it does everywhere else on the map.
+
 ## v2.0.8 — 25 December 2026 — The map lists every incident, the nearest first; the phone asks one question at a time
 
 - **"What's happening" takes the place of "Active areas near you".** The map's

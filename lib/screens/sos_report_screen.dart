@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/notification_router.dart';
 import '../api/reporting_standing.dart';
@@ -93,6 +94,9 @@ class _SosReportScreenState extends State<SosReportScreen> {
 
   bool _submitting = false;
 
+  /// It is with the server: the button says so before the page moves on.
+  bool _sent = false;
+
   /// True while a pressed "Send" is still waiting on the GPS fix.
   bool _waitingForFix = false;
 
@@ -107,6 +111,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     super.initState();
     ReportComposer.enter();
     _location.position.addListener(_rebuild);
+    _location.problem.addListener(_rebuild);
     if (_practice) {
       Practice.resets.addListener(_resetChoices);
       Practice.tell(PracticeEvent.reportOpened);
@@ -118,6 +123,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     ReportComposer.leave();
     Practice.resets.removeListener(_resetChoices);
     _location.position.removeListener(_rebuild);
+    _location.problem.removeListener(_rebuild);
     _notes.dispose();
     super.dispose();
   }
@@ -224,6 +230,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
       timing.mark('server_ack');
       timing.finish(outcome: 'sent');
       if (!mounted) return;
+      setState(() => _sent = true);
       // No sound: Reported is the one stage a resident does not hear
       // (v1.12.23). The first recording plays when the incident is verified.
       await _showSuccess(data, agencies, pos);
@@ -289,6 +296,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
     }
     timing.finish(outcome: 'queued');
     if (!mounted) return;
+    // It has not gone out yet.
+    Touch.problem();
     AppNavBar.switchTo(context, AppTab.map);
   }
 
@@ -317,6 +326,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
       ).openStaffIncident(navigator, areaId, me!);
       return;
     }
+    // Felt here: a crew's is, with the message that says it went out.
+    Touch.sent();
     final createdRaw = data['created_at'] as String?;
     DateTime when;
     try {
@@ -326,6 +337,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     } catch (_) {
       when = DateTime.now();
     }
+    final seen = Future<void>.delayed(AppButton.doneFor(context));
     // From here the report is the thing the app is for: reopening the app or
     // pressing SOS again comes back to it, until the resident says Done.
     final report = ActiveReport(
@@ -340,10 +352,11 @@ class _SosReportScreenState extends State<SosReportScreen> {
       message: data['message'] as String?,
     );
     await ActiveReportStore.start(report);
+    await seen;
     if (!mounted) return;
     // Over the map, with the dial and this form gone: Back from the report
     // is the map, not a filled-in form or a dial to send it again.
-    ReportStatusScreen.showOverMap(context, report);
+    ReportStatusScreen.showOverMap(context, report, justSent: true);
   }
 
   /// "You report as Capt. R. Alonzo, Pasay Fire Volunteers — counted as
@@ -505,6 +518,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
                       run: true,
                       busy: _submitting,
                       busyLabel: t('Sending…'),
+                      done: _sent,
+                      doneLabel: t('Sent'),
                       onPressed: _practice
                           ? _practiceSend
                           : _submitting || chosen == 0 || _photo.isEmpty
@@ -523,19 +538,20 @@ class _SosReportScreenState extends State<SosReportScreen> {
 
   /// Where the report is from (Figma CIT-07): "Location locked ·
   /// Geotagged, F. Victor Street, Barangay 76" — or that it is still being
-  /// found. (The old frame's "Location already sent" would be untrue: the
+  /// found, or cannot be (Send says why). (The old frame's "Location already sent" would be untrue: the
   /// location goes with the report, on "Send report".) With one line to say
   /// it in, only "Geotagged, F. Victor Street, Barangay 76".
   Widget _locationLine({int lines = 2}) {
     final pos = _position;
     if (pos == null) {
+      final stuck = _location.problem.value != null;
       return Row(
         children: [
           LiveDot(color: context.pal.warn, size: 6),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              t('Finding your location…'),
+              stuck ? t('No location yet') : t('Finding your location…'),
               maxLines: lines,
               overflow: TextOverflow.ellipsis,
               style: context.type.bodySm.copyWith(color: context.pal.warn),

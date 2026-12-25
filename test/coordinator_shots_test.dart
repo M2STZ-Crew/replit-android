@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +52,7 @@ import 'package:replit/widgets/water_source_sheet.dart';
 
 import 'navigation_test.dart' as nt;
 import 'drawing_words.dart';
+import 'photo_http.dart';
 import 'real_font.dart';
 import 'risk_rows.dart';
 import 'sent_names.dart';
@@ -451,6 +453,18 @@ void main() {
         }
         if (water[p] case final rows?) return json(rows);
         if (p == '/map/barangays') return json(barangays);
+        if (p == '/incidents/n1/reports') {
+          return json([
+            {
+              'id': 'r0',
+              'photo_url': 'https://example.com/new.jpg',
+              'notes':
+                  'Smoke from the second floor, two houses from the corner. '
+                  'There are people inside.',
+              'created_at': ago(0),
+            },
+          ]);
+        }
         if (p.endsWith('/reports')) {
           return json([
             for (final (i, percent) in [90, 50, 100].indexed)
@@ -680,6 +694,7 @@ void main() {
     required bool light,
     ApiClient? client,
     Future<void> Function(WidgetTester tester)? act,
+    bool midway = false,
   }) async {
     drawingPhone(tester);
     addTearDown(tester.view.reset);
@@ -710,7 +725,7 @@ void main() {
     await wait();
     if (act != null) {
       await act(tester);
-      await wait(8);
+      if (!midway) await wait(8);
     }
     await tester.runAsync(() async {
       for (final element in find.byType(Image).evaluate()) {
@@ -762,6 +777,7 @@ void main() {
       Widget Function(ApiClient c) screen, {
       ApiClient Function()? client,
       Future<void> Function(WidgetTester tester)? act,
+      bool midway = false,
     }) => testWidgets('$name ($mode)', skip: skip, (tester) async {
       LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);
       addTearDown(() => LivePosition.instance.here.value = null);
@@ -772,8 +788,20 @@ void main() {
         light: light,
         client: client?.call(),
         act: act,
+        midway: midway,
       );
     });
+
+    /// A thumb on [button] for a bit over half of the hold, and still there
+    /// as the picture is taken (v2.0.9).
+    Future<void> hold(WidgetTester tester, Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.pump(const Duration(milliseconds: 400));
+      final thumb = await tester.startGesture(tester.getCenter(button));
+      addTearDown(thumb.up);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 520));
+    }
 
     // Queue: COO-01 to COO-03 and its states.
     draw('c01_queue', shell);
@@ -842,6 +870,20 @@ void main() {
     );
     draw('c06_reject', decision, act: reject);
     draw(
+      'c06h_reject_held',
+      decision,
+      midway: true,
+      act: (tester) async {
+        await reject(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        await tester.tap(find.text(t('Not an emergency')));
+        await tester.pump(const Duration(milliseconds: 300));
+        await hold(tester, find.text(t('Hold to reject').toUpperCase()));
+      },
+    );
+    draw(
       'c06b_reject_prank',
       decision,
       act: (tester) async {
@@ -885,6 +927,59 @@ void main() {
       (c) => shell(c, CoordinatorTab.map),
       client: () => api(barangays: riskRows),
     );
+    // Fires that come in while the map is open (v2.0.9): it goes to the
+    // newest, unless its reader has just moved it.
+    for (final (name, moved) in [
+      ('c08n_new_fire', false),
+      ('c08o_new_fires_busy', true),
+    ]) {
+      var told = false;
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);
+        addTearDown(() => LivePosition.instance.here.value = null);
+        await withPhotos(
+          File('assets/tutorial/practice_photo.png').readAsBytesSync(),
+          () => shoot(
+            tester,
+            name,
+            (c) => shell(c, CoordinatorTab.map),
+            light: light,
+            client: api(
+              list: () async => json([
+                if (told)
+                  area(
+                    'n1',
+                    'Near General Santos Avenue',
+                    'reported',
+                    reports: 1,
+                    minutes: 0,
+                    north: 1450,
+                    east: 900,
+                  ),
+                if (told && moved)
+                  area('n2', 'Near Tramo Street', 'reported', north: -900),
+                ...fires().values,
+              ]),
+            ),
+            act: (tester) async {
+              if (moved) {
+                await tester.drag(find.byType(FlutterMap), const Offset(30, 9));
+              }
+              told = true;
+              await tester.runAsync(
+                tester
+                    .state<CoordinatorShellState>(find.byType(CoordinatorShell))
+                    .feed
+                    .load,
+              );
+              for (var i = 0; i < 12; i++) {
+                await tester.pump(const Duration(milliseconds: 100));
+              }
+            },
+          ),
+        );
+      });
+    }
     draw(
       'c08m_map_layers',
       (c) => shell(c, CoordinatorTab.map),
@@ -1225,7 +1320,7 @@ void main() {
       'c12_fire_out',
       live,
       act: (tester) async {
-        final button = find.text(t('Mark fire out').toUpperCase());
+        final button = find.text(t('Hold for fire out').toUpperCase());
         await tester.dragUntilVisible(
           button,
           find.byType(ListView).last,
@@ -1234,6 +1329,20 @@ void main() {
         await tester.ensureVisible(button);
         await tester.pump(const Duration(milliseconds: 400));
         await tester.tap(button);
+      },
+    );
+    draw(
+      'c12h_fire_out_held',
+      live,
+      midway: true,
+      act: (tester) async {
+        final button = find.text(t('Hold for fire out').toUpperCase());
+        await tester.dragUntilVisible(
+          button,
+          find.byType(ListView).last,
+          const Offset(0, -200),
+        );
+        await hold(tester, button);
       },
     );
 

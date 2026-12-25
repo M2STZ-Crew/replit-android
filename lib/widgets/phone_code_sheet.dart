@@ -8,6 +8,7 @@ import '../models/ph_mobile.dart';
 import '../theme.dart';
 import 'design.dart';
 import '../i18n/i18n.dart';
+import 'felt.dart';
 import 'no_emoji.dart';
 import 'sheet_grip.dart';
 
@@ -192,9 +193,12 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 10),
-            Text(
+            FeltProblem(
               _error!,
-              style: TextStyle(color: context.pal.live, fontSize: 13),
+              child: Text(
+                _error!,
+                style: TextStyle(color: context.pal.live, fontSize: 13),
+              ),
             ),
           ],
           const SizedBox(height: 18),

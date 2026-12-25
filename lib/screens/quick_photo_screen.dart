@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../i18n/i18n.dart';
 import '../phone_question.dart';
 import '../theme.dart';
@@ -121,6 +122,7 @@ class _QuickPhotoScreenState extends State<QuickPhotoScreen>
   Future<void> _shoot() async {
     final c = _controller;
     if (c == null || !c.value.isInitialized || _busy) return;
+    Touch.firm();
     setState(() => _busy = true);
     try {
       final shot = await c.takePicture();

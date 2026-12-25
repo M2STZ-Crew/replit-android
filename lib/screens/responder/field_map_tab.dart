@@ -14,12 +14,14 @@ import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/design.dart';
+import '../../widgets/glide_rows.dart';
 import '../../widgets/map_cards.dart';
 import '../../widgets/map_glass.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_marker.dart';
 import '../../widgets/map_notes.dart';
 import '../../widgets/map_tiles.dart';
+import '../../widgets/new_fire_card.dart';
 import '../../widgets/ops_layers.dart';
 import '../../widgets/place_sheet.dart';
 import '../../widgets/report_fire_button.dart' show openStaffReport;
@@ -68,22 +70,41 @@ const double _sheetMax = 0.75;
 const double _reportTab = 54;
 const double _reportTabTuck = 12;
 
+/// A place on the map and how far it is from this phone.
+typedef _Near = ({OpsLayer layer, OpsPoint point, double metres});
+
 class _FieldMapTabState extends State<FieldMapTab> {
   final MapController _mapController = MapController();
+
+  /// Which incidents are new: they drop in on the map (v2.0.9).
+  final Arrivals _arrivals = Arrivals();
+
+  /// The one on the new-fire card.
+  String? _newFire;
+
+  /// On the way to a fire or at one: nothing takes the map from them.
+  bool get _onRun {
+    final feed = widget.feed;
+    final run = feed.runId;
+    return feed.tracker.isSharing ||
+        run != null && (feed.byId(run)?.live ?? false);
+  }
+
   late final MapFollow _follow = MapFollow()..makeRoom = _makeRoom;
   final ValueNotifier<double> _cover = ValueNotifier(0);
   final MapNotes _notes = MapNotes();
 
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
-  void _makeRoom() {
-    if (_sheetSize.isAttached && _sheetSize.size > 0.65) {
-      _sheetSize.animateTo(
-        _sheetStart,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-      );
-    }
+  double? _makeRoom() {
+    if (!_sheetSize.isAttached || _sheetSize.size <= 0.65) return null;
+    final lower = _sheetSize.sizeToPixels(_sheetSize.size - _sheetStart);
+    _sheetSize.animateTo(
+      _sheetStart,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    );
+    return _cover.value - lower;
   }
 
   /// The "Around you" sheet, so its frozen grip can drag it.
@@ -282,6 +303,17 @@ class _FieldMapTabState extends State<FieldMapTab> {
               builder: (context, scroll) =>
                   MapCover(cover: _cover, child: _sheet(scroll)),
             ),
+            NewFireLayer(
+              areas: widget.feed.loaded ? areas : null,
+              onRun: _onRun,
+              api: widget.feed.api,
+              map: _mapController,
+              follow: _follow,
+              cover: _cover,
+              actionFor: (_) => t('Review'),
+              onOpen: _open,
+              onShown: (id) => setState(() => _newFire = id),
+            ),
           ],
         );
       },
@@ -290,6 +322,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
 
   Widget _map(List<AreaView> areas) {
     final pal = context.pal;
+    _arrivals.tell(widget.feed.loaded ? [for (final a in areas) a.id] : null);
     // The layers' points, drawn from street level in (v1.12.50).
     final places = [
       for (final layer in _layers)
@@ -297,23 +330,32 @@ class _FieldMapTabState extends State<FieldMapTab> {
           for (final p in _cache[layer.key] ?? const <OpsPoint>[])
             opsMarker(layer, p, onTap: _tapFor(layer, p)),
     ];
+    // The one on the new-fire card is there with the fires switched off, too.
+    final shown = [
+      for (final a in areas)
+        if (_on.contains('incidents') || a.id == _newFire) a,
+    ];
     final markers = <Marker>[
       // The Areas last, so they sit on top.
-      if (_on.contains('incidents'))
-        for (final a in areas)
-          if (a.centre != null)
-            Marker(
-              point: a.centre!,
-              width: MapMarker.target,
-              height: MapMarker.target,
+      for (final a in shown)
+        if (a.centre != null)
+          Marker(
+            point: a.centre!,
+            width: MapMarker.target,
+            height: MapMarker.target,
+            child: DropIn(
+              key: ValueKey(a.id),
+              id: a.id,
+              arrivals: _arrivals,
               child: MapMarker(
                 kind: MapMarkerKind.incident,
                 label: a.name,
                 live: a.live,
-                selected: a.id == widget.feed.runId,
+                selected: a.id == widget.feed.runId || a.id == _newFire,
                 onTap: () => _open(a),
               ),
             ),
+          ),
     ];
     final start = LastPlace.start;
     return FlutterMap(
@@ -332,17 +374,24 @@ class _FieldMapTabState extends State<FieldMapTab> {
       ),
       children: [
         MapTiles.layer(light: pal.isLight),
+        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
+          BarangayLayer(
+            shapes: _shapes(pal),
+            outlines: _on.contains(kBarangaysLayer),
+            risk: _on.contains(kRiskLayer),
+            notes: _notes,
+          ),
         if (_on.contains(kRiskLayer))
           PolygonLayer(
             polygons: [
               for (final p in _cache[kRiskLayer] ?? const <OpsPoint>[])
-                ...MapAreas.riskZone(pal, p.area),
+                ...MapAreas.riskZone(pal, p.area, level: p.row?['risk_level']),
             ],
           ),
-        if (_on.contains('incidents'))
+        if (shown.isNotEmpty)
           CircleLayer(
             circles: [
-              for (final a in areas)
+              for (final a in shown)
                 if (a.centre != null)
                   MapAreas.incidentRadius(
                     pal,
@@ -351,15 +400,8 @@ class _FieldMapTabState extends State<FieldMapTab> {
                   ),
             ],
           ),
-        if (_on.contains('incidents'))
-          FireRipple(centres: [for (final a in areas) ?a.centre]),
-        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
-          BarangayLayer(
-            shapes: _shapes(pal),
-            outlines: _on.contains(kBarangaysLayer),
-            risk: _on.contains(kRiskLayer),
-            notes: _notes,
-          ),
+        if (shown.isNotEmpty)
+          FireRipple(centres: [for (final a in shown) ?a.centre]),
         ZoomGatedMarkers(places: places, notes: _notes),
         MarkerLayer(rotate: true, markers: markers),
         YouAreHereLayer(follow: _follow, cover: _cover),
@@ -376,7 +418,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
             right: 24,
           ),
         ),
-        MapTiles.attribution(),
+        MapTiles.attribution(fireRisk: _on.contains(kRiskLayer)),
       ],
     );
   }
@@ -419,7 +461,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
   /// What is within [FieldMapTab.aroundMetres] of this phone, nearest first,
   /// from the layers that are on. A hydrant or cistern found not to work is
   /// left to the map.
-  List<({OpsLayer layer, OpsPoint point, double metres})> _around(LatLng here) {
+  List<_Near> _around(LatLng here) {
     final found = [
       for (final layer in _layers)
         if (_resources.contains(layer.key) && _on.contains(layer.key))
@@ -454,33 +496,38 @@ class _FieldMapTabState extends State<FieldMapTab> {
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           ),
           Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: EdgeInsets.fromLTRB(
-                24,
-                0,
-                24,
-                MediaQuery.paddingOf(context).bottom + 24,
-              ),
-              children: [
-                SectionHeader(
-                  t('Around you'),
-                  meta: t('Within {aroundMetres} m', {
-                    'aroundMetres': FieldMapTab.aroundMetres.round(),
-                  }),
+            // They trade places as this phone moves; none of them is news.
+            child: GlideRows(
+              ids: null,
+              child: ListView(
+                controller: scroll,
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  MediaQuery.paddingOf(context).bottom + 24,
                 ),
-                const SizedBox(height: 10),
-                if (here == null)
-                  Text(
-                    t(
-                      'Places near you show here once the phone knows where '
-                      'you are.',
-                    ),
-                    style: context.type.bodySm,
-                  )
-                else
-                  ..._aroundRows(here, run),
-              ],
+                addRepaintBoundaries: false,
+                children: [
+                  SectionHeader(
+                    t('Around you'),
+                    meta: t('Within {aroundMetres} m', {
+                      'aroundMetres': FieldMapTab.aroundMetres.round(),
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  if (here == null)
+                    Text(
+                      t(
+                        'Places near you show here once the phone knows where '
+                        'you are.',
+                      ),
+                      style: context.type.bodySm,
+                    )
+                  else
+                    ..._aroundRows(here, run),
+                ],
+              ),
             ),
           ),
         ],
@@ -513,6 +560,9 @@ class _FieldMapTabState extends State<FieldMapTab> {
       ],
     );
   }
+
+  static Object _idOf(_Near f) =>
+      (f.layer.key, f.point.row?['id'] ?? f.point.point);
 
   /// Figma RES-11: "120 m from the fire near F. Victor Street".
   String _fromRun(double metres, AreaView run) {
@@ -560,15 +610,21 @@ class _FieldMapTabState extends State<FieldMapTab> {
 
     return [
       for (final f in near) ...[
-        ListRow(
-          leading: IconPlate(
-            f.layer.kindOf(f.point).glyph,
-            tint: f.layer.kind.ink(pal),
+        GlideRow(
+          id: _idOf(f),
+          child: ListRow(
+            leading: IconPlate(
+              f.layer.kindOf(f.point).glyph,
+              tint: f.layer.kind.ink(pal),
+            ),
+            title: _noun(f.layer.key),
+            subtitle: line(f.layer, f.point),
+            trailing: RowValue(
+              formatDistance(f.metres),
+              color: pal.onBackground,
+            ),
+            onTap: _tapFor(f.layer, f.point),
           ),
-          title: _noun(f.layer.key),
-          subtitle: line(f.layer, f.point),
-          trailing: RowValue(formatDistance(f.metres), color: pal.onBackground),
-          onTap: _tapFor(f.layer, f.point),
         ),
         const SizedBox(height: 10),
       ],

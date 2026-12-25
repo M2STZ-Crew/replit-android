@@ -8,6 +8,7 @@ import '../models/resident_status.dart';
 import '../theme.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
 import 'live_update_screen.dart';
 import 'report_status_screen.dart';
 import '../widgets/app_icons.dart';
@@ -245,8 +246,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       sections.putIfAbsent(_section(_createdAt(r)), () => []).add(r);
     }
 
-    return RefreshIndicator(
-      color: context.pal.accent,
+    return PullToRefresh(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

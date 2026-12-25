@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../alerts/fire_on_screen.dart' show FireNews;
+import '../alerts/touch.dart';
 import 'app_icons.dart';
 import 'field_ops.dart' show SentBanner;
 import 'toast.dart';
@@ -25,7 +26,10 @@ class TopBannerState extends State<TopBanner> {
   int _count = 0;
   Timer? _timer;
 
-  void sent(String text) => _say(SentBanner(text), TopBanner.sentFor);
+  void sent(String text) {
+    Touch.sent();
+    _say(SentBanner(text), TopBanner.sentFor);
+  }
 
   void news(FireNews news) => _say(
     Semantics(

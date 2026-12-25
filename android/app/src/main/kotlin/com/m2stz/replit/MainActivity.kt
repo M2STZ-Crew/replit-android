@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -87,6 +88,16 @@ class MainActivity : FlutterActivity() {
                     "vibrate" -> result.success(
                         vibrate(call.argument<List<Number>>("pattern"))
                     )
+                    // lib/alerts/touch.dart: what a touch feels like, and the
+                    // SOS button while it is held (v2.0.9).
+                    "touch" -> result.success(touch(call.argument<String>("name")))
+                    "hum" -> result.success(
+                        hum(call.argument<Number>("ms")?.toLong() ?: 2000L)
+                    )
+                    "hush" -> {
+                        vibrator()?.cancel()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -149,12 +160,8 @@ class MainActivity : FlutterActivity() {
         if (channel != null) channel.invokeMethod("open", open) else pendingOpen = open
     }
 
-    /** Vibrate once through [pattern] (off, on, off, on … in milliseconds).
-     *  False when the phone has no vibrator. */
-    private fun vibrate(pattern: List<Number>?): Boolean {
-        val timings = (pattern ?: listOf(0, 600, 250, 600, 250, 600))
-            .map { it.toLong() }
-            .toLongArray()
+    /** The phone's vibrator; null when it has none. */
+    private fun vibrator(): Vibrator? {
         val vibrator: Vibrator? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -162,7 +169,94 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 getSystemService(VIBRATOR_SERVICE) as? Vibrator
             }
-        if (vibrator == null || !vibrator.hasVibrator()) return false
+        return if (vibrator != null && vibrator.hasVibrator()) vibrator else null
+    }
+
+    /** What a touch feels like, by the names in lib/alerts/touch.dart. The
+     *  tick and the firm tap are the phone maker's own, made for its motor;
+     *  the others are the same on every phone. False before Android 8. */
+    private fun touch(name: String?): Boolean {
+        val vibrator = vibrator() ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val effect = when (name) {
+            "tick" -> makersOwn(VibrationEffect.EFFECT_TICK, 12L)
+            "firm" -> makersOwn(VibrationEffect.EFFECT_HEAVY_CLICK, 28L)
+            "sent" -> VibrationEffect.createWaveform(longArrayOf(0, 24, 70, 48), -1)
+            "problem" ->
+                VibrationEffect.createWaveform(longArrayOf(0, 70, 50, 70, 50, 70), -1)
+            "held" -> VibrationEffect.createWaveform(longArrayOf(0, 35, 60, 80), -1)
+            else -> return false
+        }
+        feel(vibrator, effect)
+        return true
+    }
+
+    /** One of the phone maker's own effects, or before Android 10 a single
+     *  vibration of [ms] milliseconds. */
+    private fun makersOwn(effect: Int, ms: Long): VibrationEffect =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            VibrationEffect.createPredefined(effect)
+        } else {
+            VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+        }
+
+    /** One vibration of [ms] milliseconds under a button that is held, barely
+     *  there at first and stronger towards its end. A phone that cannot vary
+     *  its strength hums in short beats, which grow longer and closer. */
+    private fun hum(ms: Long): Boolean {
+        val vibrator = vibrator() ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val effect = if (vibrator.hasAmplitudeControl()) {
+            val steps = (ms / HUM_STEP).toInt().coerceAtLeast(2)
+            VibrationEffect.createWaveform(
+                LongArray(steps) { HUM_STEP },
+                IntArray(steps) { HUM_FROM + (HUM_TO - HUM_FROM) * it / (steps - 1) },
+                -1
+            )
+        } else {
+            val beats = ArrayList<Long>()
+            beats.add(0L)
+            var at = 0L
+            while (at < ms) {
+                val done = at.toDouble() / ms
+                val on = (6 + 14 * done).toLong()
+                val off = (34 - 16 * done).toLong()
+                beats.add(on)
+                beats.add(off)
+                at += on + off
+            }
+            VibrationEffect.createWaveform(beats.toLongArray(), -1)
+        }
+        feel(vibrator, effect)
+        return true
+    }
+
+    /** Plays [effect] as the feedback of a touch, which the phone's own touch
+     *  feedback setting turns off or down. */
+    private fun feel(vibrator: Vibrator, effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(
+                effect,
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(
+                effect,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .build()
+            )
+        }
+    }
+
+    /** Vibrate once through [pattern] (off, on, off, on … in milliseconds).
+     *  False when the phone has no vibrator. */
+    private fun vibrate(pattern: List<Number>?): Boolean {
+        val timings = (pattern ?: listOf(0, 600, 250, 600, 250, 600))
+            .map { it.toLong() }
+            .toLongArray()
+        val vibrator = vibrator() ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
         } else {
@@ -307,6 +401,10 @@ class MainActivity : FlutterActivity() {
      * v2.0.6: a request to BFP for a higher alarm, an alarm that was raised
      * and a fire code that asks for help have a recording of their own, in
      * English and in Filipino, where they rang as a new fire.
+     *
+     * v2.0.9: those three have a rhythm of their own as well (Rhythm in
+     * lib/alerts/buzz.dart), so a crew can tell them from a new fire with the
+     * phone in a pocket. Hence their new ids; all other channels stay.
      */
     private fun createNotificationChannels() {
 
@@ -334,14 +432,15 @@ class MainActivity : FlutterActivity() {
                     "raw/${resources.getResourceEntryName(raw)}"
             )
 
-        // A channel that plays [raw] and vibrates; an urgent one also lights
-        // up and shows on the lock screen.
+        // A channel that plays [raw] and vibrates in [rhythm]; an urgent one
+        // also lights up and shows on the lock screen.
         fun channel(
             id: String,
             name: String,
             about: String,
             raw: Int,
-            urgent: Boolean = false
+            urgent: Boolean = false,
+            rhythm: LongArray = longArrayOf(0, 600, 250, 600, 250, 600)
         ) = NotificationChannel(
             id,
             name,
@@ -353,7 +452,7 @@ class MainActivity : FlutterActivity() {
 
             enableVibration(true)
 
-            vibrationPattern = longArrayOf(0, 600, 250, 600, 250, 600)
+            vibrationPattern = rhythm
 
             if (urgent) {
                 enableLights(true)
@@ -379,6 +478,10 @@ class MainActivity : FlutterActivity() {
 
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
+
+        // Rhythm.help and Rhythm.raised in lib/alerts/buzz.dart.
+        val help = longArrayOf(0, 120, 90, 120, 90, 480)
+        val raised = longArrayOf(0, 260, 110, 260, 110, 260, 110, 260)
 
         val stage = "Updates about a fire incident you reported."
         val nationalId = "The result of your National ID check."
@@ -419,46 +522,52 @@ class MainActivity : FlutterActivity() {
                 // Staff: an escalation, and a fire code that asks for help,
                 // in their language (v2.0.6).
                 channel(
-                    "alarm_request_en_v1",
+                    "alarm_request_en_v2",
                     "Alarm escalation requests (English)",
                     "Someone at a fire asks BFP for a higher alarm.",
                     R.raw.sound_alarm_request_en,
-                    urgent = true
+                    urgent = true,
+                    rhythm = help
                 ),
                 channel(
-                    "alarm_request_tl_v1",
+                    "alarm_request_tl_v2",
                     "Alarm escalation requests (Tagalog)",
                     "Someone at a fire asks BFP for a higher alarm.",
                     R.raw.sound_alarm_request_tl,
-                    urgent = true
+                    urgent = true,
+                    rhythm = help
                 ),
                 channel(
-                    "alarm_raised_en_v1",
+                    "alarm_raised_en_v2",
                     "Alarm raised (English)",
                     "BFP raised the alarm of a fire you are on.",
                     R.raw.sound_alarm_raised_en,
-                    urgent = true
+                    urgent = true,
+                    rhythm = raised
                 ),
                 channel(
-                    "alarm_raised_tl_v1",
+                    "alarm_raised_tl_v2",
                     "Alarm raised (Tagalog)",
                     "BFP raised the alarm of a fire you are on.",
                     R.raw.sound_alarm_raised_tl,
-                    urgent = true
+                    urgent = true,
+                    rhythm = raised
                 ),
                 channel(
-                    "fire_code_en_v1",
+                    "fire_code_en_v2",
                     "Fire codes (English)",
                     "A crew needs water, more units or a medical team.",
                     R.raw.sound_fire_code_en,
-                    urgent = true
+                    urgent = true,
+                    rhythm = help
                 ),
                 channel(
-                    "fire_code_tl_v1",
+                    "fire_code_tl_v2",
                     "Fire codes (Tagalog)",
                     "A crew needs water, more units or a medical team.",
                     R.raw.sound_fire_code_tl,
-                    urgent = true
+                    urgent = true,
+                    rhythm = help
                 ),
 
                 // Residents: a fire near them, and their other news.
@@ -518,6 +627,12 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        /** The hum under a held button: its steps in milliseconds, and its
+         *  strength from the first to the last, of 255. */
+        private const val HUM_STEP = 50L
+        private const val HUM_FROM = 28
+        private const val HUM_TO = 120
+
         /** Every sound channel an earlier version of the app made. */
         val RETIRED_CHANNELS = listOf(
             "fire_alerts",
@@ -540,7 +655,13 @@ class MainActivity : FlutterActivity() {
             "citizen_rejected_v2",
             "updates",
             "updates_v2",
-            "app_updates_v1"
+            "app_updates_v1",
+            "alarm_request_en_v1",
+            "alarm_request_tl_v1",
+            "alarm_raised_en_v1",
+            "alarm_raised_tl_v1",
+            "fire_code_en_v1",
+            "fire_code_tl_v1"
         )
     }
 }

@@ -30,6 +30,7 @@ import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
 import 'drawing_words.dart';
+import 'photo_http.dart';
 import 'real_font.dart';
 import 'risk_rows.dart';
 import 'sent_names.dart';
@@ -703,6 +704,48 @@ void main() {
         'r11_field_map',
         (c) => ResponderShell(me: responder, api: c, startOn: ResponderTab.map),
         light: light,
+      );
+    });
+    // A fire that comes in while the map is open (v2.0.9).
+    testWidgets('r11n new fire ($mode)', skip: skip, (tester) async {
+      LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);
+      addTearDown(() => LivePosition.instance.here.value = null);
+      final known = incidents();
+      await withPhotos(
+        File('assets/tutorial/practice_photo.png').readAsBytesSync(),
+        () => shoot(
+          tester,
+          'r11n_new_fire',
+          (c) =>
+              ResponderShell(me: responder, api: c, startOn: ResponderTab.map),
+          client: api(areas: known),
+          light: light,
+          act: (tester) async {
+            known['n1'] = area(
+              'n1',
+              'Near General Santos Avenue',
+              'reported',
+              reports: 1,
+              reportedMinutesAgo: 0,
+              north: 1450,
+              east: 900,
+            );
+            await tester.runAsync(
+              tester
+                  .state<ResponderShellState>(find.byType(ResponderShell))
+                  .feed
+                  .load,
+            );
+            for (var i = 0; i < 18; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+              if (i % 4 == 0) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 40)),
+                );
+              }
+            }
+          },
+        ),
       );
     });
     testWidgets('r11r field map with a risk estimate ($mode)', skip: skip, (

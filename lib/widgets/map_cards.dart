@@ -7,6 +7,7 @@ import 'alarm_status_banner.dart';
 import 'app_icon.dart';
 import 'design.dart' show CoralPlate;
 import 'map_glass.dart';
+import 'row_origin.dart';
 import 'skeleton.dart';
 
 /// The cards every map screen shares (REPLIT (MAIN) 04 · Map place card and
@@ -140,12 +141,18 @@ class MapRow extends StatelessWidget {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.card);
     final alarm = this.alarm;
+    final onTap = this.onTap;
     return Material(
       color: Colors.transparent,
       borderRadius: shape,
       child: InkWell(
         borderRadius: shape,
-        onTap: onTap,
+        onTap: onTap == null
+            ? null
+            : () {
+                RowOrigin.mark(context);
+                onTap();
+              },
         child: Ink(
           decoration: BoxDecoration(
             color: pal.surface,

@@ -123,8 +123,8 @@ List<OpsLayer> opsLayers(ApiClient api) {
       MapMarkerKind.cistern,
       () async => _points(await api.getUndergroundCisterns()),
     ),
-    // The zones Admins draw. The barangays at High risk are in the same
-    // layer, drawn by each map ([BarangayLayer]).
+    // The zones Admins draw. The barangays' fire risk is in the same layer,
+    // drawn by each map ([BarangayLayer]).
     OpsLayer(
       kRiskLayer,
       'Risk zones',

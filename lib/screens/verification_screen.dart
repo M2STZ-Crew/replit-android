@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/coordinator_kit.dart' show IconPlate, ListRow;
 import '../widgets/design.dart';
 import '../widgets/email_link_sheet.dart';
+import '../widgets/felt.dart';
 import 'national_id_screen.dart';
 import 'phone_verify_screen.dart';
 import '../widgets/app_icons.dart';
@@ -97,7 +98,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
     return Scaffold(
       backgroundColor: context.pal.background,
       body: SafeArea(
-        child: RefreshIndicator(
+        child: PullToRefresh(
           onRefresh: _load,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),

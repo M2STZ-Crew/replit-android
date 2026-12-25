@@ -187,7 +187,7 @@ class PushService {
     // The account's own news: Profile, showing it, asks again (v1.12.42).
     if (type == 'national_id_reviewed') ApiCache.instance.accountChangedNow();
     // Every alert vibrates, silent reminders included (v1.12.35).
-    unawaited(Buzz.alert());
+    unawaited(Buzz.alert(Rhythm.of(message.data['sound_category'] as String?)));
     if (message.data['silent'] != 'true') {
       unawaited(
         SoundCues.instance.playAlert(
@@ -233,7 +233,12 @@ class PushService {
     };
     final page = ShowsFire.inFront(about);
     if (page != null &&
-        page.onFireNews((title: title, body: body, urgent: urgent))) {
+        page.onFireNews((
+          title: title,
+          body: body,
+          urgent: urgent,
+          type: type,
+        ))) {
       return;
     }
     messengerKey.currentState?.alert(

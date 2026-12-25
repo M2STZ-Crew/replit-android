@@ -144,6 +144,8 @@ void main() {
 
   testWidgets('accepted: responders are on the way', (tester) async {
     await pump(tester, api(status: 'en_route'), size: roomForTheRing);
+    // It counts up to there (v2.0.9).
+    await tester.pump(const Duration(milliseconds: 1200));
     expect(find.text('80%'), findsOneWidget);
     expect(find.text('ON THE WAY'), findsOneWidget);
     await see(tester, find.text('Accepted'));

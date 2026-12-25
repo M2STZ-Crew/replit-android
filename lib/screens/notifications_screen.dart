@@ -6,6 +6,8 @@ import '../api/notification_router.dart';
 import '../theme.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
+import '../widgets/glide_rows.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/loading.dart';
 import '../i18n/i18n.dart';
@@ -252,9 +254,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         children: [ListLoadError(onRetry: _load)],
       );
     }
-    return RefreshIndicator(
-      color: context.pal.accent,
-      backgroundColor: context.pal.surfaceSolid,
+    return PullToRefresh(
       onRefresh: _load,
       child: _items.isEmpty
           ? ListView(
@@ -269,11 +269,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ],
             )
-          : ListView.separated(
-              padding: padding,
-              itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (_, i) => _tile(_items[i]),
+          : GlideRows(
+              ids: [for (final n in _items) '${n['id']}'],
+              child: ListView.separated(
+                padding: padding,
+                addRepaintBoundaries: false,
+                itemCount: _items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (_, i) =>
+                    GlideRow(id: '${_items[i]['id']}', child: _tile(_items[i])),
+              ),
             ),
     );
   }

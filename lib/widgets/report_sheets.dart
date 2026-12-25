@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../alerts/touch.dart';
 import '../i18n/i18n.dart';
 import '../models/post_incident_report.dart';
 import '../models/water_source.dart';
@@ -186,12 +186,7 @@ class CountRow extends StatelessWidget {
           ),
           child: InkWell(
             borderRadius: shape,
-            onTap: on
-                ? () {
-                    HapticFeedback.selectionClick();
-                    onChanged(to);
-                  }
-                : null,
+            onTap: Touch.ticks(on ? () => onChanged(to) : null),
             child: SizedBox.square(
               dimension: 44,
               child: AppIcon(

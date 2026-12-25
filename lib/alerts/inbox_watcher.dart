@@ -133,8 +133,9 @@ class InboxWatcher with WidgetsBindingObserver {
     if (item['type'] == 'national_id_reviewed') {
       ApiCache.instance.accountChangedNow();
     }
-    unawaited(Buzz.alert());
-    unawaited(SoundCues.instance.playAlert(soundFor(item)));
+    final sound = soundFor(item);
+    unawaited(Buzz.alert(Rhythm.of(sound)));
+    unawaited(SoundCues.instance.playAlert(sound));
     PushService.tell(
       type: item['type'] as String?,
       data: switch (item['data']) {

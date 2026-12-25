@@ -5,6 +5,7 @@ import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'app_icon.dart';
 import 'app_icons.dart';
+import 'map_flight.dart';
 
 /// The one place the app decides what a map is made of.
 ///
@@ -69,6 +70,8 @@ class MapTiles {
     // Both providers' terms require a real identifying agent.
     userAgentPackageName: 'com.m2stz.replit',
     maxNativeZoom: 19,
+    // A map that flies loads where it lands, not all of the way (v2.0.9).
+    tileUpdateTransformer: MapFlight.tiles,
   );
 
   /// The credit line itself, for a screen that covers the map's corners and
@@ -82,8 +85,12 @@ class MapTiles {
   /// The library's own button is black, so on the dark map nobody could see
   /// there was a credit to open; this one is in the map's own ink. Its logo
   /// is not asked for by anyone, and stays off the map.
+  ///
+  /// [fireRisk]: the map is painted by it, so its source is named too
+  /// (barangay_layer.dart).
   static Widget attribution({
     AttributionAlignment alignment = AttributionAlignment.bottomLeft,
+    bool fireRisk = false,
   }) => Builder(
     builder: (context) {
       final pal = context.pal;
@@ -105,11 +112,15 @@ class MapTiles {
         openButton: (_, open) => button(AppIcons.info, t('Map credits'), open),
         closeButton: (_, close) => button(AppIcons.close, t('Close'), close),
         attributions: [
-          TextSourceAttribution(
+          for (final line in [
             credit,
-            prependCopyright: false,
-            textStyle: context.type.detail.copyWith(color: pal.onBackground),
-          ),
+            if (fireRisk) t('Fire risk: RepLiT estimate'),
+          ])
+            TextSourceAttribution(
+              line,
+              prependCopyright: false,
+              textStyle: context.type.detail.copyWith(color: pal.onBackground),
+            ),
         ],
       );
     },

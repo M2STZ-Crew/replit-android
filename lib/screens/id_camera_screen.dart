@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../phone_question.dart';
 import '../theme.dart';
 import '../verification/guide_crop.dart';
@@ -312,6 +313,7 @@ class _IdCameraState extends State<_IdCamera> with WidgetsBindingObserver {
         next != null &&
         next.lens == shot.lens &&
         next.resolution == shot.resolution;
+    Touch.firm();
     setState(() => _capturing = true);
     try {
       final file = await c.takePicture();

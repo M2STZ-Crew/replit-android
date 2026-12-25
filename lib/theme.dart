@@ -392,6 +392,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
     return tone.withValues(alpha: 0.14);
   }
 
+  /// A place's fire risk on the maps (25 Dec 2026: "high = red, medium =
+  /// orange, low = yellow"). The light basemap needs them deeper.
+  Color get riskHigh =>
+      isLight ? const Color(0xFFE02D26) : const Color(0xFFFF3B30);
+  Color get riskMedium =>
+      isLight ? const Color(0xFFF07F00) : const Color(0xFFFF9500);
+  Color get riskLow =>
+      isLight ? const Color(0xFFF5C400) : const Color(0xFFFFD60A);
+
   /// color/progress/track: the empty part of a loader (Figma CIT-01).
   Color get progressTrack =>
       isLight ? const Color(0xFFECEAE6) : const Color(0xFF4A4A4A);

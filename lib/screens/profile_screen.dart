@@ -7,6 +7,7 @@ import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../app_version.dart';
 import '../location/closed_alerts.dart';
+import '../widgets/felt.dart';
 import 'change_password_screen.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
@@ -318,7 +319,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       body: ReadingSafeArea(
         bottom: false,
         child: ScrollFade(
-          child: RefreshIndicator(
+          child: PullToRefresh(
             onRefresh: _load,
             child: ListView(
               // Figma CIT-14: 24 px sides, the eyebrow 26 under the status

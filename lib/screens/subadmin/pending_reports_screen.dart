@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../../theme.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/staff_shell.dart';
 import 'post_incident_report_screen.dart';
 import '../../widgets/app_icons.dart';
@@ -166,8 +167,7 @@ class _PendingReportsScreenState extends State<PendingReportsScreen> {
         ),
       );
     }
-    return RefreshIndicator(
-      color: context.pal.accent,
+    return PullToRefresh(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsets.only(bottom: 24),

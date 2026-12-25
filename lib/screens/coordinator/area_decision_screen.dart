@@ -14,6 +14,7 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/hold_button.dart';
 import '../directions_screen.dart';
 import '../subadmin/incident_record_screen.dart';
 import 'report_detail_screen.dart';
@@ -960,10 +961,12 @@ class _RejectSheetState extends State<RejectSheet> {
           ),
         ],
         const SizedBox(height: 16),
-        AppButton.danger(
-          t('Reject {name}', {'name': area.name}),
-          run: true,
-          onPressed: _ready ? () => Navigator.of(context).pop(_choice()) : null,
+        // Held, not tapped (v2.0.9): the last word on it.
+        HoldButton(
+          t('Hold to reject'),
+          key: const ValueKey('hold-to-reject'),
+          danger: true,
+          onHeld: _ready ? () => Navigator.of(context).pop(_choice()) : null,
         ),
         const SizedBox(height: 10),
         AppButton.secondary(

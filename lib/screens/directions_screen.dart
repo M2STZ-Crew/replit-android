@@ -8,6 +8,7 @@ import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/water_near.dart';
 import '../location/live_position.dart';
@@ -26,6 +27,7 @@ import '../widgets/drag_down_sheet.dart';
 import '../widgets/fire_ripple.dart';
 import '../widgets/lane_strip.dart';
 import '../widgets/maneuver_arrow.dart';
+import '../widgets/map_flight.dart';
 import '../widgets/map_glass.dart';
 import '../widgets/map_marker.dart';
 import '../widgets/map_layers.dart';
@@ -241,8 +243,10 @@ class DirectionsScreen extends StatefulWidget {
   State<DirectionsScreen> createState() => _DirectionsScreenState();
 }
 
-class _DirectionsScreenState extends State<DirectionsScreen> {
+class _DirectionsScreenState extends State<DirectionsScreen>
+    with TickerProviderStateMixin {
   final MapController _map = MapController();
+  late final MapFlight _flight = MapFlight(this);
   final ValueNotifier<double> _cover = ValueNotifier(0);
   late final StreamController<LocationMarkerPosition?> _dot =
       StreamController.broadcast(onListen: _showLastDot);
@@ -382,6 +386,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     _nav
       ..removeListener(_changed)
       ..dispose();
+    _flight.dispose();
     _follow.dispose();
     _cover.dispose();
     _routeHits.dispose();
@@ -526,25 +531,34 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   /// Every route offered, in the part of the map no card or sheet is over.
   /// Framed again a frame later: the sheet that lists the routes has its size
   /// only once it has been drawn.
-  void _fitRoute() {
+  ///
+  /// [ending] a run also puts north up, and outlasts the last glide to the
+  /// driver's position, which would otherwise have the map back.
+  void _fitRoute({bool ending = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _frameRoutes();
+      _frameRoutes(ending: ending);
       WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _frameRoutes())
+        ..addPostFrameCallback((_) => _frameRoutes(ending: ending))
         ..scheduleFrame();
     });
   }
 
-  void _frameRoutes() {
+  void _frameRoutes({required bool ending}) {
     if (!mounted || _nav.navigating || _nav.routes.isEmpty) return;
     try {
-      _map.fitCamera(
-        CameraFit.coordinates(
-          coordinates: [
-            for (final route in _nav.routes) ...route.points,
-            _nav.destination,
-          ],
-          padding: _framePadding,
+      unawaited(
+        _flight.fit(
+          _map,
+          CameraFit.coordinates(
+            coordinates: [
+              for (final route in _nav.routes) ...route.points,
+              _nav.destination,
+            ],
+            padding: _framePadding,
+          ),
+          north: ending,
+          still: Motion.of(context).reduced,
+          least: Duration(milliseconds: ending ? 1000 : 320),
         ),
       );
     } catch (_) {
@@ -604,10 +618,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     } else {
       unawaited(_voice.stop());
       _follow.release();
-      try {
-        _map.rotate(0);
-      } catch (_) {}
-      _fitRoute();
+      _fitRoute(ending: true);
     }
   }
 
@@ -1359,7 +1370,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
             if (headingUp) {
               _follow.follow();
               try {
-                _map.rotate(0);
+                _follow.turnNorth(_map);
               } catch (_) {}
             } else {
               _follow.navigate(zoom: _runZoom);
@@ -1861,6 +1872,7 @@ class _RouteOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.card);
+    final onTap = chosen ? this.onTap : Touch.ticks(this.onTap);
     final choice = onTap != null;
     return Semantics(
       button: choice,
@@ -2024,10 +2036,12 @@ class _RouteChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final onTap = Touch.ticks(this.onTap);
     return Semantics(
       container: true,
       button: onTap != null,
       label: semanticsLabel ?? '$title. $detail',
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: MapGlass.strong(context),

@@ -43,6 +43,7 @@ import 'package:replit/screens/national_id_screen.dart';
 import 'package:replit/screens/signed_in_elsewhere_screen.dart';
 import 'package:replit/screens/delete_account_screen.dart';
 import 'package:replit/screens/coordinator/live_incident.dart';
+import 'package:replit/widgets/app_icons.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 import 'package:replit/widgets/design.dart' show FilterChips;
 import 'package:replit/widgets/map_marker.dart';
@@ -876,6 +877,45 @@ void main() {
     testWidgets('02 sos ($mode)', skip: skip, (tester) async {
       await shoot(tester, '02_sos', const HomeScreen(), light: light);
     });
+    // A quarter of a beat apart (v2.0.9).
+    for (final (i, ms) in [0, 200, 500, 800].indexed) {
+      testWidgets('02b sos beating $i ($mode)', skip: skip, (tester) async {
+        await shoot(
+          tester,
+          '02b_sos_beating_$i',
+          const HomeScreen(),
+          light: light,
+          act: (tester) => tester.pump(Duration(milliseconds: ms)),
+        );
+      });
+    }
+    // A finger slides along the bar, and is still down.
+    for (final (name, to, up) in [
+      ('guides', AppIcons.description, 0.0),
+      ('profile', AppIcons.person, 0.0),
+      ('sos', null, 0.0),
+      ('away', AppIcons.description, 150.0),
+    ]) {
+      testWidgets('01s sliding, $name ($mode)', skip: skip, (tester) async {
+        late TestGesture finger;
+        Offset at(IconData? icon) => icon == null
+            ? tester.getCenter(find.text('SOS').last)
+            : tester.getCenter(find.byIcon(icon).last);
+        await shoot(
+          tester,
+          '01s_sliding_$name',
+          MapScreen(api: api(), feed: FakeMapFeed()),
+          light: light,
+          act: (tester) async {
+            final end = at(to);
+            finger = await tester.startGesture(at(AppIcons.map));
+            await finger.moveBy(const Offset(12, 0));
+            await finger.moveTo(end - Offset(0, up));
+          },
+        );
+        await finger.up();
+      });
+    }
     testWidgets('02h sos held ($mode)', skip: skip, (tester) async {
       late TestGesture thumb;
       await shoot(
