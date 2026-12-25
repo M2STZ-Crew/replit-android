@@ -2230,7 +2230,7 @@ class DeclineConfirmSheet extends StatelessWidget {
   Widget build(BuildContext context) => _PassSixSheet(
     children: [
       SheetTitles(
-        eyebrow: t('{where} — can’t be undone', {'where': where}),
+        eyebrow: t('Confirm · can\'t be undone'),
         eyebrowColour: context.pal.live,
         title: t('Close {where} as declined?', {'where': where}),
         body: t(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../alerts/fire_on_screen.dart';
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
 import '../../location/place_names.dart';
@@ -32,7 +33,6 @@ import '../../widgets/field_ops.dart'
         FireOutSignalCard,
         HelpAlertCard,
         SafetyRollCallStrip,
-        SentBanner,
         requestMetas,
         requestRecipientLine,
         showArrivalSheet,
@@ -44,6 +44,7 @@ import '../../widgets/map_layers.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/sheet_grip.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
+import '../../widgets/top_banner.dart';
 import '../../widgets/used_water_row.dart';
 import '../../widgets/you_are_here.dart';
 import 'coordinator_shell.dart';
@@ -79,12 +80,18 @@ class LiveTab extends StatelessWidget {
     required this.focus,
     required this.visible,
     required this.onFocus,
+    this.asked = 0,
     this.routeTo,
     this.onRouted,
   });
 
   final CoordinatorFeed feed;
   final String? focus;
+
+  /// The feed's read sent for as [focus] was opened (v2.0.6). Right after
+  /// "Accept and go" the lists were still those from before it: LIVE said
+  /// "No incident is live", or opened on another fire, until they came.
+  final int asked;
 
   /// The Area to open the road to by itself, and that it has been.
   final String? routeTo;
@@ -108,8 +115,9 @@ class LiveTab extends StatelessWidget {
           for (final a in feed.active)
             if (!a.live) a,
         ];
-        final chosen = liveFocus(live, focus);
-        if (chosen == null) {
+        final opened = feed.answered < asked ? focus : null;
+        final shown = opened ?? liveFocus(live, focus)?.id;
+        if (shown == null) {
           return SafeArea(
             bottom: false,
             child: Column(
@@ -130,15 +138,15 @@ class LiveTab extends StatelessWidget {
           );
         }
         return LiveIncidentView(
-          key: ValueKey(chosen.id),
-          areaId: chosen.id,
+          key: ValueKey(shown),
+          areaId: shown,
           me: feed.me,
           api: feed.api,
           active: visible,
           others: live,
           onSwitch: onFocus,
           onChanged: feed.load,
-          routeNow: chosen.id == routeTo,
+          routeNow: shown == routeTo,
           onRouted: onRouted,
         );
       },
@@ -174,6 +182,7 @@ class LiveIncidentView extends StatefulWidget {
     this.onChanged,
     this.routeNow = false,
     this.onRouted,
+    this.underBack = false,
   });
 
   final String areaId;
@@ -184,6 +193,10 @@ class LiveIncidentView extends StatefulWidget {
   /// soon as the incident is read, once ([onRouted]).
   final bool routeNow;
   final VoidCallback? onRouted;
+
+  /// A Back arrow lies over its top left ([LiveIncidentScreen]): what it says
+  /// at the top goes beside it.
+  final bool underBack;
 
   /// Polls only while true.
   final bool active;
@@ -199,7 +212,7 @@ class LiveIncidentView extends StatefulWidget {
   State<LiveIncidentView> createState() => _LiveIncidentViewState();
 }
 
-class _LiveIncidentViewState extends State<LiveIncidentView> {
+class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
   ApiClient get _api => widget.api;
   late final LiveRefresh _live = LiveRefresh([
     incidentChannel(widget.areaId),
@@ -236,8 +249,9 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   /// The street each resident who asked for help is on, once looked up.
   final Map<String, String> _helpStreets = {};
 
-  /// Who asked for help: only the team going is sent them.
-  List<HelpRequest> get _help => _rollCall?.help ?? const [];
+  /// Who asked for help: only the team going is sent them, and only while
+  /// the fire is live.
+  List<HelpRequest> get _help => _over ? const [] : _rollCall?.help ?? const [];
 
   AreaView? _area;
   List<Map<String, dynamic>> _dispatches = const [];
@@ -252,9 +266,9 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   /// newest first (Figma COO-11c, COO-20e).
   List<SentRequest> _requests = const [];
 
-  /// "Request sent to your Admin" over the map for a few seconds (COO-20e).
-  String? _banner;
-  Timer? _bannerTimer;
+  /// Over the map for a few seconds: "Request sent to your Admin" (COO-20e),
+  /// or news of this fire.
+  final GlobalKey<TopBannerState> _top = GlobalKey();
 
   /// "What's burning?" has been asked on this screen: it opens by itself
   /// once, and after that waits for the red row to be tapped.
@@ -288,6 +302,11 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     }
     return false;
   }
+
+  /// Fire out, or closed without one. LIVE drops such a fire once the lists
+  /// are read; until then, behind "File the report now?" or opened from an
+  /// alert, it says so and offers nothing that acts on a live one (v2.0.6).
+  bool get _over => _area != null && !_area!.toDecide && !_area!.active;
 
   /// Not this organization's fire after all: back to the Queue.
   void _close([NavigatorState? from]) {
@@ -323,13 +342,24 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   @override
   void dispose() {
     _poll?.cancel();
-    _bannerTimer?.cancel();
     unawaited(_live.dispose());
     _follow.dispose();
     _cover.dispose();
     _sheetSize.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  @override
+  String get fireShown => widget.areaId;
+
+  /// Said over the map: a fire code is only a line in the sheet.
+  @override
+  bool onFireNews(FireNews news) {
+    unawaited(_load());
+    final top = _top.currentState;
+    top?.news(news);
+    return top != null;
   }
 
   Future<void> _load() async {
@@ -411,14 +441,6 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       ),
   };
 
-  void _showBanner(String text) {
-    _bannerTimer?.cancel();
-    setState(() => _banner = text);
-    _bannerTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _banner = null);
-    });
-  }
-
   Future<void> _recordWater(AreaView area) async {
     final saved = await recordUsedWater(
       context,
@@ -426,7 +448,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       incidentId: widget.areaId,
       fire: area.centre,
     );
-    if (saved && mounted) _showBanner(t('Saved for the CIAR'));
+    if (saved) _top.currentState?.sent(t('Saved for the CIAR'));
   }
 
   /// A tile on the on-scene grid: the request sheet (COO-20, 20b, 20c), or
@@ -454,7 +476,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       },
     );
     if (sent == null || !mounted) return;
-    _showBanner(t('Request sent to your Admin'));
+    _top.currentState?.sent(t('Request sent to your Admin'));
     unawaited(_load());
   }
 
@@ -1058,18 +1080,11 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
           builder: (context, scroll) =>
               MapCover(cover: _cover, child: _sheet(area, units, scroll)),
         ),
-        // COO-20e: a sent request, said over the map for a few seconds.
         Positioned(
-          top: MediaQuery.paddingOf(context).top + 8,
-          left: 24,
+          top: MediaQuery.paddingOf(context).top + (widget.underBack ? 16 : 8),
+          left: widget.underBack ? 16 + 48 + 8 : 24,
           right: 24,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: switch (_banner) {
-              final text? => SentBanner(text, key: ValueKey(text)),
-              null => const SizedBox.shrink(),
-            },
-          ),
+          child: TopBanner(key: _top),
         ),
       ],
     );
@@ -1171,6 +1186,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     final accepted = area.at('verified_at');
     final mine = _mine;
     final going = units.length;
+    final over = _over;
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(
         top: Radius.circular(AppRadius.sheet),
@@ -1246,7 +1262,11 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                     Semantics(
                       header: true,
                       child: Text(
-                        going == 0
+                        kAfterFireOut.contains(area.status)
+                            ? t('FIRE OUT')
+                            : over
+                            ? t('Closed').toUpperCase()
+                            : going == 0
                             ? t('NOBODY GOING YET')
                             : going == 1
                             ? t('1 UNIT RESPONDING')
@@ -1270,7 +1290,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                     LifecycleRail(status: area.status),
                     const SizedBox(height: 12),
                     // What residents near the fire answered (Figma C11c).
-                    if (_rollCall case final roll? when roll.any) ...[
+                    if (_rollCall case final roll? when roll.any && !over) ...[
                       SafetyRollCallStrip(
                         title: t('Safety roll call · 100 m'),
                         rollCall: roll.counts,
@@ -1284,7 +1304,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                       const SizedBox(height: 12),
                     ],
                     // On scene: what is burning, asked until answered.
-                    if (area.onScene && area.asksFireType) ...[
+                    if (area.onScene && area.asksFireType && !over) ...[
                       FireTypeRow(
                         area: area,
                         onPick:
@@ -1320,9 +1340,10 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                     // Alarm level and fire codes act on the fire: an
                     // organization that is not going sees them once it is.
                     // BFP raises the alarm from anywhere.
-                    if (!_powers.responds ||
-                        _orgGoing ||
-                        _powers.decidesAlarm) ...[
+                    if (!over &&
+                        (!_powers.responds ||
+                            _orgGoing ||
+                            _powers.decidesAlarm)) ...[
                       ListRow(
                         // Red while a request waits: on BFP to answer, or on BFP
                         // for the coordinator who asked.
@@ -1370,9 +1391,9 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                       onTap: _details,
                     ),
                     const SizedBox(height: 12),
-                    if (_powers.responds)
+                    if (_powers.responds && !over)
                       ..._myActions(area, mine)
-                    else ...[
+                    else if (!over) ...[
                       // Directions only: nothing is recorded, as on a responder's
                       // Area before they go.
                       AppButton(
@@ -1397,7 +1418,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (_powers.marksFireOut && _orgGoing)
+                    if (_powers.marksFireOut && _orgGoing && !over)
                       AppButton.secondary(
                         t('Mark fire out'),
                         busy: _busy,
@@ -1413,7 +1434,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                           onTap: _reject,
                         ),
                       ),
-                    if (!_powers.coordinates)
+                    if (!_powers.coordinates && !over)
                       InlineAlert(
                         body: t(
                           'You can follow this incident and get directions to '
@@ -1506,7 +1527,12 @@ class LiveIncidentScreen extends StatelessWidget {
       backgroundColor: context.pal.background,
       body: Stack(
         children: [
-          LiveIncidentView(areaId: areaId, me: me, api: api ?? ApiClient()),
+          LiveIncidentView(
+            areaId: areaId,
+            me: me,
+            api: api ?? ApiClient(),
+            underBack: true,
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),

@@ -9,7 +9,6 @@ import '../api/push_service.dart';
 import '../api/session.dart';
 import '../sound/sound_cues.dart';
 import '../widgets/staff_shell.dart' show StaffAccount;
-import '../widgets/toast.dart';
 import 'buzz.dart';
 
 /// Sounds and vibration for news while the app is open, where push does not
@@ -21,8 +20,8 @@ import 'buzz.dart';
 /// (GET /notifications), so while the app is open this reads the inbox every
 /// [every] and, for anything new, plays the sound the push would have —
 /// the report's stage, the agency's alarm, the fire near you — vibrates, and
-/// shows the banner. On Android, Firebase delivers to the open app and
-/// PushService does the same, so this stays off there.
+/// says it ([PushService.tell]). On Android, Firebase delivers to the open
+/// app and PushService does the same, so this stays off there.
 class InboxWatcher with WidgetsBindingObserver {
   InboxWatcher._();
 
@@ -127,7 +126,7 @@ class InboxWatcher with WidgetsBindingObserver {
     await announce(fresh.first);
   }
 
-  /// Ring for one inbox item: its sound, a vibration, the banner.
+  /// Ring for one inbox item: its sound, a vibration, its words.
   @visibleForTesting
   Future<void> announce(Map<String, dynamic> item) async {
     // The account's own news: Profile, showing it, asks again (v1.12.42).
@@ -136,31 +135,42 @@ class InboxWatcher with WidgetsBindingObserver {
     }
     unawaited(Buzz.alert());
     unawaited(SoundCues.instance.playAlert(soundFor(item)));
-    final title = (item['title'] as String?) ?? 'RepLiT';
-    final body = (item['body'] as String?) ?? '';
-    if (body.isEmpty) return;
-    PushService.messengerKey.currentState?.alert(
-      PushService.inAppBanner(
-        title: title,
-        body: body,
-        fire: item['type'] == 'fire_alert' || item['type'] == 'incident_new',
-      ),
+    PushService.tell(
+      type: item['type'] as String?,
+      data: switch (item['data']) {
+        final Map<String, dynamic> data => data,
+        _ => const {},
+      },
+      title: (item['title'] as String?) ?? 'RepLiT',
+      body: (item['body'] as String?) ?? '',
     );
   }
 
+  /// Water, more units, a casualty: the codes that ask for something. The
+  /// others report progress (backend app/services/fire_code_notify.py).
+  static const Set<String> _codesThatAsk = {'FC-6', 'FC-7', 'FC-8'};
+
   /// The sound a push of this kind plays (app/integrations/fcm.py,
   /// incident_notify.py): a report's stage, a staff member's agency alarm,
-  /// the fire near you; the general one otherwise.
+  /// the fire near you; the general one otherwise. Null for news that only
+  /// vibrates.
   ///
   /// v1.12.42, as the server's pushes (backend v1.12.33): a fire near a
   /// resident plays "01 NEARBY INCIDENT", the citizen recording, not the
   /// staff fire alarm; a staff member's other news plays their agency's
-  /// recording; an alarm request and its answer the fire one; the National
-  /// ID's result its own, which the inbox row names.
-  static String soundFor(Map<String, dynamic> item) {
-    final data = item['data'];
-    final event = data is Map ? data['event'] as String? : null;
-    final category = data is Map ? data['sound_category'] as String? : null;
+  /// recording; the National ID's result its own, which the inbox row names.
+  ///
+  /// v2.0.6 (backend v1.12.62): a request for a higher alarm, an alarm that
+  /// was raised and a fire code that asks for help have voices of their own.
+  /// What the server sends without a sound has none here either: citizens on
+  /// a raise, the codes that only report, Under control taken back.
+  static String? soundFor(Map<String, dynamic> item) {
+    final data = switch (item['data']) {
+      final Map<dynamic, dynamic> data => data,
+      _ => const <String, dynamic>{},
+    };
+    final event = data['event'] as String?;
+    final category = data['sound_category'] as String?;
     if (category != null && SoundCues.categories.contains(category)) {
       return category;
     }
@@ -177,7 +187,15 @@ class InboxWatcher with WidgetsBindingObserver {
       'incident_routed' ||
       'incident_reminder' ||
       'help_requested' => agencySound,
-      'alarm_request' || 'alarm_request_answered' => 'fire',
+      'alarm_request' => SoundCues.alarmRequestVoice,
+      // BFP said yes: the alarm is raised. A no keeps the fire recording.
+      'alarm_request_answered' when data['status'] == 'approved' =>
+        SoundCues.alarmRaisedVoice,
+      'alarm_request_answered' || 'field_request_answered' => 'fire',
+      'alarm_raised' => staff == null ? null : SoundCues.alarmRaisedVoice,
+      'fire_code' =>
+        _codesThatAsk.contains(data['code']) ? SoundCues.fireCodeVoice : null,
+      'under_control_withdrawn' => null,
       'test' => staff == null ? 'citizen' : agencySound,
       'incident_update' => switch (event) {
         'incident_verified' => 'verified',

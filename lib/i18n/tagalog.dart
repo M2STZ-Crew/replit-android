@@ -2911,7 +2911,6 @@ const Map<String, String> kTagalog = {
       'Sa Dumating, itatanong kung ano ang nasusunog. Sa Declined, isasara ang insidente bilang walang emergency, na may maikling report.',
   'Arrived — there is a fire': 'Dumating — may sunog',
   'Declined — no fire found': 'Declined — walang nakitang sunog',
-  '{where} — can’t be undone': '{where} — hindi na ito mababawi',
   'Close {where} as declined?': 'Isara ang {where} bilang declined?',
   'Units stand down, and the citizens who reported are told no emergency was found.':
       'Titigil ang mga unit, at sasabihan ang mga mamamayang nag-report na walang nakitang emergency.',

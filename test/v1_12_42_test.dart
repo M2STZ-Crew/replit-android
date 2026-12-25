@@ -454,6 +454,13 @@ void main() {
         'alert_police_v2': 'sound_police',
         'alert_medical_v2': 'sound_medical',
         'alert_barangay_v2': 'sound_barangay',
+        // v2.0.6: an escalation and a fire code, by language.
+        'alarm_request_en_v1': 'sound_alarm_request_en',
+        'alarm_request_tl_v1': 'sound_alarm_request_tl',
+        'alarm_raised_en_v1': 'sound_alarm_raised_en',
+        'alarm_raised_tl_v1': 'sound_alarm_raised_tl',
+        'fire_code_en_v1': 'sound_fire_code_en',
+        'fire_code_tl_v1': 'sound_fire_code_tl',
         'citizen_nearby_v1': 'sound_citizen',
         // v1.12.53: a far fire's voice, by language.
         'citizen_far_en_v1': 'sound_far_en',

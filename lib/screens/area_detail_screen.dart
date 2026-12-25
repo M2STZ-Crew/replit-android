@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../api/api_client.dart';
 import '../widgets/app_icons.dart';
 import '../diagnostics/report_timing.dart';
@@ -79,7 +80,7 @@ class AreaDetailScreen extends StatefulWidget {
   State<AreaDetailScreen> createState() => _AreaDetailScreenState();
 }
 
-class _AreaDetailScreenState extends State<AreaDetailScreen> {
+class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
   final MapFollow _follow = MapFollow();
 
   late final ApiClient _api = widget.api ?? ApiClient();
@@ -132,6 +133,16 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     _fresh.position.removeListener(_onFix);
     _follow.dispose();
     super.dispose();
+  }
+
+  @override
+  String get fireShown => widget.areaId;
+
+  /// The page has the fire's status and its alarm.
+  @override
+  bool onFireNews(FireNews news) {
+    unawaited(_load());
+    return true;
   }
 
   void _onMoved() {

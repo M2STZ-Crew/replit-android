@@ -79,11 +79,17 @@ void main() {
     ]..sort();
     expect(names, [
       'keep.xml',
+      'sound_alarm_raised_en.mp3',
+      'sound_alarm_raised_tl.mp3',
+      'sound_alarm_request_en.mp3',
+      'sound_alarm_request_tl.mp3',
       'sound_barangay.mp3',
       'sound_citizen.mp3',
       'sound_far_en.mp3',
       'sound_far_tl.mp3',
       'sound_fire.mp3',
+      'sound_fire_code_en.mp3',
+      'sound_fire_code_tl.mp3',
       'sound_fire_out.mp3',
       'sound_id_rejected.mp3',
       'sound_id_verified.mp3',

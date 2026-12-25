@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../alerts/fire_on_screen.dart';
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
 import '../../location/place_names.dart';
@@ -50,7 +51,8 @@ class AreaDecisionScreen extends StatefulWidget {
   State<AreaDecisionScreen> createState() => _AreaDecisionScreenState();
 }
 
-class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
+class _AreaDecisionScreenState extends State<AreaDecisionScreen>
+    with ShowsFire {
   late final ApiClient _api = widget.api ?? ApiClient();
   late final LiveRefresh _live = LiveRefresh([
     incidentChannel(widget.areaId),
@@ -86,6 +88,17 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
   void dispose() {
     unawaited(_live.dispose());
     super.dispose();
+  }
+
+  @override
+  String get fireShown => widget.areaId;
+
+  /// A fire code or a call for help is not on this page: a message says it,
+  /// clear of the buttons.
+  @override
+  bool onFireNews(FireNews news) {
+    unawaited(_load());
+    return false;
   }
 
   Future<void> _load() async {
@@ -675,7 +688,7 @@ class GoSheetState extends State<GoSheet> {
       return SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
+            eyebrow: LifecycleChip.word(area.status),
             title: t('Accept {name}?', {'name': area.name}),
             body: _whatAcceptDoes(),
           ),
@@ -698,7 +711,7 @@ class GoSheetState extends State<GoSheet> {
     return SheetFrame(
       children: [
         SheetTitles(
-          eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
+          eyebrow: LifecycleChip.word(area.status),
           title: widget.alreadyAccepted
               ? t('Go to {name}?', {'name': area.name})
               : t('Accept {name}?', {'name': area.name}),

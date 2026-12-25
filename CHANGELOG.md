@@ -11,6 +11,43 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.6 — 25 December 2026 — An escalation and a fire code say what they are; news of a fire no longer covers its page
+
+Goes with backend v1.12.62, which must be live first.
+
+- **Six recordings, in English and Filipino**, in the language each person has
+  chosen. All of these played the fire alarm until now:
+  - *Fire escalation request*, to BFP's coordinators when someone asks for a
+    higher alarm.
+  - *Fire escalated*, to the crews and coordinators on the fire when BFP raises
+    it, and to whoever asked when BFP approves.
+  - *Fire code*, for the codes that ask for help: FC-6 water, FC-7 more units,
+    FC-8 casualty.
+- The rest as before: FC-1 to FC-5, and a raised alarm on a citizen's phone, only
+  vibrate; a request BFP declines is the fire alarm.
+- Android fixes a channel's sound when the channel is made, so each recording has
+  a channel of its own. The server names them only to phones with 2.0.6 or later;
+  an older app keeps the fire alarm.
+
+Found trying 2.0.5 with practice fires:
+
+- **LIVE opens on the fire right after "Accept and go".** For some seconds it said
+  "No incident is live", until the lists had caught up.
+- **The accept window says the place once.** The small line over "Accept Near A.
+  Mabini St. ...?" is the fire's status now, no longer its place a second time.
+  "Go to ...?" and "Close as declined" likewise.
+- **News of a fire no longer covers that fire's own page.** On a citizen's report
+  it lay over Done for some seconds. The report, Live tracking and a fire's
+  details show the news themselves, so nothing comes up over them. LIVE and a
+  responder's fire say it at the top for six seconds, beside Back, and a tap
+  sends it away. It rings and vibrates as before, and news of another fire still
+  comes up with Open.
+- **LIVE says FIRE OUT once the fire is out**, or CLOSED when it was rejected or no
+  fire was found, and offers only its details. Behind "File the report now?" it
+  said "Nobody going yet" and offered "I am going".
+- **The answer to a request made on scene** (water, equipment, backup) opens that
+  fire. Its Open did nothing.
+
 ## v2.0.5 — 25 December 2026 — One look for every row and page
 
 "Look at that bell icon, it is too big. Why the design is inconsistent?"

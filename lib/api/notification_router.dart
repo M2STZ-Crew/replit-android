@@ -64,6 +64,25 @@ const fireAlertTypes = {
   'help_requested',
 };
 
+/// News of one fire, which a page about that fire says itself while it is in
+/// front (`ShowsFire`, v2.0.6). An alarm request is not here: BFP answers it
+/// on a page of its own.
+const fireNewsTypes = {
+  'incident_new',
+  'incident_reminder',
+  'incident_routed',
+  'incident_update',
+  'responder_dispatch',
+  'fire_alert',
+  'fire_verified',
+  'alarm_raised',
+  'alarm_request_answered',
+  'field_request_answered',
+  'fire_code',
+  'help_requested',
+  'under_control_withdrawn',
+};
+
 /// Whoever works incidents in this app: every responder and every
 /// organisation's coordinator (PRD v14 §4.6: no Observer tier, no web console
 /// for them). What each may do once it is open is the server's.
@@ -90,6 +109,10 @@ NotificationTarget targetFor(String? type, Map<String, dynamic>? me) {
       return staff ? NotificationTarget.staffIncident : NotificationTarget.none;
     // BFP's answer to whoever asked: the Area, where the level now shows.
     case 'alarm_request_answered':
+    // Their Admin's answer to water, equipment or backup asked for on scene
+    // (backend v1.12.56): the incident, whose requests show it. Until v2.0.6
+    // it opened nothing.
+    case 'field_request_answered':
       return staff ? NotificationTarget.staffIncident : NotificationTarget.none;
     // A fire near you: a resident is asked whether they see it; staff, who
     // can act on it, go to the incident.

@@ -42,6 +42,12 @@ class CoordinatorFeed extends ChangeNotifier {
   bool loaded = false;
   String? error;
 
+  /// How many times the lists were asked for, and the newest of those that
+  /// has answered. A fire opened in between may not be in them yet
+  /// ([LiveTab]).
+  int asked = 0;
+  int answered = 0;
+
   late final LiveRefresh _live = LiveRefresh(agencyChannels(agency), load);
   Timer? _poll;
   bool _disposed = false;
@@ -70,6 +76,7 @@ class CoordinatorFeed extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    final turn = ++asked;
     try {
       final results = await Future.wait([
         api.getIncidents(),
@@ -80,7 +87,9 @@ class CoordinatorFeed extends ChangeNotifier {
               .getAlarmRequests(status: 'pending')
               .catchError((_) => <dynamic>[]),
       ]);
-      if (_disposed) return;
+      // One asked for before the lists shown says less than they do.
+      if (_disposed || turn < answered) return;
+      answered = turn;
       alarmAsks = [
         if (isBfp)
           for (final r in results[3].whereType<Map<String, dynamic>>())
