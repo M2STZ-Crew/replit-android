@@ -4,11 +4,14 @@ import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../api/notification_router.dart';
 import '../theme.dart';
+import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/loading.dart';
 import '../i18n/i18n.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/toast.dart';
+import '../widgets/whole_words.dart';
 
 /// Opens what an Alerts row is about; [NotificationRouter] unless a test
 /// gives its own.
@@ -27,23 +30,22 @@ typedef NotificationOpener =
 /// too?", the live tracker, the alarm queue — the same place the push would
 /// have opened. Rows with somewhere to go carry a chevron.
 ///
-/// The hand-off does not cover this screen, so it is aligned to it: coral for
-/// anything unread, glass for everything already seen, and the same uppercase
-/// headings as the rest of the app.
+/// Figma has no frame of this page, so it is built from the parts of those it
+/// has: the header, the icon plates and the rows are the same as on the other
+/// pages Profile opens. An unread row is tinted in its own tone.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
     super.key,
     this.api,
     this.opener,
-    this.asTab = false,
+    this.staff = false,
   });
 
   final ApiClient? api;
   final NotificationOpener? opener;
 
-  /// A tab on a bottom bar (the responder's Alerts): nothing sits under it,
-  /// so it has no Back.
-  final bool asTab;
+  /// Opened from a staff page: called "Alerts" there, under their header.
+  final bool staff;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -201,38 +203,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final unread = _items.where((n) => n['is_read'] != true).length;
+    // Nothing is counted until the list is here.
+    final eyebrow = _loading || _error != null
+        ? null
+        : unread == 0
+        ? t('Nothing unread')
+        : t('{count} unread', {'count': unread});
+    final markAll = unread == 0
+        ? null
+        : TextLink(t('Mark all read'), padding: 0, onTap: _markAllRead);
 
     return Scaffold(
       backgroundColor: context.pal.background,
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 18),
-              child: ScreenHeader(
-                eyebrow: unread == 0
-                    ? t('Nothing unread')
-                    : t('{count} unread', {'count': unread}),
+            if (widget.staff)
+              DetailHeader(
+                eyebrow: eyebrow,
                 title: t('Alerts'),
-                showBack: !widget.asTab,
-                trailing: unread == 0
-                    ? null
-                    : GestureDetector(
-                        onTap: _markAllRead,
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 12,
-                          ),
-                          child: Eyebrow(
-                            t('Mark all read'),
-                            color: context.pal.accent,
-                          ),
-                        ),
-                      ),
+                trailing: markAll,
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 12),
+                child: PageHeader(
+                  eyebrow: eyebrow,
+                  title: t('Notifications'),
+                  trailing: markAll,
+                ),
               ),
-            ),
             Expanded(child: _body()),
           ],
         ),
@@ -244,101 +245,101 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (_loading) {
       return const LoadingView();
     }
+    const padding = EdgeInsets.fromLTRB(24, 8, 24, 28);
     if (_error != null) {
-      return EmptyState(
-        icon: AppIcons.cloudOff,
-        tone: context.pal.live,
-        title: t('Could not load alerts'),
-        body: _error!,
-        action: AppButton.secondary(t('Try again'), onPressed: _load),
-      );
-    }
-    if (_items.isEmpty) {
-      return EmptyState(
-        icon: AppIcons.notifications,
-        title: t('No alerts yet'),
-        body: t('Alerts near you appear here.'),
+      return ListView(
+        padding: padding,
+        children: [ListLoadError(onRetry: _load)],
       );
     }
     return RefreshIndicator(
       color: context.pal.accent,
       backgroundColor: context.pal.surfaceSolid,
       onRefresh: _load,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-        itemCount: _items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (_, i) => _tile(_items[i]),
-      ),
+      child: _items.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: padding,
+              children: [
+                EmptyState(
+                  card: true,
+                  icon: AppIcons.notifications,
+                  title: t('No alerts yet'),
+                  body: t('Alerts near you appear here.'),
+                ),
+              ],
+            )
+          : ListView.separated(
+              padding: padding,
+              itemCount: _items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (_, i) => _tile(_items[i]),
+            ),
     );
   }
 
+  /// A [ListRow] with what kind of alert it is and when over the title.
+
   Widget _tile(Map<String, dynamic> n) {
+    final pal = context.pal;
     final (label, icon, color) = _meta((n['type'] as String?) ?? '');
     final unread = n['is_read'] != true;
 
     return Panel(
       onTap: () => _tap(n),
-      color: unread ? color.withValues(alpha: 0.08) : context.pal.glassDim,
-      border: unread ? color.withValues(alpha: 0.35) : context.pal.line,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      radius: AppRadius.card,
+      color: unread
+          ? Color.alphaBlend(color.withValues(alpha: 0.08), pal.surface)
+          : pal.surface,
+      border: unread ? pal.statusMark(color).withValues(alpha: 0.45) : null,
+      // A ListRow's 14 x 12, inside the 1 px edge.
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      child: Row(
         children: [
-          Row(
-            children: [
-              IconWell(tint: color, icon: icon, size: 36, glyph: 18),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+          IconPlate(icon, tint: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Eyebrow(label, color: color),
-                    const SizedBox(height: 6),
+                    Expanded(child: Eyebrow(label, color: color)),
+                    const SizedBox(width: 8),
                     Text(
-                      ((n['title'] as String?) ?? '').toUpperCase(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.cardTitle.copyWith(fontSize: 13),
+                      _ago(n['created_at'] as String?),
+                      style: context.type.caption,
                     ),
+                    if (unread) ...[
+                      const SizedBox(width: 6),
+                      LiveDot(color: color, size: 7),
+                    ],
                   ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _ago(n['created_at'] as String?),
-                    style: context.type.meta,
+                const SizedBox(height: 4),
+                WholeWords(
+                  child: Text(
+                    (n['title'] as String?) ?? '',
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.type.listTitle,
                   ),
-                  if (unread) ...[
-                    const SizedBox(height: 8),
-                    LiveDot(color: color, size: 7),
-                  ],
-                ],
-              ),
-              if (canOpen(n['type'] as String?, _data(n))) ...[
-                const SizedBox(width: 6),
-                AppIcon(
-                  AppIcons.chevronRight,
-                  key: const ValueKey('opens'),
-                  color: context.pal.muted,
                 ),
+                const SizedBox(height: 2),
+                Text((n['body'] as String?) ?? '', style: context.type.bodySm),
               ],
-            ],
-          ),
-          const SizedBox(height: 13),
-          Text(
-            (n['body'] as String?) ?? '',
-            style: context.type.meta.copyWith(
-              fontSize: 12,
-              height: 17 / 12,
-              color: context.pal.textSoft,
             ),
           ),
+          if (canOpen(n['type'] as String?, _data(n))) ...[
+            const SizedBox(width: 12),
+            AppIcon(
+              AppIcons.chevronRight,
+              key: const ValueKey('opens'),
+              size: 20,
+              color: pal.onBackground,
+            ),
+          ],
         ],
       ),
     );

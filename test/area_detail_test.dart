@@ -88,11 +88,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         expect(find.text('AREA 1.2'), findsOneWidget);
-        expect(
-          find.text('INCIDENT'),
-          findsOneWidget,
-          reason: 'no geocoder',
-        );
+        expect(find.text('INCIDENT'), findsOneWidget, reason: 'no geocoder');
         expect(find.text('3 REPORTS'), findsOneWidget);
         // ~30 m on the WGS84 ellipsoid.
         expect(find.textContaining(RegExp(r'^[23]\d M AWAY$')), findsOneWidget);

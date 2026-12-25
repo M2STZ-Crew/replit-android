@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
+import '../location/place_names.dart';
 import 'field_ops.dart';
 import 'alarm_status.dart';
 
@@ -36,6 +37,30 @@ class AreaView {
   String? get address {
     final line = withoutNear((raw['place_line'] as String?) ?? '');
     return line.isEmpty ? null : line;
+  }
+
+  /// Whether its name already says its barangay and city ([saysItsPlace]).
+  bool get namesItsPlace => saysItsPlace(designation);
+
+  /// Its street and its barangay and city in the server's words: "F. Victor
+  /// Street", a corner by its first street, and "Barangay 76 Zone 10, Pasay".
+  /// Null for a fire that doesn't [namesItsPlace].
+  PlaceName? get place {
+    if (!namesItsPlace) return null;
+    // Without its number among live fires of one name, "... Pasay (2)".
+    List<String> split(String name) =>
+        name.replaceFirst(RegExp(r' \(\d+\)$'), '').split(', ');
+    final parts = split(address ?? withoutNear(designation));
+    // Counted from the end: a street can have a comma of its own ("John
+    // Gokongwei, Jr. Boulevard"). The barangay and city are the last two, and
+    // the full line puts a Manila district before its city.
+    final cut = parts.length - (parts.last == split(designation).last ? 2 : 3);
+    // With no street near it, a fire is "Brgy 76, Pasay".
+    final street = cut < 1 ? null : parts.take(cut).join(', ');
+    return PlaceName(
+      street: street?.split(' corner ').first,
+      place: parts.skip(cut < 1 ? 0 : cut).join(', '),
+    );
   }
 
   String get status => (raw['status'] as String?) ?? 'reported';

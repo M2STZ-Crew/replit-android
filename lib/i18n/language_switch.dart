@@ -171,9 +171,11 @@ class LanguageSheet extends StatelessWidget {
             SettingOption(
               title: language.label,
               selected: language == chosen,
-              onTap: () async {
-                await LanguageSwitch.choose(language, api: api);
-                if (context.mounted) Navigator.of(context).maybePop();
+              // The choice holds on this phone at once. The account learns of
+              // it behind the closed sheet, however slow the signal (v2.0.5).
+              onTap: () {
+                unawaited(LanguageSwitch.choose(language, api: api));
+                Navigator.of(context).maybePop();
               },
             ),
           ],

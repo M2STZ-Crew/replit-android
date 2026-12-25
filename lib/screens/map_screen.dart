@@ -19,6 +19,7 @@ import '../theme.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/barangay_layer.dart';
 import '../widgets/fire_ripple.dart';
+import '../widgets/coordinator_kit.dart' show IconPlate;
 import '../widgets/design.dart';
 import '../widgets/drag_down_sheet.dart';
 import '../widgets/map_cards.dart';
@@ -1151,19 +1152,7 @@ class _MapScreenState extends State<MapScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: context.pal.wellFor(context.pal.accent),
-                  borderRadius: BorderRadius.circular(AppRadius.chip),
-                ),
-                child: Icon(
-                  AppIcons.refresh,
-                  size: 17,
-                  color: context.pal.glyphOn(context.pal.accent),
-                ),
-              ),
+              IconPlate(AppIcons.refresh, tint: context.pal.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1669,8 +1658,8 @@ class _MapScreenState extends State<MapScreen> {
           children: [
             Row(
               children: [
-                IconWell(tint: accent, icon: kind.glyph, size: 48, glyph: 24),
-                const SizedBox(width: 14),
+                IconPlate(kind.glyph, tint: accent),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

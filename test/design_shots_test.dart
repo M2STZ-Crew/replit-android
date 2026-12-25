@@ -31,7 +31,13 @@ import 'package:replit/screens/area_detail_screen.dart';
 import 'package:replit/screens/call_screen.dart';
 import 'package:replit/screens/guide_detail_screen.dart';
 import 'package:replit/screens/guide_screen.dart';
+import 'package:replit/screens/change_password_screen.dart';
+import 'package:replit/screens/edit_profile_screen.dart';
 import 'package:replit/screens/email_gate_screen.dart';
+import 'package:replit/screens/help_center_screen.dart';
+import 'package:replit/screens/my_reports_screen.dart';
+import 'package:replit/screens/notifications_screen.dart';
+import 'package:replit/screens/phone_verify_screen.dart';
 import 'package:replit/screens/verification_screen.dart';
 import 'package:replit/screens/national_id_screen.dart';
 import 'package:replit/screens/signed_in_elsewhere_screen.dart';
@@ -39,6 +45,7 @@ import 'package:replit/screens/delete_account_screen.dart';
 import 'package:replit/screens/coordinator/live_incident.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 import 'package:replit/widgets/design.dart' show FilterChips;
+import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/screens/home_screen.dart';
 import 'package:replit/screens/map_screen.dart';
 import 'package:replit/screens/neighbour_alert_screen.dart';
@@ -59,6 +66,7 @@ import 'track_it_live_test.dart' show FakeFeed;
 import 'drawing_words.dart';
 import 'real_font.dart';
 import 'risk_rows.dart';
+import 'sent_names.dart';
 
 /// nt.answer, each route with the length a provider gives it, which walking
 /// times are worked out from.
@@ -102,8 +110,8 @@ void main() {
     double east = 0,
   }) => {
     'id': id,
-    'designation': name,
-    'place_line': street,
+    'designation': sentName(name),
+    'place_line': sentPlace(name),
     'status': status,
     'centroid_lat': 14.5378 + north / 111195,
     'centroid_lng': 121.0014 + east / 107600,
@@ -181,7 +189,6 @@ void main() {
         alarm: 'positive_fire_alarm',
         north: 400,
       ),
-      'place_line': 'F. Victor Street, Barangay 76, Pasay City',
       'alarm_level_set_at': ago(9),
       'alarm_level_set_by_org': 'Pasay Fire Volunteers',
       'confidence_band': 'medium',
@@ -199,7 +206,6 @@ void main() {
         alarm: 'positive_fire_alarm',
         north: 80,
       ),
-      'place_line': 'Near F. Victor Street, Barangay 76',
     },
     // Figma CIT-22: responders on scene, a structural fire 54 m from you.
     'a10': {
@@ -218,7 +224,7 @@ void main() {
     // Figma CIT-09B: closed, no emergency found.
     'a7': area(
       'a7',
-      'F. Victor Street',
+      'Near F. Victor Street',
       'F. Victor Street',
       status: 'rejected',
       reports: 3,
@@ -338,15 +344,32 @@ void main() {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
+  /// An evacuation site a few steps from the phone.
+  Map<String, dynamic> site(String name, {required bool roof, int? holds}) => {
+    'id': name,
+    'name': name,
+    'latitude': 14.5390,
+    'longitude': 121.0020,
+    'address': 'Protacio Street, Barangay 78',
+    'city': 'Pasay City',
+    'capacity': holds,
+    'has_roof': roof,
+    'is_active': true,
+  };
+  final shelter = site('Pasay Sports Complex', roof: true, holds: 480);
+  final openCourt = site('Barangay 78 basketball court', roof: false);
+
   // [areasAnswer] stands in for GET /areas: the map's loading, empty and
   // error states (Figma CIT-04).
   ApiClient api({
     Future<http.Response> Function()? areasAnswer,
     List<Map<String, dynamic>> barangays = const [],
+    List<Map<String, dynamic>> shelters = const [],
   }) => ApiClient(
     client: MockClient((req) async {
       final p = req.url.path;
       if (p.endsWith('/map/barangays')) return json(barangays);
+      if (p.endsWith('/map/evacuation-sites')) return json(shelters);
       if (req.method == 'POST' &&
           p.startsWith('/incidents/c1') &&
           p.endsWith('/requests')) {
@@ -432,6 +455,102 @@ void main() {
       }
       if (p.contains('unread-count')) return json({'count': 0});
       return json([]);
+    }),
+  );
+
+  /// An account with nothing in any list.
+  ApiClient nothing() =>
+      ApiClient(client: MockClient((req) async => json(const <Object>[])));
+
+  /// A server that does not answer.
+  ApiClient down() => ApiClient(
+    client: MockClient(
+      (req) async => http.Response('{"detail":"Service unavailable"}', 503),
+    ),
+  );
+
+  /// An account with alerts and reports in its lists.
+  ApiClient listed() => ApiClient(
+    client: MockClient((req) async {
+      Map<String, dynamic> alert(
+        String id,
+        String type,
+        String title,
+        String body,
+        int minutes, {
+        Map<String, dynamic> data = const {},
+        bool read = true,
+      }) => {
+        'id': id,
+        'type': type,
+        'title': title,
+        'body': body,
+        'data': data,
+        'is_read': read,
+        'created_at': ago(minutes),
+      };
+      Map<String, dynamic> sent(
+        String id,
+        String street,
+        String? status,
+        int minutes, {
+        String agency = 'fire_volunteer',
+        String? alarm,
+      }) => {
+        'id': id,
+        'device_lat': 14.5378,
+        'device_lng': 121.0014,
+        'selected_agencies': [agency],
+        'gps_discrepancy_flag': false,
+        'created_at': ago(minutes),
+        'area_id': status == null ? null : 'a-$id',
+        'area_designation': status == null ? null : sentName(street),
+        'area_status': status,
+        'area_alarm_level': alarm,
+        'area_confidence_band': 'high',
+      };
+      return json(switch (req.url.path) {
+        '/notifications' => [
+          alert(
+            'n1',
+            'fire_alert',
+            'Fire reported near you',
+            'F. Victor Street, 80 m away. Are you safe?',
+            2,
+            data: {'area_id': 'a1'},
+            read: false,
+          ),
+          alert(
+            'n2',
+            'incident_update',
+            'Responders are on the way',
+            'A fire truck is heading to F. Victor Street.',
+            9,
+            data: {'area_id': 'a1'},
+          ),
+          alert(
+            'n3',
+            'national_id_reviewed',
+            'Your National ID is verified',
+            'Your account is now 100% verified.',
+            60 * 26,
+          ),
+          alert(
+            'n4',
+            'test',
+            'RepLiT test',
+            'Push notifications are working.',
+            60 * 24 * 3,
+          ),
+        ],
+        '/reports/mine' => [
+          sent('r1', 'Near F. Victor Street', 'en_route', 12),
+          sent('r2', 'Near Tramo Street', 'closed', 60 * 24 * 40),
+          sent('r3', 'Near Taft Avenue', 'declined', 60 * 24 * 41),
+          sent('r4', 'Near Zamora Street', 'rejected', 60 * 24 * 42),
+        ],
+        _ => <Object>[],
+      });
     }),
   );
 
@@ -588,6 +707,28 @@ void main() {
         light: light,
       );
     });
+    for (final (name, site) in [
+      ('01s_shelter_sheet', shelter),
+      ('01s_open_court_sheet', openCourt),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        await shoot(
+          tester,
+          name,
+          MapScreen(
+            api: api(shelters: [site]),
+            feed: FakeMapFeed(),
+          ),
+          light: light,
+          act: (tester) async {
+            tester
+                .widgetList<MapMarker>(find.byType(MapMarker))
+                .firstWhere((m) => m.label == site['name'])
+                .onTap!();
+          },
+        );
+      });
+    }
     testWidgets('01l map loading ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
@@ -1131,6 +1272,51 @@ void main() {
         light: light,
         act: (tester) async {
           await tester.tap(find.text(t('Done').toUpperCase()));
+        },
+      );
+    });
+    // The pages Profile opens. Figma has no frame of these: they follow its
+    // components, and Profile's own rows.
+    for (final (name, page) in <(String, Widget Function())>[
+      ('06n_alerts', () => NotificationsScreen(api: listed())),
+      ('06y_your_reports', () => MyReportsScreen(api: listed())),
+      ('06h_help_center', () => const HelpCenterScreen()),
+      ('06p_change_password', () => ChangePasswordScreen(api: api())),
+      (
+        '06e_edit_profile',
+        () => const EditProfileScreen(
+          fullName: 'Maria Santos',
+          mobile: '+639171234567',
+          dateOfBirth: '1998-04-12',
+          gender: 'Female',
+        ),
+      ),
+      ('06e_edit_profile_empty', () => const EditProfileScreen()),
+      ('06m_mobile_number', () => PhoneVerifyScreen(api: api())),
+      ('06m_mobile_gate', () => PhoneVerifyScreen(api: api(), gate: true)),
+      ('06n_alerts_empty', () => NotificationsScreen(api: nothing())),
+      ('06n_alerts_error', () => NotificationsScreen(api: down())),
+      ('06y_your_reports_empty', () => MyReportsScreen(api: nothing())),
+      ('06y_your_reports_error', () => MyReportsScreen(api: down())),
+      ('02g_hotlines_signed_out', () => const CallScreen(guest: true)),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        await shoot(tester, name, page(), light: light);
+      });
+    }
+    testWidgets('06y your reports, further down ($mode)', skip: skip, (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        '06y_your_reports_bottom',
+        MyReportsScreen(api: listed()),
+        light: light,
+        act: (tester) async {
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -4000),
+          );
         },
       );
     });

@@ -308,7 +308,10 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
 
   Widget _page(AreaView area, PlaceName place) {
     final c = area.centre;
-    final eyebrow = [area.name, ?place.place?.split(',').first].join(' · ');
+    final eyebrow = [
+      area.name,
+      if (!area.namesItsPlace) ?place.place?.split(',').first,
+    ].join(' · ');
     final subtitle = [
       // The server's full place (v1.12.45), else the phone's lookup.
       ?(area.address ?? place.line),
@@ -545,7 +548,7 @@ Future<void> openRouteToArea(
 }) async {
   final c = area.centre;
   if (c == null) return;
-  final place = await PlaceNames.of(c.latitude, c.longitude);
+  final place = await placeOf(area);
   if (!context.mounted) return;
   await openRouteToFire(
     context,

@@ -863,7 +863,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                     const SizedBox(height: 2),
                     Text(
                       designation,
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: context.type.caption.copyWith(
                         color: context.pal.textSoft,
@@ -1565,11 +1565,9 @@ class _UnitsLayerState extends State<_UnitsLayer>
             for (final m in members) ...[
               Row(
                 children: [
-                  IconWell(
+                  IconPlate(
+                    AppIcons.fireTruck,
                     tint: _colourOf(context, m.unit),
-                    icon: AppIcons.fireTruck,
-                    size: 36,
-                    glyph: 18,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

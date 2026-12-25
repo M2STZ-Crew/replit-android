@@ -137,33 +137,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       backgroundColor: context.pal.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+          padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _topBar(),
+              PageHeader(title: t('Edit profile')),
               const SizedBox(height: 24),
-              _label(t('FULL NAME')),
-              const SizedBox(height: 6),
-              _field(_name, t('Your full name')),
-              const SizedBox(height: 18),
-              _label(t('MOBILE NUMBER')),
-              const SizedBox(height: 6),
+              _field(t('Full name'), _name, t('Your full name')),
+              const SizedBox(height: 14),
               _field(
+                t('Mobile number'),
                 _mobile,
                 kPhMobileHint,
                 keyboard: TextInputType.phone,
                 formatters: const [PhMobileFormatter()],
               ),
-              const SizedBox(height: 18),
-              _label(t('DATE OF BIRTH')),
-              const SizedBox(height: 6),
-              _dobField(),
-              const SizedBox(height: 18),
-              _label(t('GENDER')),
-              const SizedBox(height: 6),
-              _genderField(),
-              const SizedBox(height: 28),
+              const SizedBox(height: 14),
+              LabeledField(label: t('Date of birth'), builder: _dobField),
+              const SizedBox(height: 14),
+              LabeledField(label: t('Gender'), builder: _genderField),
+              const SizedBox(height: 24),
               _saveButton(),
             ],
           ),
@@ -172,90 +165,72 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _topBar() {
-    return Row(
-      children: [
-        const BackWell(),
-        const SizedBox(width: 16),
-        // The title takes what the back button leaves and wraps there: at
-        // large text, or in Tagalog, it ran off the screen.
-        Expanded(
-          child: Text(
-            t('Edit Profile').toUpperCase(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.type.screenTitle,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _label(String text) => Eyebrow(text, color: context.pal.label);
-
-  TextStyle get _fieldStyle => TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w500,
-    color: context.pal.onBackground,
-  );
-
-  BoxDecoration _box() => BoxDecoration(
-    color: context.pal.inputBg,
-    borderRadius: BorderRadius.circular(AppRadius.control),
-    border: Border.all(color: context.pal.line),
-  );
-
   Widget _field(
+    String label,
     TextEditingController c,
     String hint, {
     TextInputType? keyboard,
     List<TextInputFormatter>? formatters,
-  }) {
-    return TextField(
+  }) => LabeledField(
+    label: label,
+    builder: (focus) => TextField(
       controller: c,
+      focusNode: focus,
       keyboardType: keyboard,
       inputFormatters: [const NoEmojiFormatter(), ...?formatters],
-      style: _fieldStyle,
+      style: context.type.input,
       decoration: InputDecoration(hintText: hint),
-    );
-  }
-
-  Widget _dobField() => GestureDetector(
-    onTap: _pickDob,
-    child: Container(
-      height: 54,
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: _box(),
-      child: Text(
-        _dob == null ? 'mm/dd/yyyy' : _pretty(_dob!),
-        style: _fieldStyle.copyWith(
-          color: _dob == null
-              ? context.pal.label.withValues(alpha: 0.45)
-              : context.pal.onBackground,
-        ),
-      ),
     ),
   );
 
-  Widget _genderField() => Container(
-    height: 54,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    decoration: _box(),
+  /// Looks like the fields above it, and opens the calendar.
+  Widget _dobField(FocusNode focus) {
+    final dob = _dob;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        focusNode: focus,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        onTap: _pickDob,
+        child: InputDecorator(
+          isFocused: focus.hasFocus,
+          isEmpty: dob == null,
+          // As in a TextField: the hint's line is as high as the date's.
+          baseStyle: context.type.input,
+          decoration: const InputDecoration(hintText: 'mm/dd/yyyy'),
+          child: dob == null
+              ? null
+              : Text(_pretty(dob), style: context.type.input),
+        ),
+      ),
+    );
+  }
+
+  Widget _genderField(FocusNode focus) => InputDecorator(
+    isFocused: focus.hasFocus,
+    // The list's line is 24 px high, a field's 22: as tall as the others.
+    decoration: const InputDecoration(
+      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+    ),
     child: DropdownButtonHideUnderline(
       child: DropdownButton<String>(
+        focusNode: focus,
+        isDense: true,
         isExpanded: true,
         value: _gender,
         hint: Text(
           t('Select'),
-          style: _fieldStyle.copyWith(
-            color: context.pal.label.withValues(alpha: 0.45),
-          ),
+          style: context.type.input.copyWith(color: context.pal.placeholder),
         ),
+        focusColor: Colors.transparent,
         dropdownColor: context.pal.surfaceSolid,
         borderRadius: BorderRadius.circular(AppRadius.control),
-        icon: Icon(AppIcons.keyboardArrowDown, color: context.pal.muted),
-        style: _fieldStyle,
+        icon: AppIcon(
+          AppIcons.keyboardArrowDown,
+          size: 20,
+          color: context.pal.onBackground,
+        ),
+        style: context.type.input,
         items: _genders
             .map((g) => DropdownMenuItem(value: g, child: Text(t(g))))
             .toList(),
@@ -266,6 +241,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Widget _saveButton() => AppButton(
     t('Save changes'),
+    run: true,
     busy: _saving,
     busyLabel: t('Saving…'),
     onPressed: _saving ? null : _save,

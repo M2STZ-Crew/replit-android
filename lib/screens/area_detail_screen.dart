@@ -230,7 +230,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
 
   Future<void> _lookUpPlace() async {
     final c = _centre;
-    if (c == null) return;
+    if (c == null || _said != null) return;
     _geocoded = true;
     try {
       final marks = await geo.placemarkFromCoordinates(c.latitude, c.longitude);
@@ -259,10 +259,20 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     }
   }
 
-  /// The title (Figma CIT-05): the geocoder's street, else the street the
-  /// fire is named after — "Near F. Victor Street" and "F. Victor Street
-  /// corner Taft Avenue" both give "F. Victor Street".
+  /// Its street, barangay and city in the server's words (v2.0.5).
+  PlaceName? get _said => switch (_area) {
+    final area? => AreaView(area).place,
+    null => null,
+  };
+
+  /// The title (Figma CIT-05): the street the fire is named after — "Near F.
+  /// Victor Street" and "F. Victor Street corner Taft Avenue" both give "F.
+  /// Victor Street" — or its barangay when no street is near it. The
+  /// geocoder's street stands in for a fire whose name has no place in it.
   String get _title {
+    if (_said case final said?) {
+      return said.street ?? said.place!.split(', ').first;
+    }
     final street = _street;
     if (street != null) return street;
     var name = ((_area?['designation'] as String?) ?? widget.designation ?? '')

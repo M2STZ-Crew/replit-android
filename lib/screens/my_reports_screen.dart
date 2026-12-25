@@ -6,11 +6,14 @@ import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../models/resident_status.dart';
 import '../theme.dart';
+import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import 'live_update_screen.dart';
 import 'report_status_screen.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/loading.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/whole_words.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm_status.dart';
@@ -204,10 +207,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: ScreenHeader(title: t('Your reports')),
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 12),
+              child: PageHeader(title: t('Your reports')),
             ),
-            const SizedBox(height: 26),
             Expanded(child: _body()),
           ],
         ),
@@ -220,12 +222,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       return const LoadingView();
     }
     if (_error != null && _reports == null) {
-      return EmptyState(
-        icon: AppIcons.cloudOff,
-        tone: context.pal.live,
-        title: t('Could not load your reports'),
-        body: _error!,
-        action: AppButton.secondary(t('Try again'), onPressed: _load),
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+        children: [ListLoadError(onRetry: _load)],
       );
     }
 
@@ -251,50 +250,54 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: StatTile(value: '${reports.length}', label: t('Sent')),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  value: '$active',
-                  label: t('Active'),
-                  color: active > 0 ? context.pal.live : null,
+          // As tall as each other, however long a label.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: StatTile(value: '${reports.length}', label: t('Sent')),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatTile(
-                  value: '$resolved',
-                  label: t('Resolved'),
-                  color: context.pal.ok,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    value: '$active',
+                    label: t('Active'),
+                    color: active > 0 ? context.pal.live : null,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    value: '$resolved',
+                    label: t('Resolved'),
+                    color: context.pal.ok,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 30),
-          if (reports.isEmpty)
+          const SizedBox(height: 24),
+          if (reports.isEmpty) ...[
             EmptyState(
+              card: true,
               title: t('Nothing sent yet'),
               body: t('Reports you send appear here.'),
-            )
-          else
+            ),
+            const SizedBox(height: 16),
+          ] else
             for (final MapEntry(key: label, value: group)
                 in sections.entries) ...[
-              Eyebrow(
-                label,
-                color: label == 'This month'
-                    ? context.pal.accent
-                    : context.pal.label,
+              Semantics(
+                header: true,
+                child: Eyebrow(label, color: context.pal.muted),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               for (final r in group) ...[
                 _ReportCard(report: r, onTap: () => _openReport(r)),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ],
               const SizedBox(height: 16),
             ],
@@ -383,59 +386,70 @@ class _ReportCard extends StatelessWidget {
       label: '$title, ${residentWord(status)}',
       child: Panel(
         onTap: onTap,
-        radius: AppRadius.panel,
+        radius: AppRadius.card,
         border: over
             ? null
             : context.pal.statusMark(tone).withValues(alpha: 0.45),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        // An AreaCard's 16, inside the 1 px edge.
+        padding: const EdgeInsets.all(17),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                IconWell(
-                  tint: tone,
-                  icon: asked.isEmpty
-                      ? AppIcons.localFireDepartment
-                      : asked.first.glyph,
-                  size: 34,
-                  glyph: 17,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title.toUpperCase(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.type.cardTitle,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _when(_createdAt(report)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.type.caption,
-                      ),
-                    ],
+            LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  // Grey for one that ended without a fire, like its word.
+                  IconPlate(
+                    asked.isEmpty
+                        ? AppIcons.localFireDepartment
+                        : asked.first.glyph,
+                    tint: over && status != 'fire_out' ? null : tone,
                   ),
-                ),
-                const SizedBox(width: 8),
-                // Shrinks rather than pushing the row off the card when the
-                // word runs long (Tagalog, large text).
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Tag(residentWord(status), color: tone, dot: !over),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WholeWords(
+                          child: Text(
+                            title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.type.listTitle,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _when(_createdAt(report)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.bodySm,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  // At the card's edge, on one line and as big as on every
+                  // other card. The title keeps 90 px, enough for a date; only
+                  // past that (narrow phone, large text) does a status shrink.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: box.maxWidth - 40 - 12 - 8 - 90,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Tag(residentWord(status), color: tone, dot: !over),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            // How big the fire is. Once it is out, the tag above has said so.
             if (AlarmStatus.of(report) case final alarm
-                when report['area_status'] != null && alarm.known) ...[
+                when report['area_status'] != null &&
+                    alarm.known &&
+                    status != 'fire_out') ...[
               const SizedBox(height: 10),
               Align(alignment: Alignment.centerLeft, child: AlarmBadge(alarm)),
             ],

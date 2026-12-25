@@ -72,7 +72,9 @@ class NavDisplay {
 /// - **Leaving the route.** Off by more than the larger of 35 m and the fix's
 ///   own accuracy (capped at 80 m), on two usable fixes at least three seconds
 ///   apart, asks for a new route from where they are. A fix worse than 50 m
-///   neither counts nor clears the count: poor GPS is not a wrong turn.
+///   neither counts nor clears the count: poor GPS is not a wrong turn. Nor is
+///   a yard or a lane no car can use: the route then starts at the nearest
+///   road, and is asked for again only once they have moved (v2.0.5).
 /// - **One request at a time, latest wins.** A routine reroute waits for the
 ///   one in flight; a destination change or a manual retry supersedes it, and
 ///   whatever answers late for a superseded request is dropped, so an old
@@ -229,6 +231,9 @@ class NavigationController extends ChangeNotifier {
   Timer? _retry;
   int? _segment;
   int _next = 1;
+
+  /// Where the route on screen was asked for from.
+  LatLng? _askedFrom;
   DateTime? _offSince;
   int _offCount = 0;
   final Set<String> _said = {};
@@ -352,6 +357,7 @@ class NavigationController extends ChangeNotifier {
       _problem = null;
       _nextAttempt = _clock().add(_rerouteGap);
       _lookedAt = _clock(); // this answer's other routes are the latest
+      _askedFrom = from;
       _resetTracking();
       _replace();
       if (rerouted && _navigating) _say('rerouted', 'Route updated.');
@@ -632,7 +638,7 @@ class NavigationController extends ChangeNotifier {
   void _watchOffRoute(NavProgress p, LiveFix fix) {
     final accuracy = fix.accuracy ?? 15;
     if (accuracy > _usableAccuracy) return; // poor GPS: neither way
-    if (p.offRoute <= _offRouteLimit(accuracy)) {
+    if (!_strayed(p, fix.point, accuracy)) {
       _offSince = null;
       _offCount = 0;
       return;
@@ -652,10 +658,23 @@ class NavigationController extends ChangeNotifier {
   bool get offRoute {
     final p = _progress;
     final r = route;
-    if (p == null || r == null || r.approximate) return false;
-    final accuracy = _lastFix?.accuracy ?? 15;
+    final fix = _lastFix;
+    if (p == null || r == null || fix == null || r.approximate) return false;
+    final accuracy = fix.accuracy ?? 15;
     if (accuracy > _usableAccuracy) return false;
-    return p.offRoute > _offRouteLimit(accuracy);
+    return _strayed(p, fix.point, accuracy);
+  }
+
+  /// Off the route, and far enough from where it was asked for that a new
+  /// answer could differ. Someone more than 35 m from the nearest road is off
+  /// their route from the start, and asking again from the same place (it was
+  /// every 8 seconds, "Route updated." each time) brings the same one.
+  bool _strayed(NavProgress p, LatLng here, double accuracy) {
+    final limit = _offRouteLimit(accuracy);
+    if (p.offRoute <= limit) return false;
+    final from = _askedFrom;
+    return from == null ||
+        const Distance().as(LengthUnit.Meter, from, here) > limit;
   }
 
   // ------------------------------------------------------------ voice ---

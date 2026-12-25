@@ -15,14 +15,21 @@ Usage (from the repository root):
 The variable font is Apache-2.0, from github.com/google/material-design-icons
 (variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf) or the
 lib/fonts folder of the material_symbols_icons package.
+
+A few filled icons would show a hairline crack on a phone; one_outline.py says
+why, and redraws them.
 """
 
 import pathlib
 import sys
+from array import array
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.varLib import instancer
+
+from one_outline import flatten, merge, winds_both_ways
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ICONS = ROOT / 'tool' / 'symbols' / 'icons.txt'
@@ -86,6 +93,35 @@ def outlines(font, name):
     return [tuple(round(v) for v in p) for p in coords], list(ends)
 
 
+def mend(font, name):
+    """Redraw a glyph that would show a crack as one outline."""
+    table = font['glyf']
+    glyph = table[name]
+    coords, ends, flags = glyph.getCoordinates(table)
+    contours, start = [], 0
+    for end in ends:
+        contours.append(flatten(
+            [tuple(p) for p in coords[start:end + 1]],
+            [bool(f & 1) for f in flags[start:end + 1]],
+        ))
+        start = end + 1
+    if not winds_both_ways(contours):
+        return False
+    loops = merge(contours)
+    points = [p for loop in loops for p in loop]
+    left = glyph.xMin
+    glyph.coordinates = GlyphCoordinates(points)
+    glyph.flags = array('B', [1] * len(points))
+    glyph.numberOfContours = len(loops)
+    glyph.endPtsOfContours = [
+        sum(len(loop) for loop in loops[:i + 1]) - 1 for i in range(len(loops))
+    ]
+    glyph.recalcBounds(table)
+    advance, side = font['hmtx'][name]
+    font['hmtx'][name] = (advance, side + glyph.xMin - left)
+    return True
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -123,6 +159,8 @@ def main():
         if outlines(filled, glyph) != outlines(unfilled, glyph):
             sys.exit(f'"{name}" differs between Fill 0 and Fill 1; '
                      'the line icons need their own instance.')
+
+    mended = [n for n, _ in sorted(icons) if mend(filled, glyph_of[n])]
 
     FONT_OUT.parent.mkdir(parents=True, exist_ok=True)
     filled.save(FONT_OUT)
@@ -163,6 +201,7 @@ def main():
 
     print(f'{len(icons)} icons, {FONT_OUT.stat().st_size} bytes -> '
           f'{FONT_OUT.relative_to(ROOT)}, {DART_OUT.relative_to(ROOT)}')
+    print(f'Redrawn as one outline: {", ".join(mended) or "none"}')
 
 
 if __name__ == '__main__':

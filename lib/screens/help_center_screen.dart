@@ -48,7 +48,8 @@ const List<_Faq> _faqs = [
   ),
 ];
 
-/// Help Center — a static FAQ for citizens plus an emergency reminder.
+/// Help center: questions people ask, and a reminder of what to do in a real
+/// emergency.
 class HelpCenterScreen extends StatelessWidget {
   const HelpCenterScreen({super.key});
 
@@ -58,91 +59,24 @@ class HelpCenterScreen extends StatelessWidget {
       backgroundColor: context.pal.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+          padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _topBar(context),
+              PageHeader(title: t('Help center')),
               const SizedBox(height: 20),
-              Text(
-                t('Frequently asked'),
-                style: TextStyle(
-                  color: context.pal.muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
-                ),
+              Semantics(
+                header: true,
+                child: Eyebrow(t('Frequently asked'), color: context.pal.muted),
               ),
-              const SizedBox(height: 12),
-              ..._faqs.map((faq) => _faqTile(context, faq)),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
+              for (final faq in _faqs) ...[
+                _FaqTile(faq),
+                const SizedBox(height: 8),
+              ],
+              const SizedBox(height: 16),
               _emergencyCard(context),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _topBar(BuildContext context) {
-    return Row(
-      children: [
-        const BackWell(),
-        const SizedBox(width: 16),
-        // The title takes what the back button leaves and wraps there: at
-        // large text, or in Tagalog, it ran off the screen.
-        Expanded(
-          child: Text(
-            t('Help Center').toUpperCase(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.type.screenTitle,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _faqTile(BuildContext context, _Faq faq) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Panel(
-        padding: EdgeInsets.zero,
-        color: context.pal.glassDim,
-        // A transparent Material of its own, so the tile's ink is drawn on
-        // the panel and not hidden behind it.
-        child: Material(
-          type: MaterialType.transparency,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              iconColor: context.pal.accentInk,
-              collapsedIconColor: context.pal.muted,
-              tilePadding: const EdgeInsets.symmetric(horizontal: 18),
-              childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              title: Text(
-                t(faq.question),
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 18 / 13,
-                  fontWeight: FontWeight.w700,
-                  color: context.pal.onBackground,
-                ),
-              ),
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    t(faq.answer),
-                    style: context.type.meta.copyWith(
-                      fontSize: 12,
-                      height: 18 / 12,
-                      color: context.pal.textSoft,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -164,11 +98,7 @@ class HelpCenterScreen extends StatelessWidget {
               'Hold the SOS button, or dial a hotline directly. Do not wait if '
               'lives are at risk.',
             ),
-            style: context.type.meta.copyWith(
-              fontSize: 13,
-              height: 19 / 13,
-              color: context.pal.textSoft,
-            ),
+            style: context.type.bodySm.copyWith(color: context.pal.textSoft),
           ),
           const SizedBox(height: 16),
           AppButton(
@@ -180,6 +110,62 @@ class HelpCenterScreen extends StatelessWidget {
             ).push(MaterialPageRoute(builder: (_) => const CallScreen())),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A question that opens on its answer: the app's row, its arrow turning as
+/// it opens.
+class _FaqTile extends StatefulWidget {
+  const _FaqTile(this.faq);
+
+  final _Faq faq;
+
+  @override
+  State<_FaqTile> createState() => _FaqTileState();
+}
+
+class _FaqTileState extends State<_FaqTile> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Panel(
+      radius: AppRadius.card,
+      padding: EdgeInsets.zero,
+      color: pal.surface,
+      // A transparent Material of its own, so the tile's ink is drawn on the
+      // panel and not hidden behind it.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            onExpansionChanged: (open) => setState(() => _open = open),
+            // A ListRow's 14, inside the 1 px edge.
+            tilePadding: const EdgeInsets.symmetric(horizontal: 15),
+            childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            title: Text(t(widget.faq.question), style: context.type.listTitle),
+            trailing: AnimatedRotation(
+              turns: _open ? 0.5 : 0,
+              duration: Motion.of(context).state,
+              child: AppIcon(
+                AppIcons.keyboardArrowDown,
+                size: 20,
+                color: pal.onBackground,
+              ),
+            ),
+            children: [
+              Text(
+                t(widget.faq.answer),
+                style: context.type.bodySm.copyWith(color: pal.textSoft),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

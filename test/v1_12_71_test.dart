@@ -974,11 +974,13 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('used-a-hydrant')));
       await tester.tap(find.byKey(const ValueKey('used-a-hydrant')));
       await settle(tester);
-      final near = tester.getTopLeft(find.text('Taft Avenue hydrant')).dy;
-      final next = tester.getTopLeft(find.text('Libertad hydrant')).dy;
+      final near = tester
+          .getTopLeft(find.text('H-074 · Taft Avenue hydrant'))
+          .dy;
+      final next = tester.getTopLeft(find.text('H-075 · Libertad hydrant')).dy;
       expect(near, lessThan(next));
-      expect(find.text('Far hydrant'), findsNothing);
-      await tester.tap(find.text('Taft Avenue hydrant'));
+      expect(find.textContaining('Far hydrant'), findsNothing);
+      await tester.tap(find.text('H-074 · Taft Avenue hydrant'));
       await settle(tester);
       expect(find.text('Did it work?'), findsOneWidget);
       expect(find.text('H-074 · TAFT AVENUE HYDRANT'), findsOneWidget);
@@ -986,7 +988,7 @@ void main() {
       await tester.tap(find.text('BACK'));
       await settle(tester);
       expect(find.text('Used a hydrant?'), findsWidgets);
-      await tester.tap(find.text('Taft Avenue hydrant'));
+      await tester.tap(find.text('H-074 · Taft Avenue hydrant'));
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('water-did-not-work')));
       await settle(tester);

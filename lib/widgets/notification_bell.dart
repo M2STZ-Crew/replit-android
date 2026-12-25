@@ -49,9 +49,9 @@ class _NotificationBellState extends State<NotificationBell> {
   }
 
   Future<void> _open() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const NotificationsScreen(staff: true)),
+    );
     _refresh();
   }
 

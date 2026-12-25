@@ -407,12 +407,16 @@ class _RequestCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          // "Area 1.2 · F. Victor Street, Barangay 76": the street once the
-          // geocoder answers, the degrees until then.
+          // "Near F. Victor St., Brgy 76, Pasay". A name without its place
+          // has the street after it once the geocoder answers, the degrees
+          // until then.
           AreaPlace(
             area: r.area,
             builder: (context, place) => Text(
-              '${r.areaName} · ${placeLine(r.area, place)}',
+              [
+                r.areaName,
+                if (!r.area.namesItsPlace) placeLine(r.area, place),
+              ].join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.type.rowTitle,

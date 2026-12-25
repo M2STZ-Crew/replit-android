@@ -523,9 +523,10 @@ class _MapTabState extends State<MapTab> {
             icon: MapMarkerKind.incident.glyph,
             title: a.name,
             line: [
-              place.place?.split(',').first ??
-                  place.street ??
-                  placeLine(a, place),
+              if (!a.namesItsPlace)
+                place.place?.split(',').first ??
+                    place.street ??
+                    placeLine(a, place),
               if (a.requested.isNotEmpty) askedFor(a.requested),
             ].join(' · '),
             alarm: a.alarm,

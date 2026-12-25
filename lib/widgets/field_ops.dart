@@ -1823,10 +1823,9 @@ Future<FieldRequest?> showRequestSheet(
   ),
 );
 
-String _sourceName(WaterSource s) => s.name ?? s.code ?? s.kind.noun;
-
-/// The water sources to pick from, nearest first, each with its kind and how
-/// far it is from the [fire] (null leaves that out); or that there is none.
+/// The water sources to pick from, nearest first, each with its kind, unless
+/// that is all it is called, and how far it is from the [fire] (null leaves
+/// that out); or that there is none.
 List<Widget> waterSourceChoices(
   BuildContext context, {
   required List<WaterSource> sources,
@@ -1847,13 +1846,14 @@ List<Widget> waterSourceChoices(
       if (i > 0) const SizedBox(height: 8),
       ChoiceRow(
         key: ValueKey('water-source-${s.id}'),
-        title: _sourceName(s),
-        meta: fire == null
-            ? s.kind.noun
-            : t('{kind} · {distance} from the fire', {
-                'kind': s.kind.noun,
-                'distance': formatDistance(metresBetween(fire, s.point)),
-              }),
+        title: s.listTitle,
+        meta: [
+          if (s.named || fire == null) s.kind.noun,
+          if (fire != null)
+            t('{distance} from the fire', {
+              'distance': formatDistance(metresBetween(fire, s.point)),
+            }),
+        ].join(' · '),
         leading: IconPlate(s.kind.marker.glyph, tint: context.pal.water),
         selected: false,
         onTap: () => onPick(s),
@@ -1953,7 +1953,7 @@ class _UsedWaterSheetState extends State<UsedWaterSheet> {
       children: [
         SheetTitles(
           compact: true,
-          eyebrow: {?source.code, _sourceName(source)}.join(' · '),
+          eyebrow: source.listTitle,
           title: river ? t('Did you get water from it?') : t('Did it work?'),
           body: river
               ? t('Your answer goes into the CIAR.')

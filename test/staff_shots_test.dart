@@ -32,6 +32,7 @@ import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 import 'drawing_words.dart';
 import 'real_font.dart';
 import 'risk_rows.dart';
+import 'sent_names.dart';
 
 /// A location service at Pasay City centre that never moves.
 class _StillGeo extends GeolocatorPlatform {
@@ -99,7 +100,8 @@ void main() {
     String? fireType,
   }) => {
     'id': id,
-    'designation': name,
+    'designation': sentName(name),
+    'place_line': sentPlace(name),
     'status': status,
     'centroid_lat': 14.5378 + north / 111195,
     'centroid_lng': 121.0014 + east / 107600,
@@ -244,8 +246,8 @@ void main() {
           {
             'dispatch_id': 'd$i',
             'area_id': 'run$i',
-            'designation': 'Near ${streets[i]}',
-            'place_line': 'Near ${streets[i]}, Barangay 76 Zone 10, Pasay',
+            'designation': sentName('Near ${streets[i]}'),
+            'place_line': sentPlace('Near ${streets[i]}'),
             'status': i == 0 ? 'fire_out' : 'closed',
             'is_practice': false,
             'fire_type': types[i % types.length],
@@ -507,7 +509,7 @@ void main() {
     area: AreaView(arrivals()['a5']!),
     api: c,
     street: 'F. Victor Street',
-    place: 'F. Victor Street, Barangay 76',
+    place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
   );
 
   Future<void> fillDecline(WidgetTester tester) async {
@@ -982,7 +984,7 @@ void main() {
               () => Future<void>.delayed(const Duration(milliseconds: 40)),
             );
           }
-          await tester.tap(find.text('Taft Avenue hydrant'));
+          await tester.tap(find.textContaining('Taft Avenue hydrant'));
           await tester.pump(const Duration(milliseconds: 500));
         },
       );

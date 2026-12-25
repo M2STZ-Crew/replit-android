@@ -539,6 +539,51 @@ void main() {
       expect(fetches.last.heading, 90);
     });
 
+    // 25 December, trying 2.0.4: directions to a hospital from a lane no car
+    // can use said "You are off the route. Finding a new one." before Start,
+    // and asked for the same route every 8 seconds.
+    test('a yard 60 m from the road is no wrong turn: the route is not asked '
+        'for again until they move', () async {
+      final yard = at(0, east: -60);
+      nav.onFix(fix(yard, speed: 0));
+      await nav.retry();
+      final asked = fetches.length;
+      expect(fetches.last.from, yard);
+      expect(nav.offRoute, isFalse, reason: 'it starts at the nearest road');
+
+      nav.setNavigating(true);
+      await Future<void>.delayed(Duration.zero);
+      said.clear();
+      for (var i = 0; i < 120; i++) {
+        now = now.add(const Duration(seconds: 1));
+        // The GPS of a phone lying still wanders a few metres.
+        nav.onFix(fix(at(i % 7, east: -60.0 - i % 5), speed: 0));
+        expect(nav.offRoute, isFalse);
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(fetches, hasLength(asked), reason: 'the answer would be the same');
+      expect(said, isEmpty, reason: 'no "Route updated." while parked');
+
+      // Out by another gate, and still off the route: now it can differ.
+      for (var i = 0; i < 5; i++) {
+        now = now.add(const Duration(seconds: 1));
+        nav.onFix(fix(at(-20, east: -110.0 - 10 * i), heading: 270));
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(fetches, hasLength(asked + 1));
+      expect(said, contains('Route updated.'));
+
+      // On the road at last, then a real wrong turn: as ever.
+      now = now.add(const Duration(seconds: 10));
+      nav.onFix(fix(at(300)));
+      expect(nav.offRoute, isFalse);
+      for (var i = 0; i < 5; i++) {
+        now = now.add(const Duration(seconds: 1));
+        nav.onFix(fix(at(500, east: 60.0 + 10 * i), heading: 90));
+      }
+      expect(fetches, hasLength(asked + 2));
+    });
+
     test('poor GPS is neither a wrong turn nor proof of being on route', () {
       now = now.add(const Duration(seconds: 10));
       for (var i = 0; i < 5; i++) {

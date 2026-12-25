@@ -217,38 +217,14 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
         backgroundColor: context.pal.background,
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+            padding: const EdgeInsets.fromLTRB(24, 26, 24, 28),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _topBar(),
-                const SizedBox(height: 24),
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: context.pal.accentTint,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    AppIcons.smartphone,
-                    color: context.pal.accent,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  t('Verify your number'),
-                  style: TextStyle(
-                    color: context.pal.onBackground,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.8,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _codeSent
+                PageHeader(
+                  showBack: !widget.gate,
+                  title: t('Verify your number'),
+                  body: _codeSent
                       ? t('Enter the code we sent to {to}.', {
                           'to': _sentTo ?? t('your phone'),
                         })
@@ -261,31 +237,24 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                           "We'll text you a 6-digit code. It adds 40% to your "
                           "trust level.",
                         ),
-                  style: TextStyle(
-                    color: context.pal.muted,
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
                 ),
                 const SizedBox(height: 24),
                 if (!_codeSent) _phoneField() else _codeField(),
                 if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(color: context.pal.live, fontSize: 13),
-                  ),
+                  const SizedBox(height: 8),
+                  FieldNote(_error!, wrong: true),
                 ],
                 if (_info != null && _error == null) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     _info!,
-                    style: TextStyle(color: context.pal.ok, fontSize: 13),
+                    style: context.type.detail.copyWith(color: context.pal.ok),
                   ),
                 ],
                 const SizedBox(height: 20),
                 AppButton(
                   _codeSent ? t('Verify code') : t('Send code'),
+                  run: true,
                   busy: _busy,
                   busyLabel: _codeSent ? t('Checking…') : t('Sending…'),
                   onPressed: _busy ? null : (_codeSent ? _verify : _sendCode),
@@ -335,53 +304,45 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     );
   }
 
-  Widget _topBar() {
-    return Row(
-      children: [
-        if (!widget.gate) ...[const BackWell(), const SizedBox(width: 16)],
-        // The title takes what the back button leaves and wraps there: at
-        // large text, or in Tagalog, it ran off the screen.
-        Expanded(
-          child: Text(
-            t('Mobile number').toUpperCase(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.type.screenTitle,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _phoneField() {
-    return TextField(
-      controller: _phone,
-      keyboardType: TextInputType.phone,
-      style: _fieldStyle(context),
-      inputFormatters: const [NoEmojiFormatter(), PhMobileFormatter()],
-      decoration: InputDecoration(
-        hintText: kPhMobileHint,
-        prefixIcon: Icon(AppIcons.call, size: 18, color: context.pal.muted),
+    return LabeledField(
+      // Its own state: the code takes the focus when it comes next.
+      key: const ValueKey('phone'),
+      label: t('Mobile number'),
+      builder: (focus) => TextField(
+        controller: _phone,
+        focusNode: focus,
+        keyboardType: TextInputType.phone,
+        style: context.type.input,
+        inputFormatters: const [NoEmojiFormatter(), PhMobileFormatter()],
+        decoration: const InputDecoration(hintText: kPhMobileHint),
       ),
     );
   }
 
   Widget _codeField() {
-    return TextField(
-      controller: _code,
-      keyboardType: TextInputType.number,
-      autofocus: true,
-      maxLength: 8,
-      textAlign: TextAlign.center,
-      autofillHints: const [AutofillHints.oneTimeCode],
-      style: _fieldStyle(
-        context,
-      ).copyWith(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 6),
-      inputFormatters: [
-        const NoEmojiFormatter(),
-        FilteringTextInputFormatter.digitsOnly,
-      ],
-      decoration: const InputDecoration(hintText: '••••••', counterText: ''),
+    return LabeledField(
+      key: const ValueKey('code'),
+      label: t('Code'),
+      builder: (focus) => TextField(
+        controller: _code,
+        focusNode: focus,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        maxLength: 8,
+        textAlign: TextAlign.center,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        style: context.type.input.copyWith(
+          fontSize: 19,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 6,
+        ),
+        inputFormatters: [
+          const NoEmojiFormatter(),
+          FilteringTextInputFormatter.digitsOnly,
+        ],
+        decoration: const InputDecoration(hintText: '••••••', counterText: ''),
+      ),
     );
   }
 
@@ -423,7 +384,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          Icon(AppIcons.phoneInTalk, color: context.pal.live),
+          Icon(AppIcons.call, color: context.pal.live),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -431,7 +392,6 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
               style: context.type.rowTitleLg,
             ),
           ),
-          AppIcon(AppIcons.chevronRight, color: context.pal.live),
         ],
       ),
     ),
@@ -444,9 +404,3 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     ),
   ];
 }
-
-TextStyle _fieldStyle(BuildContext context) => TextStyle(
-  fontSize: 15,
-  fontWeight: FontWeight.w500,
-  color: context.pal.onBackground,
-);

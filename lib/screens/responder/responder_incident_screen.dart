@@ -390,23 +390,13 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
 
   /// "Near F. Victor Street", or the Area's name when the street is unknown.
   Future<String> _nearStreet(AreaView area) async {
-    final street = (await _placeOf(area)).street;
+    final street = (await placeOf(area)).street;
     return street == null ? area.name : t('Near {street}', {'street': street});
-  }
-
-  Future<PlaceName> _placeOf(AreaView area) async {
-    final c = area.centre;
-    if (c == null) return PlaceName.none;
-    try {
-      return await PlaceNames.of(c.latitude, c.longitude);
-    } catch (_) {
-      return PlaceName.none;
-    }
   }
 
   /// The decline report (Figma J4); true once the incident is declined.
   Future<bool> _openDecline(AreaView area) async {
-    final place = await _placeOf(area);
+    final place = await placeOf(area);
     if (!mounted) return false;
     return openDeclineReport(
       context,

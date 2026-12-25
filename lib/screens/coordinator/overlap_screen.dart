@@ -226,8 +226,12 @@ class _OverlapScreenState extends State<OverlapScreen> {
     return AreaPlace(
       area: area,
       builder: (context, place) => row(
-        '${place.street ?? placeLine(area, place)} · '
-        '${area.reports == 1 ? t('1 report') : t('{reports} reports', {'reports': area.reports})}',
+        [
+          if (!area.namesItsPlace) place.street ?? placeLine(area, place),
+          area.reports == 1
+              ? t('1 report')
+              : t('{reports} reports', {'reports': area.reports}),
+        ].join(' · '),
         AreaSignal.confidence(
           status: LifecycleChip.word(area.status),
           band: area.band,

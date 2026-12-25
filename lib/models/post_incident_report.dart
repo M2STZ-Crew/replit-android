@@ -11,6 +11,8 @@
 /// writes.
 library;
 
+import 'package:latlong2/latlong.dart' show LatLng;
+
 import '../i18n/i18n.dart';
 import 'area_view.dart';
 import 'fleet_unit.dart';
@@ -152,16 +154,11 @@ class WaterUsed {
     this.recordedAt,
   });
 
-  /// A source nobody recorded at the fire, which the captain adds.
-  factory WaterUsed.fromSource(WaterSource source) => WaterUsed(
+  /// A source nobody recorded at the [fire], which the captain adds.
+  factory WaterUsed.fromSource(WaterSource source, {LatLng? fire}) => WaterUsed(
     sourceType: source.kind.readingType,
     sourceId: source.id,
-    // As the server names a source it has a reading for.
-    name: switch (source.kind) {
-      WaterKind.hydrant => [?source.code, ?source.address].join(' · '),
-      WaterKind.cistern => [?source.code, ?source.name].join(' · '),
-      WaterKind.water => source.name ?? '',
-    }.ifEmpty(source.kind.noun),
+    name: source.recordName(fire),
   );
 
   static WaterUsed? fromJson(Object? raw) {
@@ -220,10 +217,6 @@ class WaterUsed {
     'recorded_by': ?recordedBy,
     'recorded_at': ?recordedAt?.toUtc().toIso8601String(),
   };
-}
-
-extension on String {
-  String ifEmpty(String other) => isEmpty ? other : this;
 }
 
 /// Another organisation that answered the fire. Ticked at first when a unit of

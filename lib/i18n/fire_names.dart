@@ -26,6 +26,15 @@ String fireName(String? designation) {
   return text;
 }
 
+/// Whether a fire's name already says its barangay and city, as the server
+/// names fires in Metro Manila (backend v1.12.45): "Near F. Victor St., Brgy
+/// 76, Pasay". Beside such a name neither is said again (v2.0.5). Any other
+/// fire is a street alone, or its degrees.
+bool saysItsPlace(String? designation) {
+  final name = designation ?? '';
+  return name.contains(', ') && !name.contains('°');
+}
+
 /// A place without its "Near": "F. Victor Street, Barangay 76 Zone 10,
 /// Pasay", for a line under a title that already says it is near.
 String withoutNear(String place) {

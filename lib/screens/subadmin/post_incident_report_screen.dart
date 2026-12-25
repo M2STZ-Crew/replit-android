@@ -364,7 +364,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
     if (source == null || !mounted) return;
     final answer = await showWaterUsedSheet(
       context,
-      water: WaterUsed.fromSource(source),
+      water: WaterUsed.fromSource(source, fire: fire),
       by: _me,
     );
     final added = answer?.water;

@@ -23,9 +23,7 @@ void main() {
   }
 
   test('the release asks for "New Update!" once it is published', () {
-    final publish = workflow.indexOf(
-      '- name: Publish on GitHub Releases',
-    );
+    final publish = workflow.indexOf('- name: Publish on GitHub Releases');
     expect(publish, isNonNegative);
     expect(workflow.indexOf('- name: $ask'), greaterThan(publish));
 

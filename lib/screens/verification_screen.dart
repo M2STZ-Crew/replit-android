@@ -102,16 +102,12 @@ class _VerificationScreenState extends State<VerificationScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
             children: [
-              const Align(alignment: Alignment.centerLeft, child: BackWell()),
-              const SizedBox(height: 20),
-              Text(t('VERIFY YOUR ACCOUNT'), style: context.type.heading1),
-              const SizedBox(height: 12),
-              Text(
-                t(
+              PageHeader(
+                title: t('VERIFY YOUR ACCOUNT'),
+                body: t(
                   'It tells responders how far to trust your reports. You can '
                   'report without it.',
                 ),
-                style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
               const SizedBox(height: 24),
               _progress(s),
