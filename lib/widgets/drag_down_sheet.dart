@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
@@ -16,7 +17,9 @@ import '../i18n/i18n.dart';
 /// the header and body, so the frame's own padding is part of what drags.
 ///
 /// Given a height limit, the [body] is held to what the header leaves of it;
-/// a body that can be taller scrolls by itself.
+/// a body that can be taller scrolls by itself. When its scroll view is the
+/// `primary` one, pulling it down from its top folds the sheet like any other
+/// part of it ([_BodyScrollController]).
 class DragDownSheet extends StatefulWidget {
   const DragDownSheet({
     super.key,
@@ -100,6 +103,7 @@ class DragDownSheetState extends State<DragDownSheet>
   @override
   void dispose() {
     _foldTimer?.cancel();
+    _bodyScroll.dispose();
     _openness.dispose();
     super.dispose();
   }
@@ -108,15 +112,17 @@ class DragDownSheetState extends State<DragDownSheet>
   /// this is the same folded or open.
   double get _travel => _bodyKey.currentContext?.size?.height ?? 0;
 
-  void _drag(DragUpdateDetails d) {
+  late final _BodyScrollController _bodyScroll = _BodyScrollController(this);
+
+  /// The finger moved this far down (or, less than 0, up).
+  void _drag(double delta) {
     _foldTimer?.cancel();
     final travel = _travel;
     if (travel <= 0) return;
-    _openness.value -= (d.primaryDelta ?? 0) / travel;
+    _openness.value -= delta / travel;
   }
 
-  void _release(DragEndDetails d) {
-    final velocity = d.primaryVelocity ?? 0;
+  void _release(double velocity) {
     // A flick decides by its direction; a slow drag by how far it got.
     _settle(velocity.abs() > 400 ? velocity < 0 : _openness.value > 0.5);
   }
@@ -144,8 +150,8 @@ class DragDownSheetState extends State<DragDownSheet>
       onPointerDown: (_) => _foldTimer?.cancel(),
       onPointerUp: (_) => _armFold(),
       child: GestureDetector(
-        onVerticalDragUpdate: _drag,
-        onVerticalDragEnd: _release,
+        onVerticalDragUpdate: (d) => _drag(d.primaryDelta ?? 0),
+        onVerticalDragEnd: (d) => _release(d.primaryVelocity ?? 0),
         child: widget.frame(
           context,
           Column(
@@ -174,7 +180,13 @@ class DragDownSheetState extends State<DragDownSheet>
                     // Keep the top of the rows attached to the title as it
                     // folds.
                     alignment: Alignment.topCenter,
-                    child: KeyedSubtree(key: _bodyKey, child: widget.body),
+                    child: KeyedSubtree(
+                      key: _bodyKey,
+                      child: PrimaryScrollController(
+                        controller: _bodyScroll,
+                        child: widget.body,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -183,5 +195,70 @@ class DragDownSheetState extends State<DragDownSheet>
         ),
       ),
     );
+  }
+}
+
+/// Lets a list in the sheet's body move the sheet: a drag that starts at the
+/// list's top pulls the sheet down with it, and scrolls the list again only
+/// once the sheet is back open. A drag that starts further down only scrolls,
+/// so that hurrying back to the top does not fold the sheet.
+class _BodyScrollController extends ScrollController {
+  _BodyScrollController(this._sheet);
+
+  final DragDownSheetState _sheet;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _BodyScrollPosition(
+    _sheet,
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+}
+
+class _BodyScrollPosition extends ScrollPositionWithSingleContext {
+  _BodyScrollPosition(
+    this._sheet, {
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+  });
+
+  final DragDownSheetState _sheet;
+
+  /// The drag under way started at the list's top.
+  bool _fromTop = false;
+
+  /// It has moved the sheet, so the sheet settles when it ends.
+  bool _movedSheet = false;
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
+    _fromTop = pixels <= minScrollExtent;
+    return super.drag(details, dragCancelCallback);
+  }
+
+  @override
+  void applyUserOffset(double delta) {
+    final down = delta > 0 || _sheet._openness.value < 1;
+    if (_fromTop && pixels <= minScrollExtent && down) {
+      _movedSheet = true;
+      _sheet._drag(delta);
+    } else {
+      super.applyUserOffset(delta);
+    }
+  }
+
+  @override
+  void goBallistic(double velocity) {
+    if (!_movedSheet) return super.goBallistic(velocity);
+    _movedSheet = false;
+    super.goBallistic(0);
+    // The list's velocity runs against the finger's.
+    _sheet._release(-velocity);
   }
 }

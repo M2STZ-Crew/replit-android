@@ -6,6 +6,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
+import '../phone_question.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/toast.dart';
@@ -69,6 +70,9 @@ class _QuickPhotoScreenState extends State<QuickPhotoScreen>
 
   Future<void> _start() async {
     try {
+      // Android shows one question at a time ([PhoneQuestion]).
+      await PhoneQuestion.clear();
+      if (!mounted) return;
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         _fail(t('No camera found on this phone.'));

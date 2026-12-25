@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -144,12 +145,26 @@ class _SosReportScreenState extends State<SosReportScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).toast(message, ToastTone.error);
+    ScaffoldMessenger.of(context).toast(message, ToastTone.error, _aboveSend);
   }
 
   /// A plain note, not an error: the red [_toast] is for what went wrong.
   void _note(String message) {
-    ScaffoldMessenger.of(context).toast(message, ToastTone.info);
+    ScaffoldMessenger.of(context).toast(message, ToastTone.info, _aboveSend);
+  }
+
+  final GlobalKey _send = GlobalKey();
+
+  /// The room a message leaves free, so that it never lies on Send report:
+  /// after a report that did not go out, that is what to press next (v2.0.8).
+  double get _aboveSend {
+    final button = _send.currentContext?.findRenderObject();
+    if (button is! RenderBox || !button.hasSize) return 0;
+    final view = MediaQuery.of(context);
+    final foot =
+        view.size.height -
+        math.max(view.viewInsets.bottom, view.viewPadding.bottom);
+    return math.max(0, foot - button.localToGlobal(Offset.zero).dy);
   }
 
   Future<void> _retake() async {
@@ -479,6 +494,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
                     const SizedBox(height: 12),
                   ],
                   PracticeTarget(
+                    key: _send,
                     id: LitTargets.send,
                     child: AppButton(
                       _practice

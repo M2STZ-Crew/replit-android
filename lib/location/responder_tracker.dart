@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../api/api_client.dart';
 import 'live_position.dart';
+import 'location_ask.dart';
 
 /// Shares a dispatched responder's position with command every five seconds
 /// (Master Context v10 §6) for as long as the dispatch lasts.
@@ -66,7 +67,7 @@ class ResponderTracker {
     if (sharingFor.value == incidentId && _dispatchId == dispatchId) return;
     await stop();
     final ticket = _ticket;
-    if (!await _permitted()) return;
+    if (!await _permitted(dispatchId)) return;
     if (ticket != _ticket) return; // stopped, or started again, meanwhile
     sharingFor.value = incidentId;
     _dispatchId = dispatchId;
@@ -97,12 +98,18 @@ class ResponderTracker {
     }
   }
 
-  Future<bool> _permitted() async {
+  /// The run the location was last asked for. Its pages call [start] again
+  /// with every read; the question comes once.
+  String? _askedFor;
+
+  Future<bool> _permitted(String dispatchId) async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return false;
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
+        final again = _askedFor == dispatchId;
+        _askedFor = dispatchId;
+        perm = await LocationAsk.request(byItself: again);
       }
       return perm == LocationPermission.whileInUse ||
           perm == LocationPermission.always;

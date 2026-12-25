@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../api/push_service.dart';
 import '../api/report_queue.dart';
 import '../diagnostics/report_timing.dart';
+import '../location/location_ask.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
 import '../theme.dart';
@@ -155,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!await Geolocator.isLocationServiceEnabled()) {
         await Geolocator.openLocationSettings();
       } else {
-        final perm = await Geolocator.requestPermission();
+        final perm = await LocationAsk.request();
         if (perm == LocationPermission.deniedForever) {
           await Geolocator.openAppSettings();
         }

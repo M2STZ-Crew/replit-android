@@ -11,6 +11,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../location/live_position.dart';
+import '../location/location_ask.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'map_glass.dart';
@@ -88,7 +89,7 @@ Stream<LocationMarkerPosition?> dotPositions() {
     try {
       var allowed = await Geolocator.checkPermission();
       if (allowed == LocationPermission.denied) {
-        allowed = await Geolocator.requestPermission();
+        allowed = await LocationAsk.request(byItself: true);
         live.retry();
       }
       if (!out.hasListener ||

@@ -5,6 +5,8 @@ import 'package:geolocator/geolocator.dart';
 
 import '../diagnostics/report_timing.dart';
 import '../i18n/i18n.dart';
+import '../phone_question.dart';
+import 'location_ask.dart';
 
 /// The location an SOS report is sent with.
 ///
@@ -36,6 +38,11 @@ class SosLocation {
   /// stale position beats no report.
   static const Duration fallbackAge = Duration(minutes: 10);
 
+  /// The longest SEND REPORT waits. A fix gives up sooner ([freshLimit]);
+  /// this is for a phone whose location service does not answer at all
+  /// (v2.0.8). The person then hears so, and can try again.
+  static const Duration reportLimit = Duration(seconds: 30);
+
   /// The best position so far, for screens to draw. Null until one arrives.
   final ValueNotifier<Position?> position = ValueNotifier(null);
 
@@ -43,6 +50,9 @@ class SosLocation {
   final ValueNotifier<String?> problem = ValueNotifier(null);
 
   Future<Position?>? _inFlight;
+
+  /// Done when the phone has said whether RepLiT may look for the location.
+  Completer<void>? _decided;
 
   static bool _isRecent(Position p, Duration age) =>
       DateTime.now().difference(p.timestamp).abs() <= age;
@@ -59,22 +69,47 @@ class SosLocation {
       // place until the fresh one lands.
       position.value = null;
     }
-    return _inFlight ??= _acquire(
-      requestPermission,
-    ).whenComplete(() => _inFlight = null);
+    final inFlight = _inFlight;
+    if (inFlight != null) return inFlight;
+    late final Future<Position?> fix;
+    fix = _acquire(requestPermission).whenComplete(() {
+      if (identical(_inFlight, fix)) _inFlight = null;
+    });
+    return _inFlight = fix;
   }
 
-  Future<Position?> _acquire(bool requestPermission) async {
-    problem.value = null;
+  /// Done when the location's question has its answer, or when there is none
+  /// to ask.
+  ///
+  /// Android takes a second question for refused without showing it
+  /// ([PhoneQuestion]), so the camera asks for itself only after this. On a
+  /// phone that allows location, which is nearly every one, that is at once.
+  Future<void> questionOver() async {
+    try {
+      final allowed = await Geolocator.checkPermission();
+      if (allowed != LocationPermission.denied) return;
+    } catch (_) {
+      return; // No location on this device.
+    }
+    // A location service that does not answer must not hold the camera up.
+    await _decided?.future.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {},
+    );
+    await PhoneQuestion.clear();
+  }
+
+  /// Whether location is on and allowed. If not, [problem] says which.
+  Future<bool> _mayLocate(bool requestPermission) async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       problem.value = t(
         'Location is off. Turn it on so responders can find you.',
       );
-      return null;
+      return false;
     }
     var perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied && requestPermission) {
-      perm = await Geolocator.requestPermission();
+      perm = await LocationAsk.request();
     }
     if (perm == LocationPermission.denied ||
         perm == LocationPermission.deniedForever) {
@@ -83,7 +118,18 @@ class SosLocation {
           'Location permission is off. Allow it so responders can find you.',
         );
       }
-      return null;
+      return false;
+    }
+    return true;
+  }
+
+  Future<Position?> _acquire(bool requestPermission) async {
+    problem.value = null;
+    final decided = _decided = Completer<void>();
+    try {
+      if (!await _mayLocate(requestPermission)) return null;
+    } finally {
+      decided.complete();
     }
 
     // Something to draw at once while the fresh fix comes in.
@@ -134,14 +180,26 @@ class SosLocation {
 
   /// The position to send: the fix in flight (waiting for it if need be), a
   /// recent one already in hand, or a new fix. Null only if none can be had.
-  Future<Position?> forReport() {
+  Future<Position?> forReport() async {
     final pending = _inFlight;
-    if (pending != null) return pending;
-    final current = position.value;
-    if (current != null && _isRecent(current, sendableAge)) {
-      return Future.value(current);
+    if (pending == null) {
+      final current = position.value;
+      if (current != null && _isRecent(current, sendableAge)) return current;
     }
-    return warmUp();
+    return (pending ?? warmUp()).timeout(reportLimit, onTimeout: _giveUp);
+  }
+
+  /// The phone has not said where it is: what was known a while ago, or why
+  /// there is nothing. The next try starts afresh.
+  Position? _giveUp() {
+    _inFlight = null;
+    final known = position.value;
+    if (known != null && _isRecent(known, fallbackAge)) return known;
+    problem.value = t(
+      'Could not pinpoint your location. Move near a window or outdoors and '
+      'try again.',
+    );
+    return null;
   }
 
   /// Test seam: forget everything.
@@ -150,5 +208,6 @@ class SosLocation {
     position.value = null;
     problem.value = null;
     _inFlight = null;
+    _decided = null;
   }
 }

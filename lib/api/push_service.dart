@@ -6,8 +6,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_version.dart';
+import '../phone_question.dart';
 import '../store_build.dart';
 import '../i18n/i18n.dart';
+import '../location/location_ask.dart';
 import '../location/location_beacon.dart';
 import '../alerts/buzz.dart';
 import '../alerts/fire_on_screen.dart';
@@ -50,6 +52,9 @@ class PushService {
       GlobalKey<NavigatorState>();
 
   static const String _kEnabledKey = 'push_enabled';
+
+  /// The longest the GPS may take for one report of where the phone is.
+  static const Duration _positionWait = Duration(minutes: 1);
 
   final ApiClient _api = ApiClient();
   String? _token;
@@ -102,7 +107,7 @@ class PushService {
     if (!await isEnabled()) return;
     try {
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission();
+      await PhoneQuestion.ask(messaging.requestPermission);
       final token = await messaging.getToken();
       if (token == null) return;
       _token = token;
@@ -146,13 +151,16 @@ class PushService {
       if (!await Geolocator.isLocationServiceEnabled()) return;
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied && ask) {
-        perm = await Geolocator.requestPermission();
+        perm = await LocationAsk.request(byItself: true);
       }
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
         return;
       }
-      final pos = await Geolocator.getCurrentPosition();
+      // Not for ever: what follows the sign-in's report waits for it.
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: _positionWait),
+      );
       await _api.updateMyLocation(pos.latitude, pos.longitude);
       await LocationBeacon.markSent();
     } catch (_) {

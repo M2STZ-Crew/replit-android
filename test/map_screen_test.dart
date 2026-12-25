@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/widgets/map_cards.dart';
 import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/report_queue.dart';
@@ -90,6 +91,53 @@ class _RefusedGeo extends _HereGeo {
       LocationPermission.denied;
 }
 
+/// Location is switched off, or RepLiT may not use it, until the person puts
+/// that right on the page of the phone's settings that the card opens.
+class _SettingsGeo extends _HereGeo {
+  _SettingsGeo({required this.switchedOn, required this.allowed});
+
+  bool switchedOn;
+  bool allowed;
+
+  /// The pages that were opened.
+  final List<String> opened = [];
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => switchedOn;
+
+  @override
+  Future<LocationPermission> checkPermission() async => allowed
+      ? LocationPermission.whileInUse
+      : LocationPermission.deniedForever;
+
+  @override
+  Future<bool> openLocationSettings() async {
+    opened.add('location');
+    return true;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    opened.add('app');
+    return true;
+  }
+
+  @override
+  Stream<ServiceStatus> getServiceStatusStream() => const Stream.empty();
+
+  @override
+  Future<Position?> getLastKnownPosition({
+    bool forceLocationManager = false,
+  }) async => null;
+
+  @override
+  Stream<Position> getPositionStream({
+    LocationSettings? locationSettings,
+  }) async* {
+    yield await getCurrentPosition();
+  }
+}
+
 void main() {
   late bool reachable;
   late Directory dir;
@@ -103,27 +151,64 @@ void main() {
   late List<String> asked;
   Completer<void>? areasGate;
 
-  // One area ~350 m away, one ~5 km away: only the first is "near you".
+  // One area ~5 km away, one ~350 m away. The server sends the newest first,
+  // so the far one leads until the phone knows where it is.
+  String ago(int minutes) => DateTime.now()
+      .toUtc()
+      .subtract(Duration(minutes: minutes))
+      .toIso8601String();
+  Map<String, dynamic> area(
+    String name, {
+    required double lat,
+    required int minutes,
+    String status = 'en_route',
+    int reports = 3,
+    String band = 'medium',
+  }) => {
+    'id': name,
+    'designation': name,
+    'status': status,
+    'centroid_lat': lat,
+    'centroid_lng': 121.0014,
+    'report_count': reports,
+    'confidence_band': band,
+    'reported_at': ago(minutes),
+  };
   final areas = [
-    {
-      'id': 'near',
-      'designation': 'Area 1.2',
-      'status': 'reported',
-      'centroid_lat': 14.5410,
-      'centroid_lng': 121.0014,
-      'report_count': 1,
-      'confidence_band': 'low',
-    },
-    {
-      'id': 'far',
-      'designation': 'Area 9.1',
-      'status': 'en_route',
-      'centroid_lat': 14.5830,
-      'centroid_lng': 121.0014,
-      'report_count': 3,
-      'confidence_band': 'medium',
-    },
+    area('Area 9.1', lat: 14.5830, minutes: 5),
+    area(
+      'Area 1.2',
+      lat: 14.5410,
+      minutes: 20,
+      status: 'reported',
+      reports: 1,
+      band: 'low',
+    ),
   ];
+
+  /// Twelve fires, a kilometre and more apart, the farthest reported last.
+  List<Map<String, dynamic>> twelve() => [
+    for (var i = 12; i >= 1; i--)
+      area('Fire $i', lat: 14.5378 + i * 0.01, minutes: 13 - i),
+  ];
+
+  /// The middle of what the sheet leaves of the map.
+  LatLng middle(WidgetTester tester) {
+    final cover = tester.widget<MapCover>(find.byType(MapCover)).cover;
+    final camera = MapCamera.of(tester.element(find.byType(MarkerLayer).first));
+    return middleInView(camera, cover.value);
+  }
+
+  /// The names in the list, from the top.
+  List<String> listed(WidgetTester tester) {
+    final rows = tester
+        .widgetList<MapRow>(find.byType(MapRow))
+        .where((r) => r.signal is AreaSignal)
+        .toList();
+    double top(MapRow r) => tester.getTopLeft(find.byWidget(r)).dy;
+    rows.sort((x, y) => top(x).compareTo(top(y)));
+    return [for (final r in rows) r.title];
+  }
 
   ApiClient api() => ApiClient(
     client: MockClient((req) async {
@@ -204,16 +289,16 @@ void main() {
   }
 
   for (final scale in <double>[1.0, 1.5]) {
-    testWidgets('with signal: active areas within 1.5 km, at ${scale}x', (
-      tester,
-    ) async {
+    testWidgets('with signal: every incident, the nearest first, at '
+        '${scale}x', (tester) async {
       await pump(tester, scale: scale);
       expect(tester.takeException(), isNull);
 
-      expect(find.text('ACTIVE AREAS NEAR YOU'), findsOneWidget);
-      expect(find.text('WITHIN 1.5 KM'), findsOneWidget);
-      expect(find.text('Area 1.2'), findsOneWidget);
-      expect(find.text('Area 9.1'), findsNothing, reason: 'about 5 km away');
+      expect(find.text("WHAT'S HAPPENING"), findsOneWidget);
+      expect(find.text('NEAREST FIRST'), findsOneWidget);
+      expect(listed(tester), ['Area 1.2', 'Area 9.1']);
+      expect(find.text('354 m away · 20 min ago'), findsOneWidget);
+      expect(find.text('5.0 km away · 5 min ago'), findsOneWidget);
       expect(find.text('REPORTED'), findsOneWidget);
       expect(find.text('1 REPORT'), findsOneWidget);
       expect(find.text('Evacuation site open'), findsOneWidget);
@@ -304,7 +389,7 @@ void main() {
     expect(banner, findsNothing);
   });
 
-  testWidgets('the areas sheet drags down out of the way, and comes back', (
+  testWidgets('the list drags down out of the way, and comes back', (
     tester,
   ) async {
     await pump(tester);
@@ -312,7 +397,7 @@ void main() {
       await tester.tap(find.text('Got it'));
       await tester.pump();
     }
-    final title = find.text('ACTIVE AREAS NEAR YOU');
+    final title = find.text("WHAT'S HAPPENING");
     final row = find.text('Area 1.2');
     final open = tester.getTopLeft(title).dy;
     expect(row.hitTestable(), findsOneWidget);
@@ -339,9 +424,6 @@ void main() {
     expect(row.hitTestable(), findsOneWidget);
   });
 
-  // v1.12.23: signing in showed "Area 50.4" and "Area 50.3" under "Active
-  // areas near you" — the newest two Areas anywhere, standing in until the
-  // GPS answered. The sheet now names an Area only once it has measured it.
   // v2.0.4: every layer covers Metro Manila, in one row of chips.
   group('the layers of the citizen map', () {
     Map<String, dynamic> at(double north, Map<String, dynamic> more) => {
@@ -492,25 +574,39 @@ void main() {
     });
   });
 
-  group('active areas near you, while the sheet cannot know yet', () {
+  // v2.0.8 (25 December 2026: "we need what's happening (so include all of
+  // the incidents on that but with a proper sort nearest to furthest)").
+  group("what's happening", () {
     final incidentMarkers = find.byWidgetPredicate(
       (w) => w is MapMarker && w.kind == MapMarkerKind.incident,
     );
 
-    testWidgets('before the GPS answers: checking, no Area named', (
+    testWidgets('before the GPS answers: checking, then the newest first', (
       tester,
     ) async {
       GeolocatorPlatform.instance = _WaitingGeo();
       await pump(tester);
       expect(tester.takeException(), isNull);
 
+      // v1.12.23: signing in showed two Areas in the wrong order for a
+      // moment, so the list waits for the GPS first.
       expect(_checking(), findsOneWidget);
-      expect(find.text('Area 1.2'), findsNothing);
-      expect(find.text('Area 9.1'), findsNothing);
+      expect(listed(tester), isEmpty);
       expect(find.text('Evacuation site open'), findsNothing);
-      expect(find.text('WITHIN 1.5 KM'), findsOneWidget);
+      expect(find.text('NEAREST FIRST'), findsOneWidget);
       // The records themselves stay on the map.
       expect(incidentMarkers, findsNWidgets(2));
+
+      // But not for long: a phone indoors can take a while.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(_checking(), findsNothing);
+      expect(listed(tester), ['Area 9.1', 'Area 1.2']);
+      expect(find.text('NEWEST FIRST'), findsOneWidget);
+      expect(find.text('5 min ago'), findsOneWidget);
+      expect(find.text('LOCATING YOU'), findsOneWidget, reason: 'still trying');
+      // Which shelter is the nearest is not known either.
+      expect(find.text('Evacuation site open'), findsNothing);
     });
 
     testWidgets('before the server answers: checking, then the Areas', (
@@ -527,25 +623,36 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       expect(_checking(), findsNothing);
-      expect(find.text('Area 1.2'), findsOneWidget);
-      expect(find.text('Area 9.1'), findsNothing, reason: 'about 5 km away');
+      expect(listed(tester), ['Area 1.2', 'Area 9.1']);
     });
 
-    testWidgets('nothing within 1.5 km: says so, and the shelter still', (
+    testWidgets('an incident far away is listed too', (tester) async {
+      // Across Metro Manila, and older than the one 5 km away.
+      served = [areas.first, area('Area 77', lat: 14.7600, minutes: 90)];
+      await pump(tester);
+      expect(tester.takeException(), isNull);
+      expect(listed(tester), ['Area 9.1', 'Area 77']);
+      expect(find.text('24.6 km away · 1 hour ago'), findsOneWidget);
+      // Two incidents leave the third row to the nearest open shelter.
+      expect(find.text('Evacuation site open'), findsOneWidget);
+    });
+
+    testWidgets('none anywhere: says so, and the shelter still', (
       tester,
     ) async {
-      // Only the Area about 5 km away. (Its marker is off screen once the map
-      // centres on the phone, so the map builds none: nothing to count here.)
-      served = [areas.last];
+      served = [];
       await pump(tester);
       expect(tester.takeException(), isNull);
 
       expect(find.text('NO INCIDENTS RIGHT NOW'), findsOneWidget);
-      expect(find.text('Area 9.1'), findsNothing);
+      expect(
+        find.text('Reports appear here as soon as they come in.'),
+        findsOneWidget,
+      );
       expect(find.text('Evacuation site open'), findsOneWidget);
     });
 
-    testWidgets('location off: says to turn it on, names no Area', (
+    testWidgets('location off: the newest first, and how to turn it on', (
       tester,
     ) async {
       GeolocatorPlatform.instance = _OffGeo();
@@ -553,15 +660,18 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(
-        find.text('Location is off. Turn it on to see fires near you.'),
+        find.text('Location is off. Turn it on to see the nearest first.'),
         findsOneWidget,
       );
-      expect(find.text('Area 1.2'), findsNothing);
-      expect(find.text('Area 9.1'), findsNothing);
+      expect(find.text('LOCATION OFF'), findsOneWidget);
+      expect(find.text('Tap to turn on'), findsOneWidget);
+      expect(find.text('NEWEST FIRST'), findsOneWidget);
+      expect(listed(tester), ['Area 9.1', 'Area 1.2']);
+      expect(find.textContaining('away'), findsNothing);
       expect(incidentMarkers, findsNWidgets(2));
     });
 
-    testWidgets('location refused: says to allow it, names no Area', (
+    testWidgets('location refused: the newest first, and how to allow it', (
       tester,
     ) async {
       GeolocatorPlatform.instance = _RefusedGeo();
@@ -570,11 +680,125 @@ void main() {
 
       expect(
         find.text(
-          'Location permission is off. Allow it to see fires near you.',
+          'Location permission is off. Allow it to see the nearest first.',
         ),
         findsOneWidget,
       );
-      expect(find.text('Area 1.2'), findsNothing);
+      expect(listed(tester), ['Area 9.1', 'Area 1.2']);
+    });
+
+    for (final (page, geo) in [
+      ('location', _SettingsGeo(switchedOn: false, allowed: true)),
+      ('app', _SettingsGeo(switchedOn: true, allowed: false)),
+    ]) {
+      testWidgets('a tap on "Location off" opens the $page settings, and '
+          'back from them the nearest come first', (tester) async {
+        GeolocatorPlatform.instance = geo;
+        await pump(tester);
+        expect(geo.opened, isEmpty, reason: 'nobody asked for it');
+        expect(listed(tester), ['Area 9.1', 'Area 1.2']);
+
+        await tester.tap(find.text('LOCATION OFF'));
+        await settle(tester);
+        expect(geo.opened, [page]);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        geo
+          ..switchedOn = true
+          ..allowed = true;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('NEAREST FIRST'), findsOneWidget);
+        expect(listed(tester), ['Area 1.2', 'Area 9.1']);
+        expect(find.text('GPS accurate to 4 m'), findsOneWidget);
+        // Give or take the sheet, whose rows change in the same moment.
+        expect(
+          metresBetween(middle(tester), const LatLng(14.5378, 121.0014)),
+          lessThan(100),
+          reason: 'the map goes there too',
+        );
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('a late fix leaves the map where the person dragged it', (
+      tester,
+    ) async {
+      final geo = _SettingsGeo(switchedOn: false, allowed: true);
+      GeolocatorPlatform.instance = geo;
+      await pump(tester);
+      await tester.dragFrom(const Offset(200, 300), const Offset(-150, 80));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final there = middle(tester);
+      expect(
+        metresBetween(there, const LatLng(14.5378, 121.0014)),
+        greaterThan(2000),
+      );
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      geo.switchedOn = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(listed(tester), ['Area 1.2', 'Area 9.1']);
+      // The sheet's height moves its middle, at this zoom by a lot of metres.
+      expect(
+        MapCamera.of(tester.element(find.byType(MarkerLayer).first)).zoom,
+        metroManilaZoom,
+      );
+      expect(metresBetween(middle(tester), there), lessThan(4000));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('many of them scroll, and the map keeps its room', (
+      tester,
+    ) async {
+      served = twelve();
+      await pump(tester);
+      expect(tester.takeException(), isNull);
+      expect(listed(tester).take(3), ['Fire 1', 'Fire 2', 'Fire 3']);
+      final title = find.text("WHAT'S HAPPENING");
+      expect(
+        tester.getTopLeft(title).dy,
+        greaterThan(874 / 2 - 60),
+        reason: 'about half the screen is the map',
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Fire 12'),
+        200,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('incident-list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('Fire 12').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pulled down from its top, the list folds the sheet', (
+      tester,
+    ) async {
+      served = twelve();
+      await pump(tester);
+      final title = find.text("WHAT'S HAPPENING");
+      final open = tester.getTopLeft(title).dy;
+      await tester.drag(find.text('Fire 2'), const Offset(0, 300));
+      await settle(tester);
+      expect(tester.getTopLeft(title).dy, greaterThan(open + 100));
+      expect(find.text('Fire 1').hitTestable(), findsNothing);
+
+      // Folded, a drag up on the title brings it back.
+      await tester.drag(title, const Offset(0, -300));
+      await settle(tester);
+      expect(tester.getTopLeft(title).dy, moreOrLessEquals(open, epsilon: 1));
+      expect(find.text('Fire 1').hitTestable(), findsOneWidget);
     });
 
     testWidgets('the server failing is not "nothing active"', (tester) async {
@@ -627,18 +851,10 @@ void main() {
       tester,
     ) async {
       const here = LatLng(14.5378, 121.0014);
-      LatLng middle() {
-        final cover = tester.widget<MapCover>(find.byType(MapCover)).cover;
-        final camera = MapCamera.of(
-          tester.element(find.byType(MarkerLayer).first),
-        );
-        return middleInView(camera, cover.value);
-      }
-
       LastPlace.remember(here);
       GeolocatorPlatform.instance = _WaitingGeo();
       await pump(tester);
-      expect(metresBetween(middle(), here), lessThan(25));
+      expect(metresBetween(middle(tester), here), lessThan(25));
     });
 
     testWidgets('the last street names a fix on the same spot at once', (
@@ -690,7 +906,7 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       expect(tester.getSize(find.byType(FlutterMap)).width, 1280);
-      final sheet = tester.getTopLeft(find.text('ACTIVE AREAS NEAR YOU')).dx;
+      final sheet = tester.getTopLeft(find.text("WHAT'S HAPPENING")).dx;
       expect(
         sheet,
         greaterThanOrEqualTo((1280 - ResponsiveFrame.maxWidth) / 2),
@@ -703,7 +919,5 @@ void main() {
 /// Figma CIT-04 Loading shows no words; the skeleton tells a screen reader
 /// that the map is checking.
 Finder _checking() => find.byWidgetPredicate(
-  (w) =>
-      w is SkeletonShimmer &&
-      w.label == 'Checking what is happening around you…',
+  (w) => w is SkeletonShimmer && w.label == 'Checking what is happening…',
 );

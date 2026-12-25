@@ -344,10 +344,10 @@ const Map<String, String> kTagalog = {
   'A saved report was turned down: {why}':
       'Hindi tinanggap ang isang naka-save na report: {why}',
   'Could not load {layer}.': 'Hindi ma-load ang {layer}.',
-  'Location is off. Turn it on to see fires near you.':
-      'Naka-off ang location. I-on ito para makita ang mga sunog malapit sa iyo.',
-  'Location permission is off. Allow it to see fires near you.':
-      'Hindi pinapayagan ang location. Payagan ito para makita ang mga sunog malapit sa iyo.',
+  'Location is off. Turn it on to see the nearest first.':
+      'Naka-off ang location. I-on ito para mauna ang pinakamalapit.',
+  'Location permission is off. Allow it to see the nearest first.':
+      'Hindi pinapayagan ang location. Payagan ito para mauna ang pinakamalapit.',
   'Could not find your location yet. Move near a window or outdoors.':
       'Hindi pa makita ang lokasyon mo. Lumapit sa bintana o lumabas.',
   'Still no signal. It keeps trying every 15 seconds.':
@@ -360,6 +360,10 @@ const Map<String, String> kTagalog = {
   'NO SIGNAL': 'WALANG SIGNAL',
   'RESPONDERS': 'MGA RESPONDER',
   'LOCATING YOU': 'HINAHANAP KA',
+  'NO LOCATION YET': 'WALA PANG LOKASYON',
+  'LOCATION OFF': 'NAKA-OFF ANG LOCATION',
+  'Tap to try again': 'I-tap para subukan ulit',
+  'Tap to turn on': 'I-tap para i-on',
   'Showing where you last were': 'Ipinapakita kung saan ka huling naroon',
   'You\'re here': 'Nandito ka',
   'Showing Metro Manila until a fix arrives':
@@ -374,15 +378,14 @@ const Map<String, String> kTagalog = {
   'Try now': 'Subukan ngayon',
   'Call 911': 'Tumawag sa 911',
   'Saved on this phone': 'Naka-save sa phone na ito',
-  'Active areas near you': 'Mga aktibong area malapit sa iyo',
+  "What's happening": 'Nangyayari ngayon',
   'Live': 'Live',
-  'Within 1.5 km': 'Sa loob ng 1.5 km',
-  'Checking what is happening around you…':
-      'Tinitingnan kung ano ang nangyayari sa paligid mo…',
+  '{distance} away · {ago}': '{distance} · {ago}',
+  'Nearest first': 'Pinakamalapit muna',
+  'Newest first': 'Pinakabago muna',
+  'Checking what is happening…': 'Tinitingnan kung ano ang nangyayari…',
   'Active areas could not be loaded. The map tries again every 15 seconds.':
       'Hindi ma-load ang mga aktibong area. Sumusubok ulit ang mapa kada 15 segundo.',
-  'Nothing active within 1.5 km. That is the good outcome.':
-      'Walang aktibo sa loob ng 1.5 km. Magandang balita iyan.',
   'Evacuation site open': 'Bukas ang evacuation site',
   'SPACE FOR {n}': 'KASYA ANG {n}',
   '{kind} report': 'Report ng {kind}',
@@ -2831,8 +2834,8 @@ const Map<String, String> kTagalog = {
   'Updates now come from Google Play. Your account and reports stay.':
       'Sa Google Play na manggagaling ang mga update. Mananatili ang account at mga report mo.',
   'No incidents right now': 'Walang insidente sa ngayon',
-  'Reports within 1.5 km of you appear here.':
-      'Lalabas dito ang mga report sa loob ng 1.5 km mula sa iyo.',
+  'Reports appear here as soon as they come in.':
+      'Lalabas dito ang mga report pagdating ng mga ito.',
   "Couldn't load this list": 'Hindi ma-load ang listahang ito',
   'Check your connection, then try again.':
       'Tingnan ang iyong koneksyon, saka subukan ulit.',

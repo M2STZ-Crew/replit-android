@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../phone_question.dart';
 import '../theme.dart';
 import '../verification/guide_crop.dart';
 import '../widgets/app_icons.dart';
@@ -229,6 +230,9 @@ class _IdCameraState extends State<_IdCamera> with WidgetsBindingObserver {
 
   Future<void> _start() async {
     try {
+      // Android shows one question at a time ([PhoneQuestion]).
+      await PhoneQuestion.clear();
+      if (!mounted) return;
       final cameras = _cameras ??= await availableCameras();
       if (cameras.isEmpty) {
         _fail(t('No camera found on this device.'));

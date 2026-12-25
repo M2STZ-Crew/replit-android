@@ -7,7 +7,9 @@ import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../i18n/i18n.dart';
+import '../phone_question.dart';
 import '../widgets/motion.dart';
+import 'location_ask.dart';
 import 'location_beacon.dart';
 
 /// Fire alerts with the app closed (back in v1.12.67; 14 Dec 2026: "the
@@ -63,7 +65,7 @@ abstract final class ClosedAlerts {
   static Future<LocationPermission> _check() =>
       (checkOverride ?? Geolocator.checkPermission)();
   static Future<LocationPermission> _request() =>
-      (requestOverride ?? Geolocator.requestPermission)();
+      (requestOverride ?? LocationAsk.request)();
 
   static Future<void> _openSettings() async {
     final open = settingsOverride;
@@ -84,7 +86,10 @@ abstract final class ClosedAlerts {
   static Future<LocationPermission> _requestAlways() async {
     final override = requestAlwaysOverride;
     if (override != null) return override();
-    final status = await ph.Permission.locationAlways.request();
+    final status = await PhoneQuestion.ask(
+      ph.Permission.locationAlways.request,
+    );
+    if (status == null) return _check();
     if (status.isGranted) return LocationPermission.always;
     if (status.isPermanentlyDenied) await _openSettings();
     return _check();

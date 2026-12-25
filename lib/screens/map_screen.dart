@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart' as geo;
@@ -13,6 +15,7 @@ import '../api/live_hub.dart';
 import '../api/map_cache.dart';
 import '../api/report_queue.dart';
 import '../location/live_position.dart';
+import '../location/location_ask.dart';
 import '../models/facility.dart';
 import '../models/hotline.dart';
 import '../theme.dart';
@@ -48,12 +51,37 @@ import '../widgets/toast.dart';
 /// The zoom the map brings the resident to: their street and its neighbours.
 const double _streetZoom = 15.2;
 
-/// How far "near you" reaches in the areas sheet: the frame's "Within 1.5 km".
-const double _nearMetres = 1500;
+/// How long the list of incidents waits for the first fix, to come up in its
+/// order at once. After that the newest is first, until there is a fix.
+const Duration _orderWait = Duration(seconds: 3);
 
 /// How long the map waits on the GPS for its first fix before saying it has
 /// none: as long as the SOS screen waits (`SosLocation.freshLimit`).
 const Duration _fixWait = Duration(seconds: 20);
+
+/// Why the map has no fix, once the phone has said it cannot give one.
+enum _NoFix {
+  off,
+  refused,
+  notFound;
+
+  /// On the location card, as the SOS page says it.
+  String get title =>
+      this == notFound ? t('NO LOCATION YET') : t('LOCATION OFF');
+  String get line =>
+      this == notFound ? t('Tap to try again') : t('Tap to turn on');
+
+  /// Over the incidents, which are then in the order they came in.
+  String get why => switch (this) {
+    off => t('Location is off. Turn it on to see the nearest first.'),
+    refused => t(
+      'Location permission is off. Allow it to see the nearest first.',
+    ),
+    notFound => t(
+      'Could not find your location yet. Move near a window or outdoors.',
+    ),
+  };
+}
 
 // The panels over the map are Glass (chips, the place card) or Glass strong
 // (the areas sheet, the offline card): see MapGlass for the rules.
@@ -191,8 +219,8 @@ const List<_Layer> _gisLayers = [
 ///
 /// What the frame shows that is not drawn, and why: the incident kind
 /// ("Structure fire") — an area carries no type, so it is named by its
-/// designation. Streets come from the phone's own geocoder, and are left out
-/// when it has none.
+/// designation. The street on the location card comes from the phone's own
+/// geocoder, and is left out when it has none.
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.api, this.feed});
 
@@ -259,16 +287,13 @@ class _MapScreenState extends State<MapScreen> {
   double? _accuracy;
   String? _street;
 
-  /// The first fix is still being asked for. Until it answers, the areas
-  /// sheet cannot say what is near, so it says it is checking.
+  /// The first fix is still being asked for.
   bool _locating = true;
+  _NoFix? _locationProblem;
 
-  /// Why there is no fix, once the GPS has said it cannot give one.
-  String? _locationProblem;
-
-  /// Street names for nearby areas, by area id. A null entry means "asked,
-  /// no answer" — the geocoder is not asked twice for the same area.
-  final Map<String, String?> _areaStreets = {};
+  /// The list has waited long enough for the first fix ([_orderWait]).
+  bool _orderWaited = false;
+  Timer? _orderTimer;
 
   bool get _isOffline =>
       _offline || (_queue.pending.value.isNotEmpty && _queue.offline.value);
@@ -290,11 +315,15 @@ class _MapScreenState extends State<MapScreen> {
     _fromCache();
     _bootstrap();
     _poll = Timer.periodic(const Duration(seconds: 15), (_) => _pollTick());
+    _orderTimer = Timer(_orderWait, () {
+      setState(() => _orderWaited = true);
+    });
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _orderTimer?.cancel();
     _queue.pending.removeListener(_rebuild);
     _queue.offline.removeListener(_rebuild);
     _queue.lastRejection.removeListener(_onRejection);
@@ -362,7 +391,6 @@ class _MapScreenState extends State<MapScreen> {
         _areas = [area, ..._areas];
       }
     });
-    if (keep && at < 0) _lookUpAreaStreets();
   }
 
   // --------------------------------------------------------------- data ---
@@ -411,7 +439,6 @@ class _MapScreenState extends State<MapScreen> {
         _areasLoaded = true;
         _offline = false;
       });
-      _lookUpAreaStreets();
       // The signal is back; do not make a queued report wait out its timer.
       if (_queue.pending.value.isNotEmpty) unawaited(_queue.flush());
     } on ApiException {
@@ -560,10 +587,16 @@ class _MapScreenState extends State<MapScreen> {
 
   // ----------------------------------------------------------- location ---
   /// Best-effort GPS. Never blocks the map; on success optionally recentres.
-  /// While it asks, [_locating] keeps the areas sheet on "checking"; when it
-  /// cannot have a fix, [_locationProblem] says why.
-  Future<void> _locateQuietly({required bool recenter}) async {
+  /// While it asks, [_locating]; when it cannot have a fix,
+  /// [_locationProblem] says why.
+  /// [tapped]: someone asked for it, so a location refused before is asked
+  /// for again ([LocationAsk]).
+  Future<void> _locateQuietly({
+    required bool recenter,
+    bool tapped = false,
+  }) async {
     if (mounted && _myLoc == null) {
+      _bringWhenFound = recenter;
       setState(() {
         _locating = true;
         _locationProblem = null;
@@ -571,18 +604,21 @@ class _MapScreenState extends State<MapScreen> {
     }
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        _noFix(t('Location is off. Turn it on to see fires near you.'));
+        _noFix(_NoFix.off);
+        if (tapped) await _openPage(Geolocator.openLocationSettings);
         return;
       }
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
+        perm = await LocationAsk.request(byItself: !tapped);
       }
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
-        _noFix(
-          t('Location permission is off. Allow it to see fires near you.'),
-        );
+        _noFix(_NoFix.refused);
+        // Android asks no more after a second no: only its settings can.
+        if (tapped && perm == LocationPermission.deniedForever) {
+          await _openPage(Geolocator.openAppSettings);
+        }
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
@@ -596,6 +632,7 @@ class _MapScreenState extends State<MapScreen> {
         _locating = false;
         _locationProblem = null;
       });
+      _streetFrom = here;
       // Also where the live stream starts, now that permission is settled.
       LivePosition.instance.offer(here, accuracy: pos.accuracy);
       // Location is allowed while in use: once, RepLiT's notice for fire
@@ -603,7 +640,6 @@ class _MapScreenState extends State<MapScreen> {
       unawaited(ClosedAlerts.offerOnce(context));
       LastPlace.remember(here);
       if (recenter) _bringTo(here);
-      _streetFrom = here;
       // The last spot's street at once, when the resident is still on it;
       // the geocoder's answer after.
       final known = LastPlace.streetNear(here);
@@ -614,20 +650,26 @@ class _MapScreenState extends State<MapScreen> {
         LastPlace.remember(here, street: street);
       }
       if (mounted) setState(() {});
-      _lookUpAreaStreets();
     } on PermissionRequestInProgressException {
-      // Another screen is asking this moment (the push set-up does at sign-
-      // in). Ask again once it has its answer, rather than call it refused.
+      // The phone still has an earlier question open. Ask again once it has
+      // its answer, rather than call it refused.
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted && _myLoc == null) {
-          unawaited(_locateQuietly(recenter: recenter));
+          unawaited(_locateQuietly(recenter: recenter, tapped: tapped));
         }
       });
     } catch (_) {
       // ignore — map stays on its current view
-      _noFix(
-        t('Could not find your location yet. Move near a window or outdoors.'),
-      );
+      _noFix(_NoFix.notFound);
+    }
+  }
+
+  /// The page of the phone's settings where the person can turn it on.
+  static Future<void> _openPage(Future<bool> Function() open) async {
+    try {
+      await open();
+    } catch (_) {
+      // This phone has no such page.
     }
   }
 
@@ -656,7 +698,7 @@ class _MapScreenState extends State<MapScreen> {
 
   /// No fix to measure from: the sheet says why, unless one arrived some
   /// other way in the meantime (the position stream, [_onMoved]).
-  void _noFix(String why) {
+  void _noFix(_NoFix why) {
     if (!mounted || _myLoc != null) return;
     setState(() {
       _locating = false;
@@ -669,10 +711,23 @@ class _MapScreenState extends State<MapScreen> {
   /// every ten metres.
   LatLng? _streetFrom;
 
+  /// The map still owes the person a look at where they are: it goes there
+  /// with the first fix, however late, unless they dragged it elsewhere.
+  bool _bringWhenFound = false;
+
+  void _onMapEvent(MapEvent event) {
+    if (event.source == MapEventSource.dragStart ||
+        event.source == MapEventSource.multiFingerGestureStart) {
+      _bringWhenFound = false;
+    }
+    _follow.onMapEvent(event);
+  }
+
   /// The resident moved: every distance on the map is measured again.
   void _onMoved() {
     final here = LivePosition.instance.here.value;
     if (here == null || !mounted) return;
+    if (_myLoc == null && _bringWhenFound) _bringTo(here);
     setState(() {
       _myLoc = here;
       _accuracy = LivePosition.instance.accuracy ?? _accuracy;
@@ -682,14 +737,13 @@ class _MapScreenState extends State<MapScreen> {
     });
     LastPlace.remember(here);
     final from = _streetFrom;
-    if (from != null && metresBetween(from, here) > 150) {
+    if (from == null || metresBetween(from, here) > 150) {
       _streetFrom = here;
       _streetAt(here).then((street) {
         if (street == null) return;
         LastPlace.remember(here, street: street);
         if (mounted) setState(() => _street = street);
       });
-      _lookUpAreaStreets();
     }
   }
 
@@ -699,7 +753,7 @@ class _MapScreenState extends State<MapScreen> {
     if (_myLoc != null) {
       _follow.follow();
     } else {
-      _locateQuietly(recenter: true);
+      _locateQuietly(recenter: true, tapped: true);
     }
   }
 
@@ -720,23 +774,6 @@ class _MapScreenState extends State<MapScreen> {
     return null;
   }
 
-  void _lookUpAreaStreets() {
-    for (final entry in _nearbyAreas()) {
-      final id = entry.area['id'] as String?;
-      if (id == null || _areaStreets.containsKey(id)) continue;
-      _areaStreets[id] = null;
-      final point = LatLng(
-        (entry.area['centroid_lat'] as num).toDouble(),
-        (entry.area['centroid_lng'] as num).toDouble(),
-      );
-      _streetAt(point).then((street) {
-        if (street != null && mounted) {
-          setState(() => _areaStreets[id] = street);
-        }
-      });
-    }
-  }
-
   /// Great-circle metres. Distances are measured on the phone because no
   /// endpoint takes a radius — the server returns the city, the phone measures.
   double? _metresTo(double lat, double lng) {
@@ -747,31 +784,26 @@ class _MapScreenState extends State<MapScreen> {
 
   static String _formatDistance(double metres) => formatDistance(metres);
 
-  /// Areas within 1.5 km, nearest first. With no fix nothing can be measured,
-  /// so nothing is called near. (Before v1.12.23 the newest two stood in, and
-  /// a resident signing in saw two Areas anywhere in the city listed as
-  /// "near you" until the GPS answered.) The map still draws every Area.
-  List<({Map<String, dynamic> area, double metres})> _nearbyAreas() {
-    final me = _myLoc;
-    if (me == null) return const [];
-    final measured = [
+  /// Every incident on the map, the nearest first (25 Dec 2026: "we need
+  /// what's happening (so include all of the incidents on that but with a
+  /// proper sort nearest to furthest)"). With no fix nothing can be measured:
+  /// they stay in the server's order, the newest first.
+  List<({Map<String, dynamic> area, double? metres})> _happening() {
+    final all = [
       for (final a in _areas)
         (
           area: a,
-          metres: metresBetween(
-            me,
-            LatLng(
-              (a['centroid_lat'] as num).toDouble(),
-              (a['centroid_lng'] as num).toDouble(),
-            ),
+          metres: _metresTo(
+            (a['centroid_lat'] as num).toDouble(),
+            (a['centroid_lng'] as num).toDouble(),
           ),
         ),
     ];
-    // Map sheet: Expanded shows three rows (Figma 436:4318).
-    return (measured.where((e) => e.metres <= _nearMetres).toList()
-          ..sort((x, y) => x.metres.compareTo(y.metres)))
-        .take(3)
-        .toList();
+    // Keeps the newest first among those at the same distance.
+    if (_myLoc != null) {
+      mergeSort(all, compare: (x, y) => x.metres!.compareTo(y.metres!));
+    }
+    return all;
   }
 
   Map<String, dynamic>? _nearestOpenShelter() {
@@ -881,7 +913,7 @@ class _MapScreenState extends State<MapScreen> {
         maxZoom: 18,
         backgroundColor: context.pal.background,
         interactionOptions: kMapGestures,
-        onMapEvent: _follow.onMapEvent,
+        onMapEvent: _onMapEvent,
       ),
       children: [
         MapTiles.layer(light: context.pal.isLight),
@@ -1101,14 +1133,20 @@ class _MapScreenState extends State<MapScreen> {
 
   /// "Your location": the street you are on and how good the fix is. Tapping
   /// it brings the map back to you — the frame has no separate recentre button.
+  /// With no fix it says so, and a tap asks again or opens the settings.
   Widget _locationCard() {
-    final title = _myLoc == null
+    final problem = _myLoc == null ? _locationProblem : null;
+    final title = problem != null
+        ? problem.title
+        : _myLoc == null
         ? t('LOCATING YOU')
         : _street ?? t("You're here");
     // While the fix is coming, its shape (v1.12.43), not a place: the map
     // shows where the resident last was, not where they are yet.
     final finding = _myLoc == null && _locating;
-    final caption = _myLoc == null
+    final caption = problem != null
+        ? problem.line
+        : _myLoc == null
         ? (_start == null
               ? t('Showing Metro Manila until a fix arrives')
               : t('Showing where you last were'))
@@ -1117,10 +1155,12 @@ class _MapScreenState extends State<MapScreen> {
         : t('GPS accurate to {m} m', {'m': _accuracy!.round()});
     return Semantics(
       button: true,
-      label: t('{title}. {caption}. Tap to center the map on you.', {
-        'title': title,
-        'caption': caption,
-      }),
+      label: problem != null
+          ? '$title. $caption.'
+          : t('{title}. {caption}. Tap to center the map on you.', {
+              'title': title,
+              'caption': caption,
+            }),
       excludeSemantics: true,
       onTap: _recenter,
       child: GestureDetector(
@@ -1212,14 +1252,17 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   // -------------------------------------------------------------- sheet ---
-  /// "AREAS SHEET": drags down out of the way to just its title, so the map
-  /// is clear, and back up — or tap the title to do either.
   /// Three 66 px list rows and their gaps, under the 12 above them.
   static const double _rowsFloor = 12 + 3 * 66 + 2 * 8;
 
+  /// Whether it is too early to say what is happening, in its order.
+  bool get _checking =>
+      _loading || (_myLoc == null && _locating && !_orderWaited);
+
+  /// "What's happening": drags down out of the way to just its title, so the
+  /// map is clear, and back up — or tap the title to do either.
   Widget _sheet(double clearance) {
     final offline = _isOffline;
-    final rows = offline ? _offlineRows() : _nearbyRows();
     return DragDownSheet(
       frame: (context, content) => ClipRRect(
         borderRadius: const BorderRadius.vertical(
@@ -1261,9 +1304,7 @@ class _MapScreenState extends State<MapScreen> {
             children: [
               Expanded(
                 child: Eyebrow(
-                  offline
-                      ? t('Saved on this phone')
-                      : t('Active areas near you'),
+                  offline ? t('Saved on this phone') : t("What's happening"),
                   color: context.pal.accent,
                 ),
               ),
@@ -1277,10 +1318,12 @@ class _MapScreenState extends State<MapScreen> {
                 ),
                 const SizedBox(width: 6),
               ],
-              // The sheet only ever lists what is within 1.5 km: with no
-              // fix it lists nothing, rather than the city under this name.
               Eyebrow(
-                offline ? t('Offline') : t('Within 1.5 km'),
+                offline
+                    ? t('Offline')
+                    : _checking || _myLoc != null
+                    ? t('Nearest first')
+                    : t('Newest first'),
                 color: context.pal.muted,
               ),
             ],
@@ -1293,39 +1336,50 @@ class _MapScreenState extends State<MapScreen> {
           ],
         ],
       ),
-      // Figma CIT-04: the sheet keeps three rows' height while loading, empty
-      // or failed, so nothing jumps when the list arrives. Short phones keep
-      // the map instead.
-      body: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: MediaQuery.sizeOf(context).height >= 700 ? _rowsFloor : 0,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              rows[i],
-            ],
-          ],
+      body: _sheetRows(offline ? _offlineRows() : _incidentRows()),
+    );
+  }
+
+  /// Three rows stand whole under the title (Figma 436:4318). What is more
+  /// than that scrolls, so that the map keeps its room.
+  Widget _sheetRows(List<Widget> rows) {
+    final screen = MediaQuery.sizeOf(context).height;
+    // Figma CIT-04: the sheet keeps three rows' height while loading, empty
+    // or failed, so nothing jumps when the list arrives. Short phones keep
+    // the map instead.
+    final floor = screen >= 700 ? _rowsFloor : 0.0;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: floor,
+        maxHeight: math.max(floor, screen * 0.34),
+      ),
+      child: ScrollFade(
+        surface: MapGlass.strong(context),
+        child: ListView.separated(
+          key: const ValueKey('incident-list'),
+          // The sheet's own: pulled down from its top it folds the sheet.
+          primary: true,
+          shrinkWrap: true,
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.only(top: 12),
+          itemCount: rows.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (_, i) => rows[i],
         ),
       ),
     );
   }
 
-  /// Nothing is named until both answers are in: the server's areas and the
-  /// phone's fix. Until then the sheet says it is checking; without a fix, or
-  /// without the areas, it says which is missing.
-  List<Widget> _nearbyRows() {
-    if (_loading || (_myLoc == null && _locating)) {
+  /// What is happening, once the server has answered and the phone has said
+  /// where it is, or cannot soon ([_orderWait]).
+  List<Widget> _incidentRows() {
+    if (_checking) {
       return [
         // Figma CIT-04 Loading: three List-row skeletons, shimmering, and no
         // words on screen (v1.12.43: "create a skeleton loading on that map
         // screen"). A screen reader still hears that the map is checking.
         SkeletonList(
-          label: t('Checking what is happening around you…'),
+          label: t('Checking what is happening…'),
           shapes: const [
             SkeletonShape.row(),
             SkeletonShape.row(),
@@ -1346,29 +1400,23 @@ class _MapScreenState extends State<MapScreen> {
         ),
       ];
     }
-    if (_myLoc == null) {
-      return [
-        _sheetNote(
-          _locationProblem ??
-              t(
-                'Could not find your location yet. Move near a window or outdoors.',
-              ),
-        ),
-      ];
-    }
-    final near = _nearbyAreas();
-    final shelter = _nearestOpenShelter();
+    final located = _myLoc != null;
+    final problem = _locationProblem;
+    final incidents = _happening();
+    // Which shelter is the nearest takes a fix as well.
+    final shelter = located ? _nearestOpenShelter() : null;
     return [
+      if (!located && problem != null) _sheetNote(problem.why),
       // Figma CIT-04 Empty.
-      if (near.isEmpty)
+      if (incidents.isEmpty)
         EmptyState(
           card: true,
           title: t('No incidents right now'),
-          body: t('Reports within 1.5 km of you appear here.'),
+          body: t('Reports appear here as soon as they come in.'),
         ),
-      for (final e in near) _areaRow(e.area, e.metres),
+      for (final e in incidents) _areaRow(e.area, e.metres),
       // The nearest open shelter takes a free row of the three.
-      if (shelter != null && near.length < 3) _shelterRow(shelter),
+      if (shelter != null && incidents.length < 3) _shelterRow(shelter),
     ];
   }
 
@@ -1377,17 +1425,24 @@ class _MapScreenState extends State<MapScreen> {
     child: Text(text, style: context.type.bodySm),
   );
 
-  Widget _areaRow(Map<String, dynamic> a, double metres) {
+  Widget _areaRow(Map<String, dynamic> a, double? metres) {
     final reported = a['status'] == 'reported';
-    final id = a['id'] as String?;
-    final street = id == null ? null : _areaStreets[id];
+    final at = DateTime.tryParse('${a['reported_at']}');
     final reports = (a['report_count'] as num?)?.toInt() ?? 0;
     return MapRow(
+      key: ValueKey(a['id']),
       tint: context.pal.accent,
       icon: MapMarkerKind.incident.glyph,
       title: fireNameOr(a['designation'] as String?, t('Incident')),
-      line:
-          street ?? t('{distance} away', {'distance': _formatDistance(metres)}),
+      // What the list is sorted by, then how old it is.
+      line: metres == null
+          ? (at == null ? '' : tAgo(at))
+          : at == null
+          ? distanceAway(metres)
+          : t('{distance} away · {ago}', {
+              'distance': formatDistance(metres),
+              'ago': tAgo(at),
+            }),
       signal: AreaSignal(
         status: reported ? t('Reported') : t('Live'),
         reports: reports,
