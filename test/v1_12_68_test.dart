@@ -122,7 +122,15 @@ void main() {
 
     test('through permission_handler, which asks for it alone', () {
       final source = File('lib/location/closed_alerts.dart').readAsStringSync();
-      expect(source, contains('ph.Permission.locationAlways.request()'));
+      // Through PhoneQuestion since v2.0.8, so that it waits its turn.
+      expect(
+        source,
+        matches(
+          RegExp(
+            r'PhoneQuestion\.ask\(\s*ph\.Permission\.locationAlways\.request,',
+          ),
+        ),
+      );
       // geolocator's own question bundles it with the location RepLiT
       // already has; it is asked only for "while in use" now.
       final ask = source.substring(

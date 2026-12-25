@@ -11,6 +11,35 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.8 — 25 December 2026 — The map lists every incident, the nearest first; the phone asks one question at a time
+
+- **"What's happening" takes the place of "Active areas near you".** The map's
+  list names every incident on it, wherever in Metro Manila, the nearest first
+  ("we need what's happening, so include all of the incidents on that but with a
+  proper sort nearest to furthest"). Each row says how far it is and how old. The
+  1.5 km limit is gone.
+- With no location the newest comes first, and the list says how to get the
+  nearest first. The location card then says "Location off" and a tap on it opens
+  the phone's settings; back from them the map goes to where you are.
+- More than three incidents scroll, so the map keeps half the screen. Pulled down
+  from its top the list folds away, as the sheet always did.
+
+Found while 2.0.7 was checked, and older than it:
+
+- **A question the phone never showed no longer hangs the app.** Android shows one
+  permission question at a time and answers a second one at once, with nothing.
+  On a first start RepLiT asked for notifications, and for the location from the
+  map, its blue dot and the alerts, all in the same second. After "Don't allow"
+  the map could say "Locating you" for ever, the camera could say it was refused
+  without having asked, and SEND REPORT could wait until the app was restarted.
+  Every question now waits for the one before it, and whoever needs the location
+  hears the same answer.
+- SEND REPORT gives up on a phone that does not answer after 30 seconds and says
+  so, and its messages stand above the button instead of on it.
+- After a no, only something that needs the location asks again: SOS, directions,
+  a tap on the location card. A map that opens by itself does not, since Android
+  shows the question twice at most.
+
 ## v2.0.7 — 25 December 2026 — The app no longer waits for the GPS chip, which could freeze it
 
 - **A rare freeze is gone.** While 2.0.6 was checked, the coordinator's app

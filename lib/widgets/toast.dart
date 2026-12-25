@@ -124,17 +124,19 @@ class ToastBody extends StatelessWidget {
 
 /// [body] over the app: 24 px from the sides, above the nav bar or the
 /// action bar. The snack bar itself is only its place and its time; Flutter
-/// announces it to a screen reader as a polite live region.
+/// announces it to a screen reader as a polite live region. [above] is the
+/// height at the foot of the page that it leaves free.
 SnackBar toastBar(
   ToastBody body, {
   required Duration duration,
   bool persist = false,
+  double above = 0,
 }) => SnackBar(
   behavior: SnackBarBehavior.floating,
   backgroundColor: Colors.transparent,
   elevation: 0,
   padding: EdgeInsets.zero,
-  margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+  margin: EdgeInsets.fromLTRB(24, 0, 24, 16 + above),
   duration: duration,
   persist: persist,
   content: body,
@@ -154,7 +156,7 @@ extension Toasts on ScaffoldMessengerState {
   static final Expando<List<String?>> _alerts = Expando();
   List<String?> get _waiting => _alerts[this] ??= [];
 
-  void toast(String text, [ToastTone tone = ToastTone.info]) {
+  void toast(String text, [ToastTone tone = ToastTone.info, double above = 0]) {
     if (_waiting.isEmpty) clearSnackBars();
     final failed = tone == ToastTone.error;
     showSnackBar(
@@ -167,6 +169,7 @@ extension Toasts on ScaffoldMessengerState {
         duration: failed ? errorStays : stays,
         // With a screen reader on, an error waits to be closed.
         persist: failed && MediaQuery.accessibleNavigationOf(context),
+        above: above,
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 import '../api/api_client.dart';
 import '../api/water_near.dart';
 import '../location/live_position.dart';
+import '../location/location_ask.dart';
 import '../location/responder_tracker.dart';
 import '../navigation/instructions.dart';
 import '../navigation/nav_route.dart';
@@ -463,7 +464,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
       if (await Geolocator.isLocationServiceEnabled()) {
         var perm = await Geolocator.checkPermission();
         if (perm == LocationPermission.denied) {
-          perm = await Geolocator.requestPermission();
+          perm = await LocationAsk.request();
         }
         if (perm != LocationPermission.denied &&
             perm != LocationPermission.deniedForever) {

@@ -97,12 +97,19 @@ class _CameraCaptureState extends State<_CameraCapture>
     WidgetsBinding.instance.addObserver(this);
     _location.position.addListener(_onPosition);
     _location.problem.addListener(_onPosition);
-    _initCamera();
+    unawaited(_start());
     if (_practice) Practice.tell(PracticeEvent.cameraOpened);
+    _geocodeIfNew();
+  }
+
+  /// The location, then the camera: where neither is allowed yet, the phone
+  /// asks for one after the other (v2.0.8).
+  Future<void> _start() async {
     // Joins the fix the SOS hold started, or starts one (asking for permission
     // here if it was never granted).
-    _location.warmUp();
-    _geocodeIfNew();
+    unawaited(_location.warmUp());
+    await _location.questionOver();
+    if (mounted) await _initCamera();
   }
 
   @override

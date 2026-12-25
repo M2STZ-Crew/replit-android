@@ -152,6 +152,92 @@ void main() {
     ),
   ];
 
+  // Seven fires across Metro Manila, the newest first as the server sends
+  // them.
+  final cityWide = [
+    for (final (i, (name, status, reports, alarm, north, east, minutes))
+        in const [
+          (
+            'Near Boni Ave., Plainview, Mandaluyong',
+            'reported',
+            1,
+            null,
+            3900.0,
+            3300.0,
+            3,
+          ),
+          (
+            'Near F. Victor St., Brgy 76, Pasay',
+            'verified',
+            4,
+            'positive_fire_alarm',
+            80.0,
+            0.0,
+            12,
+          ),
+          (
+            'Rizal Ave. corner Bambang St., Brgy 331, Santa Cruz',
+            'en_route',
+            6,
+            'third_alarm',
+            8900.0,
+            -2100.0,
+            26,
+          ),
+          (
+            'Near Tramo St., Brgy 86, Pasay',
+            'en_route',
+            2,
+            null,
+            600.0,
+            -500.0,
+            34,
+          ),
+          (
+            'Near Quirino Hwy., Novaliches Proper, Quezon City',
+            'arrived',
+            3,
+            'second_alarm',
+            20300.0,
+            3900.0,
+            48,
+          ),
+          (
+            'Near Dr. A. Santos Ave., San Isidro, Parañaque',
+            'reported',
+            1,
+            null,
+            -7200.0,
+            1500.0,
+            65,
+          ),
+          (
+            'Near M. H. del Pilar St., Maysilo, Malabon',
+            'arrived',
+            2,
+            null,
+            15500.0,
+            -4200.0,
+            130,
+          ),
+        ].indexed)
+      {
+        ...area(
+          'w$i',
+          name,
+          name,
+          status: status,
+          reports: reports,
+          alarm: alarm,
+          north: north,
+          east: east,
+        ),
+        'designation': name,
+        'place_line': name,
+        'reported_at': ago(minutes),
+      },
+  ];
+
   final followed = {
     'a4': area(
       'a4',
@@ -729,6 +815,29 @@ void main() {
         );
       });
     }
+    testWidgets('01m map, seven incidents ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '01m_map_many',
+        MapScreen(
+          api: api(areasAnswer: () async => json(cityWide)),
+          feed: FakeMapFeed(),
+        ),
+        light: light,
+      );
+    });
+    testWidgets('01o map, location off ($mode)', skip: skip, (tester) async {
+      GeolocatorPlatform.instance = FakeGeo()..serviceOn = false;
+      await shoot(
+        tester,
+        '01o_map_location_off',
+        MapScreen(
+          api: api(areasAnswer: () async => json(cityWide)),
+          feed: FakeMapFeed(),
+        ),
+        light: light,
+      );
+    });
     testWidgets('01l map loading ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
