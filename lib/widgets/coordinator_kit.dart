@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../location/place_names.dart';
 import '../models/area_view.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'design.dart';
 import 'map_glass.dart';
+import 'row_origin.dart';
 import 'sheet_grip.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm_status.dart';
@@ -207,6 +209,7 @@ class CountSegment extends StatelessWidget {
       SegmentTone.settled => pal.ok,
     };
     final shape = BorderRadius.circular(AppRadius.card);
+    final onTap = selected ? this.onTap : Touch.ticks(this.onTap);
     return Semantics(
       button: true,
       selected: selected,
@@ -635,6 +638,13 @@ class AreaCard extends StatelessWidget {
       ),
       AreaEmphasis.normal => (pal.surface, pal.line, 1.0),
     };
+    final open = this.onTap;
+    final onTap = open == null
+        ? null
+        : () {
+            RowOrigin.mark(context);
+            open();
+          };
     return Material(
       color: Colors.transparent,
       borderRadius: shape,
@@ -1205,6 +1215,7 @@ class _ListRowState extends State<ListRow> {
     final leading = widget.leading;
     final trailing = widget.trailing;
     final chevron = widget.chevron;
+    final onTap = widget.onTap;
     final ring =
         _focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
@@ -1225,7 +1236,14 @@ class _ListRowState extends State<ListRow> {
         borderRadius: shape,
         child: InkWell(
           borderRadius: shape,
-          onTap: widget.onTap,
+          onTap: onTap == null
+              ? null
+              : () {
+                  RowOrigin.mark(context);
+                  // The row is its switch, only wider.
+                  if (trailing is AppSwitch) Touch.tick();
+                  onTap();
+                },
           onFocusChange: (on) => setState(() => _focused = on),
           hoverColor: pal.hover,
           highlightColor: pal.pressed,
@@ -1338,6 +1356,7 @@ class RadioRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onTap = selected ? this.onTap : Touch.ticks(this.onTap);
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
@@ -1647,6 +1666,7 @@ class CheckRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final onTap = Touch.ticks(this.onTap);
     return Semantics(
       checked: checked,
       label: label,
@@ -1702,12 +1722,15 @@ class PickChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null while it cannot be picked.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.chip);
+    final onTap = selected ? this.onTap : Touch.ticks(this.onTap);
     return Semantics(
       button: true,
       selected: selected,

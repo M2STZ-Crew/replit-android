@@ -73,7 +73,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(logOut);
-    // The SOS pill breathes for good on the Profile (11 Dec 2026), so
+    // The SOS pill beats for good on the Profile (11 Dec 2026), so
     // wait out the dialog rather than every animation.
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));

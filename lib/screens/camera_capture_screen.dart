@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 
+import '../alerts/touch.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/place_names.dart';
 import '../location/sos_location.dart';
@@ -214,6 +215,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     final current = _cameras[_camIndex].lensDirection;
     final next = _cameras.indexWhere((c) => c.lensDirection != current);
     if (next < 0) return;
+    Touch.tick();
     setState(() => _camReady = false);
     _camIndex = next;
     await _setController(next);
@@ -263,6 +265,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     }
     // No waiting on the GPS here any more: the fix finishes while the
     // resident picks who to call, and the send waits for it only if it must.
+    Touch.firm();
     setState(() => _capturing = true);
     try {
       final shot = await c.takePicture();
@@ -293,6 +296,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     try {
       final next = _torch ? FlashMode.off : FlashMode.torch;
       await c.setFlashMode(next);
+      Touch.tick();
       if (mounted) setState(() => _torch = !_torch);
     } catch (_) {
       _toast(t('Flash is not available on this camera.'));

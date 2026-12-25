@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
 import '../widgets/loading.dart';
 import '../widgets/no_emoji.dart';
 import '../widgets/toast.dart';
@@ -510,9 +511,12 @@ class _StrikeAppealSheetState extends State<StrikeAppealSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(
+            FeltProblem(
               _error!,
-              style: context.type.bodySm.copyWith(color: context.pal.live),
+              child: Text(
+                _error!,
+                style: context.type.bodySm.copyWith(color: context.pal.live),
+              ),
             ),
           ],
           const SizedBox(height: 8),

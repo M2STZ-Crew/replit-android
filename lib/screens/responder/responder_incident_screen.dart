@@ -27,6 +27,7 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/field_ops.dart'
     show
         ArrivalChoice,
@@ -996,7 +997,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
 
   Widget _list(List<Widget> children) => Expanded(
     child: ScrollFade(
-      child: RefreshIndicator(
+      child: PullToRefresh(
         onRefresh: () => _load(silent: true),
         child: ListView(
           padding: EdgeInsets.fromLTRB(

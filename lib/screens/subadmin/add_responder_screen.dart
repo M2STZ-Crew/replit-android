@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../alerts/touch.dart';
 import '../../api/api_client.dart';
 import '../../i18n/i18n.dart';
 import '../../theme.dart';
@@ -156,13 +157,16 @@ class _AddResponderScreenState extends State<AddResponderScreen> {
         personalEmail: _email.text.trim(),
         title: title.isEmpty ? null : title,
       );
-      if (mounted) Navigator.of(context).pop(made);
+      if (!mounted) return;
+      Touch.sent();
+      Navigator.of(context).pop(made);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
       if (e.details?['field'] == 'personal_email') {
         _show({_Field.email: e.message});
       } else {
+        Touch.problem();
         setState(() => _refusal = e.message);
         // It stands at the top of the form.
         if (_scroll.hasClients) {

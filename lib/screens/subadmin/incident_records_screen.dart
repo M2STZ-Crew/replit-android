@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/loading.dart';
 import 'incident_record_screen.dart';
 
@@ -129,8 +130,7 @@ class _IncidentRecordsScreenState extends State<IncidentRecordsScreen> {
         ),
       );
     }
-    return RefreshIndicator(
-      color: context.pal.accent,
+    return PullToRefresh(
       onRefresh: _refresh,
       child: ScrollFade(
         child: ListView(

@@ -13,6 +13,7 @@ import '../store_build.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/design.dart';
+import '../widgets/felt.dart';
 import 'login_screen.dart';
 import '../widgets/no_emoji.dart';
 
@@ -239,10 +240,13 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(
+              FeltProblem(
                 _error!,
-                key: const ValueKey('delete-account-error'),
-                style: context.type.body.copyWith(color: pal.live),
+                child: Text(
+                  _error!,
+                  key: const ValueKey('delete-account-error'),
+                  style: context.type.body.copyWith(color: pal.live),
+                ),
               ),
             ],
             const SizedBox(height: 24),

@@ -55,7 +55,7 @@ void main() {
     };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(device, (call) async {
-          opened.add(call);
+          if (call.method != 'touch') opened.add(call);
           return mailOpens;
         });
   });

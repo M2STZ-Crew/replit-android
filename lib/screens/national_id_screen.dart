@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../theme.dart';
 import '../widgets/coordinator_kit.dart'
@@ -15,6 +16,7 @@ import '../widgets/coordinator_kit.dart'
         SectionHeader;
 import '../widgets/design.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/felt.dart';
 import 'id_camera_screen.dart';
 import '../i18n/i18n.dart';
 
@@ -134,6 +136,7 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
         selfieBytes: _photos[IdShot.face]!,
       );
       if (!mounted) return;
+      Touch.sent();
       setState(() {
         _stage = _Stage.sent;
         // Sent: the photos are the server's now, not this phone's.
@@ -274,10 +277,13 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  InlineAlert(
-                    tone: AlertTone.danger,
-                    title: t('Not sent'),
-                    body: _error!,
+                  FeltProblem(
+                    _error!,
+                    child: InlineAlert(
+                      tone: AlertTone.danger,
+                      title: t('Not sent'),
+                      body: _error!,
+                    ),
                   ),
                 ],
               ],

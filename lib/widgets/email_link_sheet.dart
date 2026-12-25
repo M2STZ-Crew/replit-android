@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../models/verification_state.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'design.dart';
+import 'felt.dart';
 import 'sheet_grip.dart';
 
 /// Confirming the email with a link (+10%), in a sheet.
@@ -252,6 +254,7 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
         _confirmed();
         return;
       }
+      Touch.sent();
       setState(() => _step = _Step.sent);
       _startCountdown((r['resend_after_seconds'] as num?)?.toInt() ?? 60);
       _startWatching();
@@ -402,7 +405,10 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
       Text(_body, style: context.type.body.copyWith(color: pal.textSoft)),
       if (_error != null) ...[
         const SizedBox(height: 10),
-        Text(_error!, style: TextStyle(color: pal.live, fontSize: 13)),
+        FeltProblem(
+          _error!,
+          child: Text(_error!, style: TextStyle(color: pal.live, fontSize: 13)),
+        ),
       ],
       const SizedBox(height: 24),
       _button(),

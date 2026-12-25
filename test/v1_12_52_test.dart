@@ -16,6 +16,8 @@ import 'package:replit/theme.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/report_gate.dart';
 
+import 'hold.dart';
+
 /// v1.12.52 (19 Nov 2026: "a false alarm or prank report can be temporarily
 /// cannot report and has a progressive penalty"): a resident paused after
 /// prank reports sees when they can report again, why, 911 and their appeal;
@@ -271,9 +273,9 @@ void main() {
       await tester.tap(find.text('Reject'));
       await tester.pumpAndSettle();
       await choose();
-      final button = find.text('REJECT AREA 7');
+      final button = find.text('HOLD TO REJECT');
       await tester.ensureVisible(button);
-      await tester.tap(button);
+      await holdOn(tester, button);
       await tester.pumpAndSettle();
       return choice;
     }
@@ -300,9 +302,9 @@ void main() {
           findsOneWidget,
         );
         // Not without what showed it was a prank.
-        final button = find.text('REJECT AREA 7');
+        final button = find.text('HOLD TO REJECT');
         await tester.ensureVisible(button);
-        await tester.tap(button);
+        await holdOn(tester, button);
         await tester.pump();
         expect(find.byType(RejectSheet), findsOneWidget);
 

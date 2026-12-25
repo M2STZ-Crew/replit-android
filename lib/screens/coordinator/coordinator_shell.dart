@@ -15,6 +15,7 @@ import 'queue_tab.dart';
 import '../../i18n/i18n.dart';
 import '../../updates/update_banner.dart';
 import '../../widgets/responsive_frame.dart';
+import '../../widgets/tab_flow.dart';
 
 /// The coordinator's destinations (REPLIT (MAIN) 06 · Coordinator
 /// Experience): Queue, Map, the raised LIVE disc, Report, Profile. The fire
@@ -39,7 +40,7 @@ enum CoordinatorTab {
 /// coordinator gets the same tabs (06 · C01P) with only what the server lets
 /// them do ([CoordinatorPowers]).
 ///
-/// Tabs keep their place when you leave them (an IndexedStack), and are built
+/// Tabs keep their place when you leave them ([TabStack]), and are built
 /// the first time they are opened. Detail screens — an Area, an overlap, the
 /// Post-Incident Report — are pushed over the whole shell, so they hide the
 /// bar and Back returns to the tab they were opened from (06 · 09).
@@ -189,16 +190,11 @@ class CoordinatorShellState extends State<CoordinatorShell> {
         // "There's a new update!" above the home tab, while one is waiting.
         body: UpdateBannerSlot(
           visible: _tab == CoordinatorTab.queue,
-          child: IndexedStack(
+          child: TabStack(
             index: _tab.index,
             children: [
               for (final t in CoordinatorTab.values)
-                TickerMode(
-                  enabled: t == _tab,
-                  child: _built.contains(t)
-                      ? _build(t)
-                      : const SizedBox.shrink(),
-                ),
+                _built.contains(t) ? _build(t) : const SizedBox.shrink(),
             ],
           ),
         ),

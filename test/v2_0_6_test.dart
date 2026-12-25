@@ -639,7 +639,7 @@ void main() {
         await live(tester, status);
         expect(find.text('FIRE OUT'), findsWidgets, reason: status);
         expect(find.text('NOBODY GOING YET'), findsNothing);
-        for (final act in ['I am going', 'Close', 'Mark fire out']) {
+        for (final act in ['I am going', 'Close', 'Hold for fire out']) {
           expect(said(act), findsNothing, reason: '$act, $status');
         }
         expect(find.text('Incident details'), findsOneWidget);

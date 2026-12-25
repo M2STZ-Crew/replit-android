@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
+import 'row_origin.dart';
 
 /// Keeps the app readable on a tablet, and lets a map or a camera fill it.
 ///
@@ -170,7 +172,8 @@ class ReadingSafeArea extends StatelessWidget {
 }
 
 /// Every pushed page in its [ResponsiveFrame], moving with the page as the
-/// platform's own transition moves it.
+/// platform's own transition moves it. On Android a page opened from a row
+/// grows out of that row instead (v2.0.9, [RowOrigin]).
 class FramedPageTransitions extends PageTransitionsBuilder {
   const FramedPageTransitions(this.inner);
 
@@ -206,12 +209,40 @@ class FramedPageTransitions extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return inner.buildTransitions<T>(
-      route,
-      context,
-      animation,
-      secondaryAnimation,
-      ResponsiveFrame(child: child),
+    final below = RowOrigin.holdsStill(route)
+        ? kAlwaysDismissedAnimation
+        : secondaryAnimation;
+    final page = ResponsiveFrame(child: child);
+    final origin = inner is CupertinoPageTransitionsBuilder
+        ? null
+        : RowOrigin.of(route, animation);
+    if (origin == null) {
+      return PageScope(
+        route: route,
+        child: inner.buildTransitions<T>(
+          route,
+          context,
+          animation,
+          below,
+          page,
+        ),
+      );
+    }
+    // A back gesture moves the page the phone's own way.
+    final byHand = route.popGestureInProgress;
+    return PageScope(
+      route: route,
+      child: GrowingPage(
+        origin: origin,
+        animation: byHand ? kAlwaysCompleteAnimation : animation,
+        child: inner.buildTransitions<T>(
+          route,
+          context,
+          byHand ? animation : kAlwaysCompleteAnimation,
+          below,
+          page,
+        ),
+      ),
     );
   }
 }

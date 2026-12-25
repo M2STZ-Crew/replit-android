@@ -20,6 +20,7 @@ import 'package:replit/widgets/app_icons.dart';
 import 'package:replit/widgets/app_nav_bar.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/design.dart';
+import 'package:replit/widgets/barangay_layer.dart';
 import 'package:replit/widgets/map_layers.dart';
 import 'package:replit/widgets/map_marker.dart';
 
@@ -129,20 +130,29 @@ void main() {
         expect(radius.borderStrokeWidth, 1);
         expect(radius.radius, 300, reason: 'the caller keeps its radius');
 
-        final zone = MapAreas.riskZone(pal, {
-          'type': 'Polygon',
-          'coordinates': [
-            [
-              [121.0, 14.5],
-              [121.001, 14.5],
-              [121.001, 14.501],
-              [121.0, 14.5],
+        // An Admin's zone in its level's colour, as the barangays are.
+        for (final (level, risk, tone) in [
+          ('low', FireRisk.low, pal.riskLow),
+          ('medium', FireRisk.medium, pal.riskMedium),
+          ('high', FireRisk.high, pal.riskHigh),
+          ('critical', FireRisk.high, pal.riskHigh),
+          (null, FireRisk.high, pal.riskHigh),
+        ]) {
+          final zone = MapAreas.riskZone(pal, {
+            'type': 'Polygon',
+            'coordinates': [
+              [
+                [121.0, 14.5],
+                [121.001, 14.5],
+                [121.001, 14.501],
+                [121.0, 14.5],
+              ],
             ],
-          ],
-        });
-        expect(zone, hasLength(1));
-        expect(zone.single.color, pal.mapTint(pal.live));
-        expect(zone.single.borderColor, pal.live);
+          }, level: level);
+          expect(zone, hasLength(1));
+          expect(zone.single.color, tone.withValues(alpha: risk.wash));
+          expect(zone.single.borderColor, tone);
+        }
       },
     );
 

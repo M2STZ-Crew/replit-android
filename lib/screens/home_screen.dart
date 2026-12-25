@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/push_service.dart';
 import '../api/report_queue.dart';
@@ -9,13 +9,16 @@ import '../diagnostics/report_timing.dart';
 import '../location/location_ask.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
+import '../sound/hold_tone.dart';
 import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/coordinator_kit.dart' show AlertTone, InlineAlert;
 import '../widgets/design.dart';
+import '../widgets/hold_button.dart';
 import '../widgets/report_gate.dart';
+import '../widgets/sos_beat.dart';
 import 'camera_capture_screen.dart';
 import 'report_status_screen.dart';
 import 'reporting_paused_screen.dart';
@@ -45,37 +48,22 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-// Two controllers live here — the hold ring and the breathing halo — so this
-// needs the plural TickerProviderStateMixin. SingleTicker... throws at build.
 class _HomeScreenState extends State<HomeScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _hold =
-      AnimationController(vsync: this, duration: kSosHold)
-        ..addStatusListener((status) {
-          _held.value = status != AnimationStatus.dismissed;
-          if (status == AnimationStatus.completed) _triggerSos();
-        });
+      AnimationController(
+        vsync: this,
+        duration: kSosHold,
+        // Two seconds on every phone: with animations removed Flutter would
+        // cut it to a tenth of one, and a touch would do (until v2.0.8).
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((status) {
+        _held.value = status != AnimationStatus.dismissed;
+        if (status == AnimationStatus.completed) _triggerSos();
+      });
 
   /// A thumb is on the dial, and the hold is running.
   final ValueNotifier<bool> _held = ValueNotifier(false);
-
-  late final AnimationController _breathe = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  )..repeat(reverse: true);
-
-  /// The glow stops breathing when the phone asks for reduced motion.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.of(context).reduced) {
-      _breathe
-        ..stop()
-        ..value = 0;
-    } else if (!_breathe.isAnimating) {
-      _breathe.repeat(reverse: true);
-    }
-  }
 
   /// Location services on and permitted. Null until checked, or when the
   /// platform will not say.
@@ -91,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen>
     WidgetsBinding.instance.addObserver(this);
     ReportQueue.instance.offline.addListener(_rebuild);
     _checkLocation();
+    HoldTone.instance.ready();
     if (_practice) {
       Practice.tell(PracticeEvent.sosOpened);
     } else {
@@ -127,9 +116,9 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ReportQueue.instance.offline.removeListener(_rebuild);
+    if (_hold.isAnimating) _quiet();
     _hold.dispose();
     _held.dispose();
-    _breathe.dispose();
     super.dispose();
   }
 
@@ -169,7 +158,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _startHold() {
     if (!_practice && ReportStatusScreen.redirectIfReporting(context)) return;
-    HapticFeedback.selectionClick();
+    // One long vibration that grows, and a tone that climbs, for as long as
+    // the thumb stays (25 Dec 2026).
+    Touch.hum(kSosHold);
+    HoldTone.instance.start();
     // The two seconds of the hold are free time for the GPS: start the fix
     // now rather than when the camera opens (v10 §6). Without asking for
     // permission — a dialog here would cancel the hold under the thumb.
@@ -178,12 +170,22 @@ class _HomeScreenState extends State<HomeScreen>
     _hold.forward();
   }
 
+  /// Let go. After the full two seconds the thumb lifts too: by then the hold
+  /// is over, and its bells may ring out.
   void _cancelHold() {
-    if (_hold.status != AnimationStatus.completed) _hold.reset();
+    if (!_hold.isAnimating) return;
+    _quiet();
+    _hold.reset();
+  }
+
+  void _quiet() {
+    Touch.hush();
+    HoldTone.instance.stop();
   }
 
   Future<void> _triggerSos() async {
-    HapticFeedback.heavyImpact();
+    Touch.held();
+    HoldTone.instance.ringOut();
     if (!_practice) ReportTiming.instance.mark('hold_complete');
     _hold.reset();
     if (_practice) {
@@ -304,36 +306,16 @@ class _HomeScreenState extends State<HomeScreen>
     return Semantics(
       button: true,
       label: t('SOS. Press and hold for two seconds to start a report.'),
-      child: GestureDetector(
-        onTapDown: (_) => _startHold(),
-        onTapUp: (_) => _cancelHold(),
-        onTapCancel: _cancelHold,
+      child: HoldArea(
+        onDown: _startHold,
+        onGone: (_) => _cancelHold(),
         child: SizedBox(
           width: 320,
           height: 320,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // "SOS glow (permitted §2.7)" — one of the two places the design
-              // allows glow. It breathes, slowly: Figma's halo (1855:7360) at
-              // 60 % and back to full.
-              FadeTransition(
-                opacity: _breathe.drive(Tween(begin: 0.6, end: 1)),
-                child: Container(
-                  width: 320,
-                  height: 320,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        AppColors.gradientStart.withValues(alpha: 0.2),
-                        AppColors.gradientStart.withValues(alpha: 0),
-                      ],
-                      stops: const [0, 0.62],
-                    ),
-                  ),
-                ),
-              ),
+              _halo(),
               // The 6px hold ring, 236px across: the selected tint as its
               // track, the selected edge as it fills. The ring is what the
               // LIT tutorial lights to hold.
@@ -357,16 +339,77 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
-              ValueListenableBuilder(
-                valueListenable: _held,
-                builder: (context, held, _) => _DialFace(held: held),
-              ),
+              _face(),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// "SOS glow (permitted §2.7)", one of the two places the design allows
+  /// glow: Figma's halo (1855:7360), at 60 % and full with each beat, and the
+  /// beat's waves out from the hold ring (25 Dec 2026: "the whole circle SOS
+  /// button pulse too"). Under a thumb the waves are gone: the ring tells.
+  Widget _halo() => SosBeat(
+    builder: (context, beat) => Stack(
+      alignment: Alignment.center,
+      children: [
+        ValueListenableBuilder(
+          valueListenable: beat,
+          builder: (context, t, halo) =>
+              Opacity(opacity: 0.6 + 0.4 * SosBeat.swell(t), child: halo),
+          child: Container(
+            width: 320,
+            height: 320,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  AppColors.gradientStart.withValues(alpha: 0.2),
+                  AppColors.gradientStart.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.62],
+              ),
+            ),
+          ),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _held,
+          builder: (context, held, waves) => AnimatedOpacity(
+            opacity: held ? 0 : 1,
+            duration: Motion.of(context).press,
+            child: waves,
+          ),
+          child: CustomPaint(
+            key: const ValueKey('sos-waves'),
+            size: const Size.square(200),
+            painter: SosWaves(
+              beat: beat,
+              color: context.pal.accent,
+              near: 18,
+              far: 62,
+              still: Motion.of(context).reduced,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// The button's face, swelling with the beat; at rest under a thumb.
+  Widget _face() => SosBeat(
+    builder: (context, beat) => ValueListenableBuilder(
+      valueListenable: _held,
+      builder: (context, held, _) => TweenAnimationBuilder<double>(
+        tween: Tween(end: held ? 0 : 0.05),
+        duration: Motion.of(context).press,
+        builder: (context, by, face) =>
+            SosSwell(beat: beat, by: by, child: face!),
+        child: _DialFace(held: held),
+      ),
+    ),
+  );
 
   Widget _holdLabel() {
     return AnimatedBuilder(
@@ -382,13 +425,20 @@ class _HomeScreenState extends State<HomeScreen>
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                fontSize: 12,
-                height: 15 / 12,
-                color: context.pal.accent,
+            // On the ground colour: the beat's waves pass behind the words.
+            ColoredBox(
+              color: context.pal.background,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: AppText.caption.copyWith(
+                    fontSize: 12,
+                    height: 15 / 12,
+                    color: context.pal.accent,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 8),

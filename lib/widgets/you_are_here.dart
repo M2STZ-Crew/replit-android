@@ -14,7 +14,9 @@ import '../location/live_position.dart';
 import '../location/location_ask.dart';
 import '../theme.dart';
 import 'app_icons.dart';
+import 'map_flight.dart';
 import 'map_glass.dart';
+import 'motion.dart';
 import '../i18n/i18n.dart';
 
 /// How every map in the app may be handled: drag, pinch, double-tap, fling,
@@ -185,8 +187,11 @@ class MapFollow extends ChangeNotifier {
   MapFollow({
     Stream<LocationMarkerPosition?>? positions,
     Stream<LocationMarkerHeading?>? headings,
-  }) : positions = positions ?? MapLocationSource.positions(),
-       headings = headings ?? MapLocationSource.headings();
+  }) : headings = headings ?? MapLocationSource.headings() {
+    this.positions = (positions ?? MapLocationSource.positions()).map(
+      (at) => _here = at,
+    );
+  }
 
   /// How close the map comes when it starts following.
   static const double followZoom = 17;
@@ -194,8 +199,17 @@ class MapFollow extends ChangeNotifier {
   /// How close it comes when navigating: the next streets, not the district.
   static const double navigationZoom = 17.5;
 
-  final Stream<LocationMarkerPosition?> positions;
+  late final Stream<LocationMarkerPosition?> positions;
   final Stream<LocationMarkerHeading?> headings;
+
+  /// The last of [positions].
+  LocationMarkerPosition? _here;
+
+  /// The layer on the map, which flies it (v2.0.9).
+  _PilotState? _pilot;
+
+  /// On the way to the person: the layer leaves the map to the flight.
+  bool _approaching = false;
   late final StreamController<double?> _alignPosition =
       StreamController.broadcast(onListen: _giveWaiting);
   final StreamController<void> _alignDirection = StreamController.broadcast();
@@ -206,8 +220,9 @@ class MapFollow extends ChangeNotifier {
   FollowMode get mode => _mode;
 
   /// Before Center brings the map to the person (v1.12.62): a screen whose
-  /// drawer can cover most of the map lowers it first.
-  VoidCallback? makeRoom;
+  /// drawer can cover most of the map lowers it first, and says how much it
+  /// will cover then. Null when it stays as it is.
+  double? Function()? makeRoom;
 
   /// The moves to the person the map is told to make, for tests.
   @visibleForTesting
@@ -227,16 +242,46 @@ class MapFollow extends ChangeNotifier {
   double? _zoom;
   DateTime? _zoomingUntil;
 
-  /// Centre on the person and keep them there as they move.
-  void follow() {
+  /// Centre on the person and keep them there as they move. From anywhere
+  /// else on the map it flies to them first, to the middle of what a drawer
+  /// that will cover [covered] leaves in view.
+  void follow({double? covered}) {
+    _pilot?.takeOver();
+    final flight = _mode == FollowMode.free
+        ? _pilot?.flyTo(_here, followZoom, covered: covered)
+        : null;
     _set(FollowMode.follow);
-    _alignPosition.add(followZoom);
+    if (flight == null) {
+      _alignPosition.add(followZoom);
+      return;
+    }
+    _approaching = true;
+    unawaited(
+      flight.then((there) {
+        if (_disposed) return;
+        _approaching = false;
+        notifyListeners();
+        // To where they are by now.
+        if (there && _mode != FollowMode.free) _alignPosition.add(followZoom);
+      }),
+    );
+  }
+
+  /// North up again: turned there, not switched.
+  void turnNorth(MapController map) {
+    final pilot = _pilot;
+    if (pilot == null) {
+      map.rotate(0);
+    } else {
+      pilot.turnNorth();
+    }
   }
 
   /// Follow, and turn the map with them.
   void compass() {
+    _pilot?.takeOver();
     _set(FollowMode.compass);
-    _alignPosition.add(null);
+    _alignPosition.add(_approaching ? followZoom : null);
     _alignDirection.add(null);
   }
 
@@ -244,6 +289,7 @@ class MapFollow extends ChangeNotifier {
   /// they travel pointing up, following from here on. What Re-centre restores
   /// after they look around the map by hand.
   void navigate({double zoom = navigationZoom}) {
+    _pilot?.takeOver();
     _set(FollowMode.compass);
     _zoom = zoom;
     _zoomingUntil = DateTime.now().add(const Duration(seconds: 1));
@@ -275,6 +321,7 @@ class MapFollow extends ChangeNotifier {
   void release() {
     _waiting = null;
     _zoomingUntil = null;
+    if (_approaching) _pilot?.takeOver();
     _set(FollowMode.free);
   }
 
@@ -373,14 +420,17 @@ class YouAreHereLayer extends StatelessWidget {
     bool makingRoom = false,
   }) {
     final accent = context.pal.accent;
-    return ListenableBuilder(
-      listenable: follow,
-      builder: (context, _) => CurrentLocationLayer(
+    return _Pilot(
+      follow: follow,
+      navigating: navigating,
+      covered: covered,
+      builder: (context) => CurrentLocationLayer(
         positionStream: follow.positions,
         headingStream: follow.headings,
         alignPositionStream: follow._alignPosition.stream,
         alignDirectionStream: follow._alignDirection.stream,
-        alignPositionOnUpdate: follow.mode == FollowMode.free
+        alignPositionOnUpdate:
+            follow.mode == FollowMode.free || follow._approaching
             ? AlignOnUpdate.never
             : AlignOnUpdate.always,
         alignDirectionOnUpdate: follow.mode == FollowMode.compass
@@ -420,6 +470,110 @@ class YouAreHereLayer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Flies the map its layer is on, for [MapFollow] (v2.0.9).
+class _Pilot extends StatefulWidget {
+  const _Pilot({
+    required this.follow,
+    required this.navigating,
+    required this.covered,
+    required this.builder,
+  });
+
+  final MapFollow follow;
+  final bool navigating;
+  final double covered;
+  final WidgetBuilder builder;
+
+  @override
+  State<_Pilot> createState() => _PilotState();
+}
+
+class _PilotState extends State<_Pilot> with TickerProviderStateMixin {
+  late final MapFlight _flight = MapFlight(this);
+  AnimationController? _turn;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.follow._pilot = this;
+  }
+
+  @override
+  void didUpdateWidget(_Pilot old) {
+    super.didUpdateWidget(old);
+    if (old.follow == widget.follow) return;
+    if (old.follow._pilot == this) old.follow._pilot = null;
+    widget.follow._pilot = this;
+  }
+
+  @override
+  void dispose() {
+    if (widget.follow._pilot == this) widget.follow._pilot = null;
+    _flight.dispose();
+    _turn?.dispose();
+    super.dispose();
+  }
+
+  /// Where the person sits on the map, away from its middle.
+  Offset _focus(MapController map, [double? covered]) =>
+      YouAreHereLayer.focalFor(
+        navigating: widget.navigating,
+        covered: covered ?? widget.covered,
+      ).project(map.camera.nonRotatedSize);
+
+  /// Null when there is nowhere to fly yet, or nothing may move.
+  Future<bool>? flyTo(
+    LocationMarkerPosition? here,
+    double zoom, {
+    double? covered,
+  }) {
+    if (here == null || Motion.of(context).reduced) return null;
+    final map = MapController.of(context);
+    return _flight.to(map, here.latLng, zoom, offset: _focus(map, covered));
+  }
+
+  /// The map follows the person from here on: no flight, and no turn.
+  void takeOver() {
+    MapFlight.endOn(MapController.of(context));
+    _turn?.dispose();
+    _turn = null;
+  }
+
+  /// Around where the person sits, so they stay there. Not shorter than the
+  /// layer's own turn, which may still be running and must not end last.
+  void turnNorth() {
+    final map = MapController.of(context);
+    _turn?.dispose();
+    _turn = null;
+    if (Motion.of(context).reduced) {
+      map.rotate(0);
+      return;
+    }
+    // The short way round.
+    final from = (map.camera.rotation + 180) % 360 - 180;
+    final turn = _turn = AnimationController(
+      vsync: this,
+      duration: widget.navigating
+          ? YouAreHereLayer._turn
+          : const Duration(milliseconds: 300),
+    );
+    turn
+      ..addListener(
+        () => map.rotateAroundPoint(
+          from * (1 - Motion.standard.transform(turn.value)),
+          offset: _focus(map),
+        ),
+      )
+      ..forward();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.follow,
+    builder: (context, _) => widget.builder(context),
+  );
 }
 
 /// Rebuilds the layer as the drawer moves, and once it settles brings a
@@ -476,6 +630,11 @@ class _CoverWatchState extends State<_CoverWatch> {
   /// Someone standing still is brought out too, not only at their next step.
   void _makeRoom() {
     if (!mounted) return;
+    // Not into a flight to them: once it is there.
+    if (widget.follow._approaching) {
+      _settle = Timer(const Duration(milliseconds: 150), _makeRoom);
+      return;
+    }
     setState(() => _makingRoom = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -596,7 +755,7 @@ class MapLocationButtons extends StatelessWidget {
                     label: t('Point the map north'),
                     onTap: () {
                       if (follow.mode == FollowMode.compass) follow.follow();
-                      controller.rotate(0);
+                      follow.turnNorth(controller);
                     },
                     // The arrow turns with the map, so it always points north.
                     child: Transform.rotate(
@@ -619,13 +778,12 @@ class MapLocationButtons extends StatelessWidget {
                   onTap: () {
                     switch (mode) {
                       case FollowMode.free:
-                        follow.makeRoom?.call();
-                        follow.follow();
+                        follow.follow(covered: follow.makeRoom?.call());
                       case FollowMode.follow:
                         follow.compass();
                       case FollowMode.compass:
                         follow.follow();
-                        controller.rotate(0);
+                        follow.turnNorth(controller);
                     }
                   },
                   child: Icon(

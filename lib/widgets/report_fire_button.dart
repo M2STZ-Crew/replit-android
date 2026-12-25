@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../alerts/touch.dart';
 import '../i18n/i18n.dart';
 import '../location/sos_location.dart';
 import '../screens/camera_capture_screen.dart';
@@ -20,7 +20,7 @@ import 'motion.dart';
 /// The Report tab on the coordinator's and responder's bars (v1.12.58) and
 /// [ReportFireButton] both open it.
 Future<void> openStaffReport(BuildContext context) async {
-  HapticFeedback.mediumImpact();
+  Touch.firm();
   // Start the location now: the report wants a fix by the time the photo is
   // taken.
   unawaited(SosLocation.instance.warmUp());

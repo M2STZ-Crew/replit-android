@@ -42,6 +42,12 @@ const List<_Faq> _faqs = [
     'Tap a shelter on the map for directions to it.',
   ),
   _Faq(
+    'What do the colors on the map mean?',
+    'Fire risk: red is high, orange is medium, yellow is low. RepLiT estimates '
+        'it from how crowded a barangay is and how far the nearest fire '
+        'station is. Fire can start anywhere.',
+  ),
+  _Faq(
     'Why do you need my camera and location?',
     'They show responders the fire is real and where it is. Your photos are '
         'stored privately.',

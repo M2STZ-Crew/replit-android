@@ -20,6 +20,7 @@ import '../widgets/fire_type_row.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
 import '../widgets/sheet_grip.dart';
+import '../widgets/map_flight.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_tiles.dart';
 import '../widgets/map_marker.dart';
@@ -103,8 +104,9 @@ class LiveUpdateScreen extends StatefulWidget {
 }
 
 class _LiveUpdateScreenState extends State<LiveUpdateScreen>
-    with WidgetsBindingObserver, ShowsFire {
+    with WidgetsBindingObserver, ShowsFire, TickerProviderStateMixin {
   final MapFollow _follow = MapFollow();
+  late final MapFlight _flight = MapFlight(this);
   final ValueNotifier<double> _cover = ValueNotifier(0);
 
   late final ApiClient _api = widget.api ?? ApiClient();
@@ -209,6 +211,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     LivePosition.instance.here.removeListener(_pickNearestShelter);
     LivePosition.instance.release();
     _sheetSize.dispose();
+    _flight.dispose();
     _camera.dispose();
     _follow.dispose();
     _cover.dispose();
@@ -353,8 +356,16 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     ];
     if (points.length < 2) return;
     _framed = true;
+    // Someone who asked for themselves on the map keeps that.
+    if (_follow.mode != FollowMode.free) return;
     try {
-      _camera.fitCamera(_inView(points, maxZoom: 16.5));
+      unawaited(
+        _flight.fit(
+          _camera,
+          _inView(points, maxZoom: 16.5),
+          still: Motion.of(context).reduced,
+        ),
+      );
     } catch (_) {
       // A screen too small to frame into: the map stays on the fire.
     }
@@ -376,8 +387,17 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   void _focus(TrackedUnit unit) {
     final at = unit.position;
     if (at == null || !_mapReady) return;
+    _follow.release();
     // In the middle of what the drawer leaves in view (v1.12.62).
-    _camera.move(at, 16.2, offset: Offset(0, -_cover.value / 2));
+    unawaited(
+      _flight.to(
+        _camera,
+        at,
+        16.2,
+        offset: Offset(0, -_cover.value / 2),
+        still: Motion.of(context).reduced,
+      ),
+    );
   }
 
   /// "Hercules Fire Brigade · On the way · 850 m from the fire".
@@ -1386,7 +1406,8 @@ class _UnitsLayer extends StatefulWidget {
 }
 
 class _UnitsLayerState extends State<_UnitsLayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  late final MapFlight _flight = MapFlight(this);
   late final AnimationController _glide = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
@@ -1409,6 +1430,7 @@ class _UnitsLayerState extends State<_UnitsLayer>
 
   @override
   void dispose() {
+    _flight.dispose();
     _glide.dispose();
     super.dispose();
   }
@@ -1547,11 +1569,15 @@ class _UnitsLayerState extends State<_UnitsLayer>
       }
     }
     if (span > 30) {
-      MapController.of(context).fitCamera(
-        CameraFit.coordinates(
-          coordinates: [for (final m in members) m.at],
-          padding: const EdgeInsets.all(96),
-          maxZoom: 18,
+      unawaited(
+        _flight.fit(
+          MapController.of(context),
+          CameraFit.coordinates(
+            coordinates: [for (final m in members) m.at],
+            padding: const EdgeInsets.all(96),
+            maxZoom: 18,
+          ),
+          still: Motion.of(context).reduced,
         ),
       );
       return;

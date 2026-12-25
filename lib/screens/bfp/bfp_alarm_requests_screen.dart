@@ -10,6 +10,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/staff_shell.dart';
 import '../subadmin/coordinator_nav.dart';
 import '../../widgets/loading.dart';
@@ -292,8 +293,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
       );
     }
     final rows = _answered ? _done : _waiting;
-    return RefreshIndicator(
-      color: context.pal.accent,
+    return PullToRefresh(
       onRefresh: _load,
       child: ScrollFade(
         child: ListView(

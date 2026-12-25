@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:latlong2/latlong.dart';
 
+import '../alerts/touch.dart';
 import '../location/live_position.dart' show formatDistance, metresBetween;
 import '../models/area_view.dart' show clockText;
 import '../models/field_ops.dart';
@@ -12,6 +13,7 @@ import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
+import 'felt.dart';
 import 'sheet_grip.dart';
 import 'staff_shell.dart' show StaffAccount;
 import '../i18n/i18n.dart';
@@ -131,6 +133,7 @@ class ChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final onTap = selected && !multiple ? this.onTap : Touch.ticks(this.onTap);
     final enabled = onTap != null;
     final shape = BorderRadius.circular(AppRadius.control);
     final lead =
@@ -803,7 +806,10 @@ class SafetyQuestion extends StatelessWidget {
           ],
           if (error != null) ...[
             const SizedBox(height: 8),
-            InlineAlert(body: error!, tone: AlertTone.danger),
+            FeltProblem(
+              error!,
+              child: InlineAlert(body: error!, tone: AlertTone.danger),
+            ),
           ],
         ],
       ],
@@ -1487,7 +1493,7 @@ class _UrgencyChips extends StatelessWidget {
               PickChip(
                 label: t(u.label),
                 selected: value == u,
-                onTap: onChanged == null ? () {} : () => onChanged!(u),
+                onTap: onChanged == null ? null : () => onChanged!(u),
               ),
           ],
         ),
@@ -1709,9 +1715,7 @@ class _RequestSheetState extends State<RequestSheet> {
                     PickChip(
                       label: l,
                       selected: _level == l,
-                      onTap: editable
-                          ? () => setState(() => _level = l)
-                          : () {},
+                      onTap: editable ? () => setState(() => _level = l) : null,
                     ),
                 ],
               ),
@@ -1744,7 +1748,10 @@ class _RequestSheetState extends State<RequestSheet> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 16),
-          InlineAlert(body: _error!, tone: AlertTone.danger),
+          FeltProblem(
+            _error!,
+            child: InlineAlert(body: _error!, tone: AlertTone.danger),
+          ),
         ],
         const SizedBox(height: 16),
         AppButton(
@@ -1960,7 +1967,10 @@ class _UsedWaterSheetState extends State<UsedWaterSheet> {
         ),
         const SizedBox(height: 16),
         if (_error != null) ...[
-          InlineAlert(body: _error!, tone: AlertTone.danger),
+          FeltProblem(
+            _error!,
+            child: InlineAlert(body: _error!, tone: AlertTone.danger),
+          ),
           const SizedBox(height: 16),
         ],
         Row(

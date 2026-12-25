@@ -1225,6 +1225,7 @@ void main() {
       );
       await tester.enterText(find.byType(TextField).last, '2,000 litres');
       await tester.tap(find.text('High'));
+      final sending = DateTime.now();
       await tester.tap(find.text('SEND REQUEST'));
       await settle(tester);
       expect(posts.last.url.path, '/incidents/c1/requests');
@@ -1235,8 +1236,14 @@ void main() {
       });
       expect(find.text('Request sent to your Admin'), findsOneWidget);
       await settle(tester);
+      // The minute may have changed on the way here.
       expect(
-        find.text('Sent ${clockText(DateTime.now())} · waiting on Admin'),
+        find.textContaining(
+          RegExp(
+            'Sent (${clockText(sending)}|${clockText(DateTime.now())}) · '
+            'waiting on Admin',
+          ),
+        ),
         findsOneWidget,
       );
       await close(tester);

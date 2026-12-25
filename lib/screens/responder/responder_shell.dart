@@ -14,6 +14,7 @@ import 'runs_tab.dart';
 import '../../i18n/i18n.dart';
 import '../../updates/update_banner.dart';
 import '../../widgets/responsive_frame.dart';
+import '../../widgets/tab_flow.dart';
 
 /// The responder's five destinations (REPLIT (MAIN) 07 · Responder): Duty,
 /// Map, the RUN pill, Runs, Profile.
@@ -47,7 +48,7 @@ enum ResponderTab {
 /// [ResponderFeed] they read from — the same bar and disc as the resident's
 /// SOS and the coordinator's LIVE ([NavBarShell]).
 ///
-/// Tabs keep their place when you leave them (an IndexedStack), and are built
+/// Tabs keep their place when you leave them ([TabStack]), and are built
 /// the first time they are opened. An Area's brief is pushed over the whole
 /// shell, so Back returns to the tab it was opened from.
 class ResponderShell extends StatefulWidget {
@@ -137,16 +138,11 @@ class ResponderShellState extends State<ResponderShell> {
         // "There's a new update!" above the home tab, while one is waiting.
         body: UpdateBannerSlot(
           visible: _tab == ResponderTab.duty,
-          child: IndexedStack(
+          child: TabStack(
             index: _tab.index,
             children: [
               for (final t in ResponderTab.values)
-                TickerMode(
-                  enabled: t == _tab,
-                  child: _built.contains(t)
-                      ? _build(t)
-                      : const SizedBox.shrink(),
-                ),
+                _built.contains(t) ? _build(t) : const SizedBox.shrink(),
             ],
           ),
         ),

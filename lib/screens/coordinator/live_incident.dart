@@ -39,6 +39,8 @@ import '../../widgets/field_ops.dart'
         showRequestSheet;
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/fire_ripple.dart';
+import '../../widgets/hold_button.dart';
+import '../../widgets/map_flight.dart';
 import '../../widgets/map_marker.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_tiles.dart';
@@ -212,7 +214,9 @@ class LiveIncidentView extends StatefulWidget {
   State<LiveIncidentView> createState() => _LiveIncidentViewState();
 }
 
-class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
+class _LiveIncidentViewState extends State<LiveIncidentView>
+    with ShowsFire, TickerProviderStateMixin {
+  late final MapFlight _flight = MapFlight(this);
   ApiClient get _api => widget.api;
   late final LiveRefresh _live = LiveRefresh([
     incidentChannel(widget.areaId),
@@ -222,14 +226,17 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
 
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
-  void _makeRoom() {
-    if (_sheetSize.isAttached && _sheetSize.size > _sheetStart + 0.05) {
-      _sheetSize.animateTo(
-        _sheetStart,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-      );
+  double? _makeRoom() {
+    if (!_sheetSize.isAttached || _sheetSize.size <= _sheetStart + 0.05) {
+      return null;
     }
+    final lower = _sheetSize.sizeToPixels(_sheetSize.size - _sheetStart);
+    _sheetSize.animateTo(
+      _sheetStart,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    );
+    return _cover.value - lower;
   }
 
   final ResponderTracker _tracker = ResponderTracker.instance;
@@ -343,6 +350,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
   void dispose() {
     _poll?.cancel();
     unawaited(_live.dispose());
+    _flight.dispose();
     _follow.dispose();
     _cover.dispose();
     _sheetSize.dispose();
@@ -534,16 +542,20 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
     final fire = area.centre;
     final size = MediaQuery.sizeOf(context);
     try {
-      _mapController.fitCamera(
-        CameraFit.coordinates(
-          coordinates: [at, ?fire],
-          padding: EdgeInsets.fromLTRB(
-            48,
-            MediaQuery.paddingOf(context).top + 72,
-            48,
-            size.height * _sheetMin + 48,
+      unawaited(
+        _flight.fit(
+          _mapController,
+          CameraFit.coordinates(
+            coordinates: [at, ?fire],
+            padding: EdgeInsets.fromLTRB(
+              48,
+              MediaQuery.paddingOf(context).top + 72,
+              48,
+              size.height * _sheetMin + 48,
+            ),
+            maxZoom: 18,
           ),
-          maxZoom: 18,
+          still: Motion.of(context).reduced,
         ),
       );
     } catch (_) {
@@ -760,8 +772,9 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
     if (mounted) await _load();
   }
 
-  /// C12 — confirm, then fire out; the report is offered straight after.
-  Future<void> _fireOut() async {
+  /// C12 — confirm, then fire out, for who can't hold the button: a screen
+  /// reader, a keyboard. Everyone else holds it ([_fireOut], v2.0.9).
+  Future<void> _askFireOut() async {
     final area = _area;
     if (area == null) return;
     final units = _units().map((u) => u.name).toList();
@@ -803,7 +816,13 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
         ],
       ),
     );
-    if (yes != true || !mounted) return;
+    if (yes == true && mounted) await _fireOut();
+  }
+
+  /// The report is offered straight after.
+  Future<void> _fireOut() async {
+    final area = _area;
+    if (area == null) return;
     setState(() => _busy = true);
     try {
       await _api.resolveIncident(widget.areaId);
@@ -1418,12 +1437,21 @@ class _LiveIncidentViewState extends State<LiveIncidentView> with ShowsFire {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (_powers.marksFireOut && _orgGoing && !over)
-                      AppButton.secondary(
-                        t('Mark fire out'),
+                    if (_powers.marksFireOut && _orgGoing && !over) ...[
+                      HoldButton(
+                        t('Hold for fire out'),
+                        key: const ValueKey('hold-for-fire-out'),
                         busy: _busy,
-                        onPressed: _busy ? null : _fireOut,
+                        onHeld: _busy ? null : _fireOut,
+                        onAsk: _askFireOut,
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        t("Everyone stands down. This can't be undone."),
+                        textAlign: TextAlign.center,
+                        style: context.type.detail.copyWith(color: pal.label),
+                      ),
+                    ],
                     if (_powers.rejects &&
                         (area.status == 'en_route' ||
                             area.status == 'verified'))

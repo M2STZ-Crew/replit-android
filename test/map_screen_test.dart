@@ -35,6 +35,9 @@ import 'package:replit/widgets/you_are_here.dart';
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+  // The map flies to where it goes (v2.0.9).
+  await tester.pump(const Duration(milliseconds: 1200));
+  await tester.pump();
 }
 
 /// A phone standing at Pasay City centre with a 4 m fix.
@@ -524,6 +527,7 @@ void main() {
         }),
       ];
       await pump(tester);
+      await settle(tester);
       expect(
         find.text(
           'Basketball court · Pasay City · No roof',

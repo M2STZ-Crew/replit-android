@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../i18n/language_switch.dart';
@@ -156,10 +157,12 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
   void _send() {
     final email = _email.text.trim();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      Touch.problem();
       setState(() => _error = t('Enter an email like name@gmail.com.'));
       return;
     }
     if (email.toLowerCase().endsWith('@replit.com')) {
+      Touch.problem();
       setState(
         () => _error = t(
           'Use your own email: @replit.com addresses have no mailbox.',

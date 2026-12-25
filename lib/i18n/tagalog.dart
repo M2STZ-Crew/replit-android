@@ -242,6 +242,7 @@ const Map<String, String> kTagalog = {
   'SOS': 'SOS',
   'Hold 2 seconds to send': 'Pindutin nang 2 segundo para i-send',
   'Keep holding': 'Huwag bitawan',
+  'Let go to stay': 'Bitawan para manatili',
   'Only for real emergencies. A false alert takes a truck from someone who needs it.':
       'Para lang sa totoong emergency. Kumukuha ng trak ang maling alerto mula sa nangangailangan.',
   'No camera found on this device.': 'Walang camera sa device na ito.',
@@ -480,6 +481,8 @@ const Map<String, String> kTagalog = {
   'Could not load notifications.': 'Hindi ma-load ang mga notification.',
   'There is nothing to open for this one.': 'Walang mabubuksan para dito.',
   'New fire': 'Bagong sunog',
+  '1 more new fire': 'May 1 pang bagong sunog',
+  '{n} more new fires': 'May {n} pang bagong sunog',
   'Fire alert': 'Alerto sa sunog',
   'Incident update': 'Update sa insidente',
   'Dispatched unit': 'Ipinadalang unit',
@@ -1171,6 +1174,15 @@ const Map<String, String> kTagalog = {
   'How do I find a safe area?': 'Paano ako makakahanap ng ligtas na lugar?',
   'Tap a shelter on the map for directions to it.':
       'I-tap ang isang shelter sa mapa para sa direksiyon papunta roon.',
+  'What do the colors on the map mean?':
+      'Ano ang ibig sabihin ng mga kulay sa mapa?',
+  'Fire risk: red is high, orange is medium, yellow is low. RepLiT estimates '
+          'it from how crowded a barangay is and how far the nearest fire '
+          'station is. Fire can start anywhere.':
+      'Panganib sa sunog: pula ang mataas, kahel ang katamtaman, dilaw ang '
+      'mababa. Tantiya ito ng RepLiT batay sa dami ng nakatira sa barangay at '
+      'sa layo ng pinakamalapit na fire station. Puwedeng magkasunog kahit '
+      'saan.',
   'Why do you need my camera and location?':
       'Bakit kailangan ninyo ang camera at location ko?',
   'They show responders the fire is real and where it is. Your photos are stored privately.':
@@ -1378,7 +1390,8 @@ const Map<String, String> kTagalog = {
   'Only Fire Volunteer and BFP coordinators can reject.':
       'Fire Volunteer at BFP coordinator lang ang puwedeng tumanggi.',
   'Why': 'Bakit',
-  'Reject {name}': 'Tanggihan ang {name}',
+  'Hold to reject': 'I-hold para tanggihan',
+  'Hold for 1 second': 'I-hold nang 1 segundo',
   'Keep it': 'Huwag tanggihan',
   'Could not load the fire codes.': 'Hindi ma-load ang mga fire code.',
   '{code_number} recorded at {clockText}.':
@@ -1457,6 +1470,9 @@ const Map<String, String> kTagalog = {
   'Where it is, confidence, summary and reports':
       'Kung nasaan ito, katiyakan, summary at mga report',
   'Mark fire out': 'Markahang fire out',
+  'Hold for fire out': 'I-hold para sa fire out',
+  "Everyone stands down. This can't be undone.":
+      'Titigil ang lahat ng rumeresponde. Hindi na ito maibabalik.',
   'Reject this incident': 'Tanggihan ang insidenteng ito',
   'You can follow this incident and get directions to it. Fire Volunteer and BFP teams run the response.':
       'Masusundan mo ang insidenteng ito at makakakuha ka ng direksiyon papunta rito. Mga team ng Fire Volunteer at BFP ang nagpapatakbo ng pagresponde.',
@@ -2708,10 +2724,12 @@ const Map<String, String> kTagalog = {
 
   // The barangay layer (v1.12.57).
   'Barangays': 'Mga barangay',
-  'High fire-risk zone (research-based)':
-      'Lugar na mataas ang panganib sa sunog (batay sa pananaliksik)',
-  'High fire risk (estimate, not from BFP)':
-      'Mataas na panganib sa sunog (tantiya, hindi galing sa BFP)',
+  // Its fire risk in three levels (v2.0.9).
+  'Fire risk': 'Panganib sa sunog',
+  'High fire risk': 'Mataas na panganib sa sunog',
+  'Medium fire risk': 'Katamtamang panganib sa sunog',
+  'Low fire risk': 'Mababang panganib sa sunog',
+  'Fire risk: RepLiT estimate': 'Panganib sa sunog: tantiya ng RepLiT',
 
   // Fire codes pressed; gray hydrants (v1.12.58).
   'Pressed on this incident': 'Pinindot sa insidenteng ito',

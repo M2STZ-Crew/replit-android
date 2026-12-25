@@ -25,7 +25,9 @@ import '../widgets/fire_ripple.dart';
 import '../widgets/coordinator_kit.dart' show IconPlate;
 import '../widgets/design.dart';
 import '../widgets/drag_down_sheet.dart';
+import '../widgets/glide_rows.dart';
 import '../widgets/map_cards.dart';
+import '../widgets/map_flight.dart';
 import '../widgets/map_glass.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_marker.dart';
@@ -131,7 +133,7 @@ const _hydrants = _Layer(
   tag: 'FIRE HYDRANT',
 );
 
-// The zones Admins draw and, from the barangay layer, those at High risk.
+// The zones Admins draw and, from the barangay layer, each one's fire risk.
 const _risk = _Layer(
   kRiskLayer,
   'Risk zones',
@@ -206,7 +208,7 @@ const List<_Layer> _gisLayers = [
 /// Data sources are the citizen-readable endpoints only:
 ///  - GET /areas → active incident clusters, refreshed every 15 s.
 ///  - GET /map/evacuation-sites → shelters.
-///  - GET /map/barangays → the borders, and those at High risk of fire.
+///  - GET /map/barangays → the borders, and each one's fire risk.
 ///  - GET /map/risk-zones, /hydrants, /bodies-of-water, /underground-cisterns,
 ///    /facilities → the other §2.4 layers. Each is fetched when its chip is
 ///    first turned on, and all of them once a day in the background so they
@@ -238,8 +240,12 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final MapFollow _follow = MapFollow();
+  late final MapFlight _flight = MapFlight(this);
+
+  /// Which incidents came while the map was open: they drop in on it.
+  final Arrivals _arrivals = Arrivals();
   final ValueNotifier<double> _cover = ValueNotifier(0);
   final MapNotes _notes = MapNotes();
 
@@ -334,6 +340,7 @@ class _MapScreenState extends State<MapScreen> {
     // The screen closes only the feed it opened; one handed in belongs to
     // whoever handed it in.
     if (widget.feed == null) unawaited(_live.dispose());
+    _flight.dispose();
     _follow.dispose();
     _cover.dispose();
     _notes.dispose();
@@ -683,17 +690,27 @@ class _MapScreenState extends State<MapScreen> {
   /// The map to [here] at street level, unless it is already there: opened
   /// on the last spot, it stays still for a resident who has not moved.
   void _bringTo(LatLng here) {
+    // In the middle of what the drawer leaves in view (v1.12.62).
+    final offset = Offset(0, -_cover.value / 2);
     try {
       final camera = _map.camera;
       if (metresBetween(middleInView(camera, _cover.value), here) < 30 &&
           (camera.zoom - _streetZoom).abs() < 0.5) {
         return;
       }
+      unawaited(
+        _flight.to(
+          _map,
+          here,
+          _streetZoom,
+          offset: offset,
+          still: Motion.of(context).reduced,
+        ),
+      );
     } catch (_) {
       // No camera yet: move.
+      _map.move(here, _streetZoom, offset: offset);
     }
-    // In the middle of what the drawer leaves in view (v1.12.62).
-    _map.move(here, _streetZoom, offset: Offset(0, -_cover.value / 2));
   }
 
   /// No fix to measure from: the sheet says why, unless one arrived some
@@ -917,19 +934,23 @@ class _MapScreenState extends State<MapScreen> {
       ),
       children: [
         MapTiles.layer(light: context.pal.isLight),
-        if (_on.contains(kRiskLayer))
-          PolygonLayer(
-            polygons: [
-              for (final r in _rows(_risk))
-                ...MapAreas.riskZone(context.pal, r['area_geojson']),
-            ],
-          ),
         if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
           BarangayLayer(
             shapes: _shapes(context.pal),
             outlines: _on.contains(kBarangaysLayer),
             risk: _on.contains(kRiskLayer),
             notes: _notes,
+          ),
+        if (_on.contains(kRiskLayer))
+          PolygonLayer(
+            polygons: [
+              for (final r in _rows(_risk))
+                ...MapAreas.riskZone(
+                  context.pal,
+                  r['area_geojson'],
+                  level: r['risk_level'],
+                ),
+            ],
           ),
         if (_on.contains('incidents'))
           FireRipple(
@@ -997,6 +1018,9 @@ class _MapScreenState extends State<MapScreen> {
     final markers = <Marker>[];
 
     if (_on.contains('incidents')) {
+      _arrivals.tell(
+        _areasLoaded ? [for (final a in _areas) '${a['id']}'] : null,
+      );
       for (final a in _areas) {
         markers.add(
           Marker(
@@ -1009,11 +1033,16 @@ class _MapScreenState extends State<MapScreen> {
             // GET /areas carries no agencies, so every Area is the Incident
             // kind; its status is a word in the sheet and on the Area, and a
             // live one pulses (04 · Map marker, pass 3).
-            child: MapMarker(
-              kind: MapMarkerKind.incident,
-              label: fireNameOr(a['designation'] as String?, t('Incident')),
-              live: _isLive(a['status'] as String?),
-              onTap: () => _openArea(a),
+            child: DropIn(
+              key: ValueKey(a['id']),
+              id: '${a['id']}',
+              arrivals: _arrivals,
+              child: MapMarker(
+                kind: MapMarkerKind.incident,
+                label: fireNameOr(a['designation'] as String?, t('Incident')),
+                live: _isLive(a['status'] as String?),
+                onTap: () => _openArea(a),
+              ),
             ),
           ),
         );
@@ -1263,6 +1292,7 @@ class _MapScreenState extends State<MapScreen> {
   /// map is clear, and back up — or tap the title to do either.
   Widget _sheet(double clearance) {
     final offline = _isOffline;
+    final happening = _happening();
     return DragDownSheet(
       frame: (context, content) => ClipRRect(
         borderRadius: const BorderRadius.vertical(
@@ -1336,13 +1366,20 @@ class _MapScreenState extends State<MapScreen> {
           ],
         ],
       ),
-      body: _sheetRows(offline ? _offlineRows() : _incidentRows()),
+      body: offline
+          ? _sheetRows(_offlineRows())
+          : _sheetRows(
+              _incidentRows(happening),
+              ids: _checking || !_areasLoaded
+                  ? null
+                  : [for (final e in happening) '${e.area['id']}'],
+            ),
     );
   }
 
   /// Three rows stand whole under the title (Figma 436:4318). What is more
   /// than that scrolls, so that the map keeps its room.
-  Widget _sheetRows(List<Widget> rows) {
+  Widget _sheetRows(List<Widget> rows, {List<Object>? ids}) {
     final screen = MediaQuery.sizeOf(context).height;
     // Figma CIT-04: the sheet keeps three rows' height while loading, empty
     // or failed, so nothing jumps when the list arrives. Short phones keep
@@ -1355,16 +1392,23 @@ class _MapScreenState extends State<MapScreen> {
       ),
       child: ScrollFade(
         surface: MapGlass.strong(context),
-        child: ListView.separated(
-          key: const ValueKey('incident-list'),
-          // The sheet's own: pulled down from its top it folds the sheet.
-          primary: true,
-          shrinkWrap: true,
-          physics: const ClampingScrollPhysics(),
-          padding: const EdgeInsets.only(top: 12),
-          itemCount: rows.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (_, i) => rows[i],
+        child: GlideRows(
+          ids: ids,
+          child: ListView(
+            key: const ValueKey('incident-list'),
+            // The sheet's own: pulled down from its top it folds the sheet.
+            primary: true,
+            shrinkWrap: true,
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.only(top: 12),
+            addRepaintBoundaries: false,
+            children: [
+              for (final (i, row) in rows.indexed) ...[
+                if (i > 0) const SizedBox(height: 8),
+                row,
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -1372,7 +1416,9 @@ class _MapScreenState extends State<MapScreen> {
 
   /// What is happening, once the server has answered and the phone has said
   /// where it is, or cannot soon ([_orderWait]).
-  List<Widget> _incidentRows() {
+  List<Widget> _incidentRows(
+    List<({Map<String, dynamic> area, double? metres})> incidents,
+  ) {
     if (_checking) {
       return [
         // Figma CIT-04 Loading: three List-row skeletons, shimmering, and no
@@ -1402,7 +1448,6 @@ class _MapScreenState extends State<MapScreen> {
     }
     final located = _myLoc != null;
     final problem = _locationProblem;
-    final incidents = _happening();
     // Which shelter is the nearest takes a fix as well.
     final shelter = located ? _nearestOpenShelter() : null;
     return [
@@ -1429,27 +1474,30 @@ class _MapScreenState extends State<MapScreen> {
     final reported = a['status'] == 'reported';
     final at = DateTime.tryParse('${a['reported_at']}');
     final reports = (a['report_count'] as num?)?.toInt() ?? 0;
-    return MapRow(
-      key: ValueKey(a['id']),
-      tint: context.pal.accent,
-      icon: MapMarkerKind.incident.glyph,
-      title: fireNameOr(a['designation'] as String?, t('Incident')),
-      // What the list is sorted by, then how old it is.
-      line: metres == null
-          ? (at == null ? '' : tAgo(at))
-          : at == null
-          ? distanceAway(metres)
-          : t('{distance} away · {ago}', {
-              'distance': formatDistance(metres),
-              'ago': tAgo(at),
-            }),
-      signal: AreaSignal(
-        status: reported ? t('Reported') : t('Live'),
-        reports: reports,
-        band: a['confidence_band'] as String?,
+    return GlideRow(
+      id: '${a['id']}',
+      child: MapRow(
+        key: ValueKey(a['id']),
+        tint: context.pal.accent,
+        icon: MapMarkerKind.incident.glyph,
+        title: fireNameOr(a['designation'] as String?, t('Incident')),
+        // What the list is sorted by, then how old it is.
+        line: metres == null
+            ? (at == null ? '' : tAgo(at))
+            : at == null
+            ? distanceAway(metres)
+            : t('{distance} away · {ago}', {
+                'distance': formatDistance(metres),
+                'ago': tAgo(at),
+              }),
+        signal: AreaSignal(
+          status: reported ? t('Reported') : t('Live'),
+          reports: reports,
+          band: a['confidence_band'] as String?,
+        ),
+        alarm: AlarmStatus.of(a),
+        onTap: () => _openArea(a),
       ),
-      alarm: AlarmStatus.of(a),
-      onTap: () => _openArea(a),
     );
   }
 
@@ -1458,19 +1506,22 @@ class _MapScreenState extends State<MapScreen> {
     final name = (s['name'] as String?) ?? t('Evacuation site');
     final city = (s['city'] as String?)?.trim() ?? '';
     final kind = MapMarkerKind.ofShelter(s);
-    return MapRow(
-      tint: context.pal.ok,
-      icon: kind.glyph,
-      title: t('Evacuation site open'),
-      line: [
-        name,
-        if (city.isNotEmpty) city,
-        if (kind == MapMarkerKind.openCourt) t('No roof'),
-      ].join(' · '),
-      signal: capacity == null
-          ? null
-          : MapRowWord(t('SPACE FOR {n}', {'n': capacity})),
-      onTap: () => _showEvacSheet(s),
+    return GlideRow(
+      id: 'shelter',
+      child: MapRow(
+        tint: context.pal.ok,
+        icon: kind.glyph,
+        title: t('Evacuation site open'),
+        line: [
+          name,
+          if (city.isNotEmpty) city,
+          if (kind == MapMarkerKind.openCourt) t('No roof'),
+        ].join(' · '),
+        signal: capacity == null
+            ? null
+            : MapRowWord(t('SPACE FOR {n}', {'n': capacity})),
+        onTap: () => _showEvacSheet(s),
+      ),
     );
   }
 

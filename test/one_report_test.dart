@@ -128,7 +128,7 @@ void main() {
   }
 
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 14; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }

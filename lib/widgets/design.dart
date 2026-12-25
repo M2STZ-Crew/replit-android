@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../alerts/touch.dart';
 import '../theme.dart';
 import 'app_icon.dart';
 import 'app_icons.dart';
 import 'motion.dart';
+import 'row_origin.dart';
 import 'spinner.dart';
 import 'whole_words.dart';
 import '../i18n/i18n.dart';
@@ -254,7 +256,7 @@ class AppSwitch extends StatelessWidget {
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onChanged == null ? null : () => onChanged(!value),
+        onTap: Touch.ticks(onChanged == null ? null : () => onChanged(!value)),
         child: Opacity(
           opacity: onChanged == null ? AppColors.disabledOpacity : 1,
           child: SizedBox(
@@ -319,6 +321,7 @@ class SettingOption extends StatelessWidget {
     final pal = context.pal;
     final shape = BorderRadius.circular(AppRadius.card);
     final meta = this.meta;
+    final onTap = selected ? this.onTap : Touch.ticks(this.onTap);
     return Semantics(
       button: true,
       checked: selected,
@@ -521,11 +524,19 @@ class Panel extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
 
+    final onTap = this.onTap;
     if (onTap == null) return content;
     return Material(
       color: Colors.transparent,
       borderRadius: shape,
-      child: InkWell(borderRadius: shape, onTap: onTap, child: content),
+      child: InkWell(
+        borderRadius: shape,
+        onTap: () {
+          RowOrigin.mark(context, radius: radius);
+          onTap();
+        },
+        child: content,
+      ),
     );
   }
 }
@@ -689,6 +700,8 @@ class AppButton extends StatelessWidget {
     this.height = 54,
     this.busy = false,
     this.busyLabel,
+    this.done = false,
+    this.doneLabel,
     this.large = false,
     this.run = false,
     this.inset = 0,
@@ -702,6 +715,8 @@ class AppButton extends StatelessWidget {
     this.height = 54,
     this.busy = false,
     this.busyLabel,
+    this.done = false,
+    this.doneLabel,
     this.large = false,
     this.run = false,
     this.inset = 0,
@@ -716,6 +731,8 @@ class AppButton extends StatelessWidget {
     this.height = 54,
     this.busy = false,
     this.busyLabel,
+    this.done = false,
+    this.doneLabel,
     this.large = false,
     this.run = false,
     this.inset = 0,
@@ -738,6 +755,15 @@ class AppButton extends StatelessWidget {
   /// is no better word for it.
   final String? busyLabel;
 
+  /// It worked: the spinner turns into a check over [doneLabel], for the
+  /// moment before the page moves on ([doneFor], v2.0.9). It takes no press.
+  final bool done;
+  final String? doneLabel;
+
+  /// How long a [done] button is worth seeing.
+  static Duration doneFor(BuildContext context) =>
+      Duration(milliseconds: Motion.of(context).reduced ? 250 : 550);
+
   /// Type/Button large, sentence case: the onboarding tour's call to action.
   /// A welcome screen is not the place for 12px shouting.
   final bool large;
@@ -750,7 +776,7 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final enabled = onPressed != null && !busy;
+    final enabled = onPressed != null && !busy && !done;
     // Secondary is a surface with the 3 : 1 control edge; destructive a red
     // tint with a red edge, never solid (04 · Button, pass 4).
     final (
@@ -774,7 +800,11 @@ class AppButton extends StatelessWidget {
       ),
     };
     final primary = _tone == _Tone.primary;
-    final words = busy ? busyLabel ?? label : label;
+    final words = done
+        ? doneLabel ?? label
+        : busy
+        ? busyLabel ?? label
+        : label;
 
     // The overhaul draws every button at the control radius and flat: glow is
     // reserved for the splash mark and the SOS disc (§2.7), so the v2 coral
@@ -785,13 +815,20 @@ class AppButton extends StatelessWidget {
       child: Opacity(
         // Disabled is the same button at 38 %, its coral kept (Figma Button,
         // State=Disabled); a busy one is not disabled, it is at work.
-        opacity: enabled || busy ? 1 : AppColors.disabledOpacity,
+        opacity: enabled || busy || done ? 1 : AppColors.disabledOpacity,
         child: Material(
           color: Colors.transparent,
           borderRadius: shape,
           child: InkWell(
             borderRadius: shape,
-            onTap: enabled ? onPressed : null,
+            onTap: enabled
+                ? () {
+                    primary || _tone == _Tone.danger
+                        ? Touch.firm()
+                        : Touch.tick();
+                    onPressed?.call();
+                  }
+                : null,
             // Hover and pressed are a token overlay over the same fill, so the
             // gradient still shows through (COMPONENTS: Button).
             overlayColor: const WidgetStatePropertyAll(null),
@@ -819,9 +856,23 @@ class AppButton extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // At work, the spinner stands where the icon was.
-                    if (busy) ...[
-                      Spinner(color: primary ? ink : pal.onBackground),
+                    // At work, the spinner stands where the icon was; done,
+                    // a check pops up in its place.
+                    if (busy || done) ...[
+                      AnimatedSwitcher(
+                        duration: Motion.of(context).state,
+                        switchInCurve: Curves.easeOutBack,
+                        transitionBuilder: (child, shown) =>
+                            ScaleTransition(scale: shown, child: child),
+                        child: done
+                            ? AppIcon(
+                                AppIcons.check,
+                                key: const ValueKey('button-done'),
+                                size: 20,
+                                color: primary ? ink : pal.onBackground,
+                              )
+                            : Spinner(color: primary ? ink : pal.onBackground),
+                      ),
                       const SizedBox(width: 8),
                     ] else if (icon != null) ...[
                       _ButtonIcon(icon!, backed: primary),
@@ -1351,22 +1402,27 @@ class FilterChips extends StatelessWidget {
           final option = options[i];
           final on = option == selected;
           final shape = BorderRadius.circular(AppRadius.chip);
+          void pick() {
+            if (!on) Touch.tick();
+            onSelect(option);
+          }
+
           return Semantics(
             button: true,
             selected: on,
             inMutuallyExclusiveGroup: true,
             label: option,
-            onTap: () => onSelect(option),
+            onTap: pick,
             excludeSemantics: true,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => onSelect(option),
+              onTap: pick,
               child: Center(
                 child: Material(
                   color: Colors.transparent,
                   borderRadius: shape,
                   child: InkWell(
-                    onTap: () => onSelect(option),
+                    onTap: pick,
                     borderRadius: shape,
                     hoverColor: context.pal.hover,
                     highlightColor: context.pal.pressed,
@@ -2150,7 +2206,7 @@ class AppCheckbox extends StatelessWidget {
     return Semantics(
       checked: value,
       child: GestureDetector(
-        onTap: () => onChanged(!value),
+        onTap: Touch.ticks(() => onChanged(!value)),
         behavior: HitTestBehavior.opaque,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),

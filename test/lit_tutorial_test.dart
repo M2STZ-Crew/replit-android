@@ -390,7 +390,7 @@ void main() {
       await tapText(tester, 'CONTINUE');
       expect(caption(tester), lesson('finish').captionEn);
       await tester.tap(find.text('FINISH'));
-      // Back on a tab whose SOS pill breathes for good.
+      // Back on a tab whose SOS pill beats for good.
       await settle(tester, const Duration(milliseconds: 1200));
     }
 
@@ -631,6 +631,8 @@ void main() {
       await tapText(tester, 'SUBMIT PRACTICE REPORT');
       await settle(tester, const Duration(milliseconds: 3000));
       expect(caption(tester), lesson('follow_updates').captionEn);
+      // Once the circle has filled for the last of them (v2.0.9).
+      await tester.pump(const Duration(milliseconds: 1500));
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.binding.hasScheduledFrame, isFalse);
       await leave(tester);
@@ -893,7 +895,7 @@ void main() {
 }
 
 /// Pumps past the tutorial's beats and a screen's slide, without waiting on
-/// what never settles (the SOS dial breathes). In steps, so what starts on
+/// what never settles (the SOS dial beats). In steps, so what starts on
 /// the way (a screen sliding in, the lit control scrolled into view) has
 /// its frames too.
 Future<void> settle(

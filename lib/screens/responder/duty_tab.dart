@@ -5,6 +5,8 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
+import '../../widgets/glide_rows.dart';
 import '../../widgets/notification_bell.dart';
 import 'responder_feed.dart';
 import 'responder_incident_screen.dart';
@@ -109,63 +111,76 @@ class DutyTab extends StatelessWidget {
     final run = runId == null ? null : feed.byId(runId);
     final sharing = feed.tracker.isSharing;
     return ScrollFade(
-      child: RefreshIndicator(
+      child: PullToRefresh(
         onRefresh: feed.load,
-        child: ListView(
-          padding: padding,
-          children: [
-            if (waiting.isEmpty) ...[
-              _NothingWaiting(unit: feed.unit, agency: feed.agency),
-              const SizedBox(height: 16),
-              _sharingAlert(run, sharing),
-            ] else ...[
-              _sharingAlert(run, sharing),
-              const SizedBox(height: 20),
-            ],
-            if (run != null) ...[
-              if (waiting.isEmpty) const SizedBox(height: 20),
-              SectionHeader(t('Your run')),
-              const SizedBox(height: 12),
-              _card(
-                context,
-                run,
-                action: t('Open run'),
-                emphasis: run.live ? AreaEmphasis.live : AreaEmphasis.normal,
-                onTap: () => shell.show(ResponderTab.run),
-              ),
-              const SizedBox(height: 20),
-            ],
-            if (waiting.isNotEmpty) ...[
-              SectionHeader(
-                t('Needs a unit'),
-                meta: waiting.length == 1
-                    ? t('1 incident')
-                    : t('{count} incidents', {'count': waiting.length}),
-              ),
-              const SizedBox(height: 12),
-              for (final (i, a) in waiting.indexed) ...[
+        child: GlideRows(
+          ids: [?run?.id, for (final a in waiting) a.id],
+          child: ListView(
+            padding: padding,
+            addRepaintBoundaries: false,
+            children: [
+              if (waiting.isEmpty) ...[
+                _NothingWaiting(unit: feed.unit, agency: feed.agency),
+                const SizedBox(height: 16),
+                _sharingAlert(run, sharing),
+              ] else ...[
+                _sharingAlert(run, sharing),
+                const SizedBox(height: 20),
+              ],
+              if (run != null) ...[
+                if (waiting.isEmpty) const SizedBox(height: 20),
+                GlideRow(id: 'run', child: SectionHeader(t('Your run'))),
+                const SizedBox(height: 12),
                 _card(
                   context,
-                  a,
-                  action: t('Review'),
-                  // The newest is the one to look at first.
-                  emphasis: i == 0
-                      ? AreaEmphasis.attention
-                      : AreaEmphasis.normal,
-                  onTap: () => _review(context, a),
+                  run,
+                  action: t('Open run'),
+                  emphasis: run.live ? AreaEmphasis.live : AreaEmphasis.normal,
+                  onTap: () => shell.show(ResponderTab.run),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
               ],
-              _rule(context),
-              const SizedBox(height: 20),
+              if (waiting.isNotEmpty) ...[
+                GlideRow(
+                  id: 'waiting',
+                  child: SectionHeader(
+                    t('Needs a unit'),
+                    meta: waiting.length == 1
+                        ? t('1 incident')
+                        : t('{count} incidents', {'count': waiting.length}),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final (i, a) in waiting.indexed) ...[
+                  _card(
+                    context,
+                    a,
+                    action: t('Review'),
+                    // The newest is the one to look at first.
+                    emphasis: i == 0
+                        ? AreaEmphasis.attention
+                        : AreaEmphasis.normal,
+                    onTap: () => _review(context, a),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                GlideRow(id: 'rule', child: _rule(context)),
+                const SizedBox(height: 20),
+              ],
+              if (feed.stats case final stats?) ...[
+                if (waiting.isEmpty && run == null) const SizedBox(height: 20),
+                GlideRow(
+                  id: 'now',
+                  child: SectionHeader(t('Metro Manila now')),
+                ),
+                const SizedBox(height: 12),
+                GlideRow(
+                  id: 'counters',
+                  child: _Counters(stats: stats),
+                ),
+              ],
             ],
-            if (feed.stats case final stats?) ...[
-              if (waiting.isEmpty && run == null) const SizedBox(height: 20),
-              SectionHeader(t('Metro Manila now')),
-              const SizedBox(height: 12),
-              _Counters(stats: stats),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -205,21 +220,24 @@ class DutyTab extends StatelessWidget {
     AreaEmphasis emphasis = AreaEmphasis.normal,
   }) {
     final reported = a.reportedAt;
-    return AreaPlace(
-      area: a,
-      builder: (context, place) => AreaCard(
-        status: a.status,
-        alarm: a.alarm,
-        title: t('Fire report'),
-        place: cardPlace(a, place),
-        facts: [
-          (t('Reports'), '${a.reports}'),
-          (t('Confidence'), a.confidence),
-          (t('Reported'), reported == null ? '—' : agoText(reported)),
-        ],
-        action: action,
-        onTap: onTap,
-        emphasis: emphasis,
+    return GlideRow(
+      id: a.id,
+      child: AreaPlace(
+        area: a,
+        builder: (context, place) => AreaCard(
+          status: a.status,
+          alarm: a.alarm,
+          title: t('Fire report'),
+          place: cardPlace(a, place),
+          facts: [
+            (t('Reports'), '${a.reports}'),
+            (t('Confidence'), a.confidence),
+            (t('Reported'), reported == null ? '—' : agoText(reported)),
+          ],
+          action: action,
+          onTap: onTap,
+          emphasis: emphasis,
+        ),
       ),
     );
   }

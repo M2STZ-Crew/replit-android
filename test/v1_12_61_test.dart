@@ -339,6 +339,7 @@ void main() {
       fire = _confirmed;
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 1200));
 
       expect(find.text('POSITIVE FIRE ALARM'), findsOneWidget);
       expect(find.text('70%'), findsOneWidget);

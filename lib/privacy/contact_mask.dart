@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../alerts/touch.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
@@ -154,10 +155,10 @@ class ContactMaskToggle extends StatelessWidget {
           (false, false) => t('Hide mobile number'),
         },
         excludeSemantics: true,
-        onTap: () => ContactMask.toggle(field),
+        onTap: Touch.ticks(() => ContactMask.toggle(field)),
         child: InkResponse(
           key: ValueKey('contact-mask-${field.name}'),
-          onTap: () => ContactMask.toggle(field),
+          onTap: Touch.ticks(() => ContactMask.toggle(field)),
           radius: 24,
           child: SizedBox(
             width: 48,

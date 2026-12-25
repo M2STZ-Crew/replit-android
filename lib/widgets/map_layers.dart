@@ -4,16 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../alerts/touch.dart';
 import '../theme.dart';
 import 'app_icon.dart';
 import 'app_icons.dart';
+import 'barangay_layer.dart';
 import 'map_glass.dart';
 import 'map_marker.dart';
 
+/// One area's edge and the holes in it.
+typedef MapShape = ({List<LatLng> outer, List<List<LatLng>> holes});
+
 /// How a map's areas and its legend are drawn, for every role (DAWI "MAP |
-/// LEGENDS"): an incident's radius in the fire's coral, a risk zone in red,
-/// and the chips that switch the layers in each category's tone
-/// ([MapMarkerKind.tone]). One definition, so the resident's, the
+/// LEGENDS"): an incident's radius in the fire's coral, a risk zone in its
+/// level's colour, and the chips that switch the layers in each category's
+/// tone ([MapMarkerKind.tone]). One definition, so the resident's, the
 /// coordinator's and the responder's maps — and their chips — agree.
 abstract final class MapAreas {
   /// Incident radius (Figma Area radius 436:893): color/map/tint-incident
@@ -34,18 +39,23 @@ abstract final class MapAreas {
     );
   }
 
-  /// A risk zone's drawn area: color/map/tint-risk inside a 1 px red edge.
-  /// [geojson] is the zone's Polygon or MultiPolygon as the server sends it
-  /// (`area_geojson`); a zone without one draws nothing here and keeps its
-  /// marker.
-  static List<Polygon> riskZone(AppPalette pal, Object? geojson) {
-    final tone = MapMarkerKind.risk.tone(pal);
+  /// A risk zone an Admin drew, in its [level]'s colour ([FireRisk]) inside
+  /// a 1 px edge. [geojson] is the zone's Polygon or MultiPolygon as the
+  /// server sends it (`area_geojson`); a zone without one draws nothing here
+  /// and keeps its marker.
+  static List<Polygon> riskZone(
+    AppPalette pal,
+    Object? geojson, {
+    Object? level,
+  }) {
+    final risk = FireRisk.of(level) ?? FireRisk.high;
+    final tone = risk.tone(pal);
     return [
       for (final shape in shapes(geojson))
         Polygon(
           points: shape.outer,
           holePointsList: shape.holes,
-          color: pal.mapTint(tone),
+          color: tone.withValues(alpha: risk.wash),
           borderColor: tone,
           borderStrokeWidth: 1,
         ),
@@ -53,9 +63,7 @@ abstract final class MapAreas {
   }
 
   /// Polygon and MultiPolygon GeoJSON, as the server's ST_AsGeoJSON sends it.
-  static List<({List<LatLng> outer, List<List<LatLng>> holes})> shapes(
-    Object? geojson,
-  ) {
+  static List<MapShape> shapes(Object? geojson) {
     try {
       final g = geojson is String ? jsonDecode(geojson) : geojson;
       if (g is! Map) return const [];
@@ -134,6 +142,7 @@ class MapLayerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final onTap = Touch.ticks(this.onTap);
     final shape = BorderRadius.circular(AppRadius.chip);
     final glass = MapGlass.glass(context);
     final pill = Container(

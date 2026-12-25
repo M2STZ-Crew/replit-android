@@ -42,19 +42,17 @@ void main() {
   ) async {
     await pumpBar(tester, AppTab.hotlines);
     expect(find.byKey(const ValueKey('nav-pill')), findsOneWidget);
-    final pill = tester.widget<AnimatedContainer>(
+    final pill = tester.widget<DecoratedBox>(
       find.byKey(const ValueKey('nav-pill')),
     );
-    final box = pill.decoration! as BoxDecoration;
+    final box = pill.decoration as BoxDecoration;
     expect((box.border! as Border).top.color, AppPalette.dark.accent);
     expect((box.border! as Border).top.width, 1.5);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('nav-pill')),
-        matching: find.byIcon(AppIcons.call),
-      ),
-      findsOneWidget,
-    );
+    final at = tester.getRect(find.byKey(const ValueKey('nav-pill')));
+    expect(at.size, const Size(56, 32));
+    final glyph = tester.getCenter(find.byIcon(AppIcons.call));
+    expect(glyph.dx, closeTo(at.center.dx, 0.5));
+    expect(glyph.dy, closeTo(at.center.dy, 0.5));
   });
 
   testWidgets('a screen reader hears which tab is selected and where', (
@@ -96,7 +94,7 @@ void main() {
     expect(ring.opacity, 1);
 
     await pumpBar(tester, AppTab.map);
-    // On Map the SOS pill breathes for good, so wait out the fade only.
+    // The SOS pill beats for good, so wait out the fade only.
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -115,10 +113,15 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await pumpBar(tester, AppTab.map);
-    final pill = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('nav-pill')),
+    await pumpBar(tester, AppTab.profile);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('nav-pill'))).dx,
+      closeTo(tester.getCenter(find.byIcon(AppIcons.person)).dx, 0.5),
     );
-    expect(pill.duration, Duration.zero);
+    // (MaterialApp fades its own theme for 200 ms.)
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('holds at 1.5x text on a 320 px phone', (tester) async {

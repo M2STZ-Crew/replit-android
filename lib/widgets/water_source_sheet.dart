@@ -10,6 +10,7 @@ import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
+import 'felt.dart';
 import 'no_emoji.dart';
 import 'toast.dart';
 
@@ -362,7 +363,10 @@ class _WaterCheckSheetState extends State<WaterCheckSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            InlineAlert(tone: AlertTone.danger, body: _error!),
+            FeltProblem(
+              _error!,
+              child: InlineAlert(tone: AlertTone.danger, body: _error!),
+            ),
           ],
           const SizedBox(height: 12),
           AppButton(
@@ -463,7 +467,10 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            InlineAlert(tone: AlertTone.danger, body: _error!),
+            FeltProblem(
+              _error!,
+              child: InlineAlert(tone: AlertTone.danger, body: _error!),
+            ),
           ],
           const SizedBox(height: 12),
           AppButton.danger(
@@ -700,7 +707,10 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            InlineAlert(tone: AlertTone.danger, body: _error!),
+            FeltProblem(
+              _error!,
+              child: InlineAlert(tone: AlertTone.danger, body: _error!),
+            ),
           ],
           const SizedBox(height: 12),
           AppButton(

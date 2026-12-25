@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../location/last_place.dart';
 import '../../location/live_position.dart';
+import '../../location/responder_tracker.dart';
 import '../../models/area_view.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
@@ -14,6 +15,7 @@ import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
 import '../../widgets/design.dart';
+import '../../widgets/glide_rows.dart';
 import '../../widgets/map_cards.dart';
 import '../../widgets/map_glass.dart';
 import '../../widgets/map_marker.dart';
@@ -21,6 +23,7 @@ import '../../widgets/map_layers.dart';
 import '../../widgets/map_layers_sheet.dart';
 import '../../widgets/map_notes.dart';
 import '../../widgets/map_tiles.dart';
+import '../../widgets/new_fire_card.dart';
 import '../../widgets/ops_layers.dart';
 import '../../widgets/place_sheet.dart';
 import '../../widgets/sheet_grip.dart';
@@ -69,17 +72,24 @@ class _MapTabState extends State<MapTab> {
 
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
-  void _makeRoom() {
-    if (_sheetSize.isAttached && _sheetSize.size > 0.6) {
-      _sheetSize.animateTo(
-        _sheetStart,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-      );
-    }
+  double? _makeRoom() {
+    if (!_sheetSize.isAttached || _sheetSize.size <= 0.6) return null;
+    final lower = _sheetSize.sizeToPixels(_sheetSize.size - _sheetStart);
+    _sheetSize.animateTo(
+      _sheetStart,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    );
+    return _cover.value - lower;
   }
 
   final MapController _mapController = MapController();
+
+  /// Which incidents are new: they drop in on the map (v2.0.9).
+  final Arrivals _arrivals = Arrivals();
+
+  /// The one on the new-fire card.
+  String? _newFire;
 
   /// What this coordinator may do with water (backend v1.12.43).
   late final WaterPowers _powers = WaterPowers.of(widget.feed.me);
@@ -302,6 +312,17 @@ class _MapTabState extends State<MapTab> {
               builder: (context, scroll) =>
                   MapCover(cover: _cover, child: _sheet(areas, scroll)),
             ),
+            NewFireLayer(
+              areas: widget.feed.loaded ? areas : null,
+              onRun: ResponderTracker.instance.isSharing,
+              api: widget.feed.api,
+              map: _mapController,
+              follow: _follow,
+              cover: _cover,
+              actionFor: (a) => a.toDecide ? t('Decide') : t('Open'),
+              onOpen: _open,
+              onShown: (id) => setState(() => _newFire = id),
+            ),
           ],
         );
       },
@@ -310,6 +331,7 @@ class _MapTabState extends State<MapTab> {
 
   Widget _map(List<AreaView> areas) {
     final pal = context.pal;
+    _arrivals.tell(widget.feed.loaded ? [for (final a in areas) a.id] : null);
     // The layers' points, drawn from street level in (v1.12.50).
     final places = [
       for (final layer in _layers)
@@ -317,21 +339,31 @@ class _MapTabState extends State<MapTab> {
           for (final p in _cache[layer.key] ?? const <OpsPoint>[])
             opsMarker(layer, p, onTap: _tapFor(layer, p)),
     ];
+    // The one on the new-fire card is there with the fires switched off, too.
+    final shown = [
+      for (final a in areas)
+        if (_on.contains('incidents') || a.id == _newFire) a,
+    ];
     final markers = <Marker>[
-      if (_on.contains('incidents'))
-        for (final a in areas)
-          if (a.centre != null)
-            Marker(
-              point: a.centre!,
-              width: MapMarker.target,
-              height: MapMarker.target,
+      for (final a in shown)
+        if (a.centre != null)
+          Marker(
+            point: a.centre!,
+            width: MapMarker.target,
+            height: MapMarker.target,
+            child: DropIn(
+              key: ValueKey(a.id),
+              id: a.id,
+              arrivals: _arrivals,
               child: MapMarker(
                 kind: MapMarkerKind.incident,
                 label: a.name,
                 live: a.live,
+                selected: a.id == _newFire,
                 onTap: () => _open(a),
               ),
             ),
+          ),
     ];
     final start = LastPlace.start;
     return FlutterMap(
@@ -346,19 +378,26 @@ class _MapTabState extends State<MapTab> {
       ),
       children: [
         MapTiles.layer(light: pal.isLight),
-        // Risk zones in red, as on the citizen's map; the marker is the
-        // zone's handle.
+        // Under the fires, as on the citizen's map.
+        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
+          BarangayLayer(
+            shapes: _shapes(pal),
+            outlines: _on.contains(kBarangaysLayer),
+            risk: _on.contains(kRiskLayer),
+            notes: _notes,
+          ),
+        // A zone an Admin drew; the marker is its handle.
         if (_on.contains(kRiskLayer))
           PolygonLayer(
             polygons: [
               for (final p in _cache[kRiskLayer] ?? const <OpsPoint>[])
-                ...MapAreas.riskZone(pal, p.area),
+                ...MapAreas.riskZone(pal, p.area, level: p.row?['risk_level']),
             ],
           ),
-        if (_on.contains('incidents'))
+        if (shown.isNotEmpty)
           CircleLayer(
             circles: [
-              for (final a in areas)
+              for (final a in shown)
                 if (a.centre != null)
                   MapAreas.incidentRadius(
                     pal,
@@ -367,15 +406,8 @@ class _MapTabState extends State<MapTab> {
                   ),
             ],
           ),
-        if (_on.contains('incidents'))
-          FireRipple(centres: [for (final a in areas) ?a.centre]),
-        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
-          BarangayLayer(
-            shapes: _shapes(pal),
-            outlines: _on.contains(kBarangaysLayer),
-            risk: _on.contains(kRiskLayer),
-            notes: _notes,
-          ),
+        if (shown.isNotEmpty)
+          FireRipple(centres: [for (final a in shown) ?a.centre]),
         ZoomGatedMarkers(places: places, notes: _notes),
         MarkerLayer(rotate: true, markers: markers),
         YouAreHereLayer(follow: _follow, cover: _cover),
@@ -403,7 +435,7 @@ class _MapTabState extends State<MapTab> {
             ),
           ],
         ),
-        MapTiles.attribution(),
+        MapTiles.attribution(fireRisk: _on.contains(kRiskLayer)),
       ],
     );
   }
@@ -466,19 +498,24 @@ class _MapTabState extends State<MapTab> {
             padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
           ),
           Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: EdgeInsets.fromLTRB(
-                24,
-                0,
-                24,
-                MediaQuery.paddingOf(context).bottom + 24,
+            child: GlideRows(
+              ids: widget.feed.loaded ? [for (final a in areas) a.id] : null,
+              child: ListView(
+                controller: scroll,
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  MediaQuery.paddingOf(context).bottom + 24,
+                ),
+                addRepaintBoundaries: false,
+                children: [
+                  if (fires) ..._incidents(areas),
+                  if (fires && water.isNotEmpty) const SizedBox(height: 24),
+                  if (water.isNotEmpty)
+                    GlideRow(id: 'water', child: _water(water)),
+                ],
               ),
-              children: [
-                if (fires) ..._incidents(areas),
-                if (fires && water.isNotEmpty) const SizedBox(height: 24),
-                if (water.isNotEmpty) _water(water),
-              ],
             ),
           ),
         ],
@@ -516,26 +553,29 @@ class _MapTabState extends State<MapTab> {
         ),
       for (final (i, a) in areas.indexed) ...[
         if (i > 0) const SizedBox(height: 8),
-        AreaPlace(
-          area: a,
-          builder: (context, place) => MapRow(
-            tint: context.pal.accent,
-            icon: MapMarkerKind.incident.glyph,
-            title: a.name,
-            line: [
-              if (!a.namesItsPlace)
-                place.place?.split(',').first ??
-                    place.street ??
-                    placeLine(a, place),
-              if (a.requested.isNotEmpty) askedFor(a.requested),
-            ].join(' · '),
-            alarm: a.alarm,
-            signal: AreaSignal(
-              status: LifecycleChip.word(a.status),
-              band: a.band,
-              reports: a.reports,
+        GlideRow(
+          id: a.id,
+          child: AreaPlace(
+            area: a,
+            builder: (context, place) => MapRow(
+              tint: context.pal.accent,
+              icon: MapMarkerKind.incident.glyph,
+              title: a.name,
+              line: [
+                if (!a.namesItsPlace)
+                  place.place?.split(',').first ??
+                      place.street ??
+                      placeLine(a, place),
+                if (a.requested.isNotEmpty) askedFor(a.requested),
+              ].join(' · '),
+              alarm: a.alarm,
+              signal: AreaSignal(
+                status: LifecycleChip.word(a.status),
+                band: a.band,
+                reports: a.reports,
+              ),
+              onTap: () => _open(a),
             ),
-            onTap: () => _open(a),
           ),
         ),
       ],

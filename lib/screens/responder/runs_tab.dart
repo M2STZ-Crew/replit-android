@@ -9,6 +9,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/felt.dart';
 import '../../widgets/skeleton.dart';
 import 'responder_feed.dart';
 import 'responder_incident_screen.dart';
@@ -182,7 +183,7 @@ class _RunsTabState extends State<RunsTab> {
       }
     }
     return ScrollFade(
-      child: RefreshIndicator(
+      child: PullToRefresh(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
