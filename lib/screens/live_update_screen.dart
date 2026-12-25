@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../api/api_client.dart';
 import '../api/tracking_socket.dart';
 import '../location/live_position.dart';
@@ -102,7 +103,7 @@ class LiveUpdateScreen extends StatefulWidget {
 }
 
 class _LiveUpdateScreenState extends State<LiveUpdateScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ShowsFire {
   final MapFollow _follow = MapFollow();
   final ValueNotifier<double> _cover = ValueNotifier(0);
 
@@ -216,6 +217,16 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
 
   void _rebuild() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  String get fireShown => widget.areaId;
+
+  /// The sheet says where the report is.
+  @override
+  bool onFireNews(FireNews news) {
+    _tick(catchUp: true);
+    return true;
   }
 
   void _startPolling() {

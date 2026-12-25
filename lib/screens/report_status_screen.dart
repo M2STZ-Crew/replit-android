@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../api/report_queue.dart';
@@ -217,7 +218,7 @@ enum _Step { done, now, later }
 enum _Fit { roomy, folded, tight }
 
 class _ReportStatusScreenState extends State<ReportStatusScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ShowsFire {
   late final ApiClient _api = widget.api ?? ApiClient();
   late String? _areaId = widget.areaId;
   Timer? _poll;
@@ -289,6 +290,16 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
       if (at == _practiceStages.length - 1) timer.cancel();
     });
     Practice.tell(PracticeEvent.statusOpened);
+  }
+
+  @override
+  String? get fireShown => widget.practice ? null : _areaId;
+
+  /// The title and the rail say where the report is.
+  @override
+  bool onFireNews(FireNews news) {
+    unawaited(_load());
+    return true;
   }
 
   /// Track It Live saw the report finish: show it now, not on the next read.

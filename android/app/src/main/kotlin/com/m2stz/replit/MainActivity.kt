@@ -303,6 +303,10 @@ class MainActivity : FlutterActivity() {
      * phone's own tone: a push whose channel this phone does not have lands
      * on "general_v1" (AndroidManifest.xml), which plays the residents'.
      * silent_ping only vibrates, as before.
+     *
+     * v2.0.6: a request to BFP for a higher alarm, an alarm that was raised
+     * and a fire code that asks for help have a recording of their own, in
+     * English and in Filipino, where they rang as a new fire.
      */
     private fun createNotificationChannels() {
 
@@ -409,6 +413,51 @@ class MainActivity : FlutterActivity() {
                     "Barangay alerts",
                     "Incidents that asked for the barangay.",
                     R.raw.sound_barangay,
+                    urgent = true
+                ),
+
+                // Staff: an escalation, and a fire code that asks for help,
+                // in their language (v2.0.6).
+                channel(
+                    "alarm_request_en_v1",
+                    "Alarm escalation requests (English)",
+                    "Someone at a fire asks BFP for a higher alarm.",
+                    R.raw.sound_alarm_request_en,
+                    urgent = true
+                ),
+                channel(
+                    "alarm_request_tl_v1",
+                    "Alarm escalation requests (Tagalog)",
+                    "Someone at a fire asks BFP for a higher alarm.",
+                    R.raw.sound_alarm_request_tl,
+                    urgent = true
+                ),
+                channel(
+                    "alarm_raised_en_v1",
+                    "Alarm raised (English)",
+                    "BFP raised the alarm of a fire you are on.",
+                    R.raw.sound_alarm_raised_en,
+                    urgent = true
+                ),
+                channel(
+                    "alarm_raised_tl_v1",
+                    "Alarm raised (Tagalog)",
+                    "BFP raised the alarm of a fire you are on.",
+                    R.raw.sound_alarm_raised_tl,
+                    urgent = true
+                ),
+                channel(
+                    "fire_code_en_v1",
+                    "Fire codes (English)",
+                    "A crew needs water, more units or a medical team.",
+                    R.raw.sound_fire_code_en,
+                    urgent = true
+                ),
+                channel(
+                    "fire_code_tl_v1",
+                    "Fire codes (Tagalog)",
+                    "A crew needs water, more units or a medical team.",
+                    R.raw.sound_fire_code_tl,
                     urgent = true
                 ),
 

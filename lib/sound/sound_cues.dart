@@ -45,10 +45,28 @@ class SoundCues {
     // reader's language. The 100 m alert keeps the citizen recording.
     'far_en',
     'far_tl',
+    // v2.0.6: a request to BFP for a higher alarm, an alarm that was raised
+    // and a fire code that asks for help (FC-6, FC-7, FC-8) each say so, in
+    // the reader's language. They played the fire alarm until then.
+    'alarm_request_en',
+    'alarm_request_tl',
+    'alarm_raised_en',
+    'alarm_raised_tl',
+    'fire_code_en',
+    'fire_code_tl',
   };
 
+  static String _spoken(String name) =>
+      LanguageChoice.tagalog ? '${name}_tl' : '${name}_en';
+
   /// A far fire's voice in the app's language (v1.12.53).
-  static String get farVoice => LanguageChoice.tagalog ? 'far_tl' : 'far_en';
+  static String get farVoice => _spoken('far');
+
+  /// "Fire escalation request", "Fire escalated" and "Fire code" in the app's
+  /// language (v2.0.6).
+  static String get alarmRequestVoice => _spoken('alarm_request');
+  static String get alarmRaisedVoice => _spoken('alarm_raised');
+  static String get fireCodeVoice => _spoken('fire_code');
 
   /// "New Update!": not an incident's sound but its own recording, in the
   /// app's language (12 November 2026: "update notification sound is in my

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
@@ -102,6 +104,10 @@ class CoordinatorShellState extends State<CoordinatorShell> {
   /// The Area LIVE shows; null lets it choose.
   String? _liveFocus;
 
+  /// The feed's read that was sent for as [_liveFocus] was opened: until it
+  /// answers, the lists may not have that Area yet.
+  int _liveAsked = 0;
+
   /// The Area LIVE is to open the road to, once: "Accept and go" leads
   /// straight to the routes (COO-05, COO-09).
   String? _routeTo;
@@ -130,8 +136,10 @@ class CoordinatorShellState extends State<CoordinatorShell> {
   }
 
   void showLive(String areaId, {bool route = false}) {
+    unawaited(feed.load());
     setState(() {
       _liveFocus = areaId;
+      _liveAsked = feed.asked;
       _routeTo = route ? areaId : null;
       _tab = CoordinatorTab.live;
       _built.add(CoordinatorTab.live);
@@ -148,6 +156,7 @@ class CoordinatorShellState extends State<CoordinatorShell> {
     CoordinatorTab.live => LiveTab(
       feed: feed,
       focus: _liveFocus,
+      asked: _liveAsked,
       visible: _tab == CoordinatorTab.live,
       onFocus: (id) => setState(() {
         _liveFocus = id;

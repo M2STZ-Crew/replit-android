@@ -149,11 +149,13 @@ extension Toasts on ScaffoldMessengerState {
   static const Duration stays = Duration(seconds: 4);
   static const Duration errorStays = Duration(seconds: 10);
 
-  /// The alerts up or waiting, so a message knows to leave them alone.
-  static final Expando<int> _alerts = Expando();
+  /// What each alert up or waiting is about, the one up first: a message
+  /// leaves them alone.
+  static final Expando<List<String?>> _alerts = Expando();
+  List<String?> get _waiting => _alerts[this] ??= [];
 
   void toast(String text, [ToastTone tone = ToastTone.info]) {
-    if ((_alerts[this] ?? 0) == 0) clearSnackBars();
+    if (_waiting.isEmpty) clearSnackBars();
     final failed = tone == ToastTone.error;
     showSnackBar(
       toastBar(
@@ -169,12 +171,15 @@ extension Toasts on ScaffoldMessengerState {
     );
   }
 
-  void alert(SnackBar banner) {
-    final waiting = _alerts[this] ?? 0;
-    if (waiting == 0) clearSnackBars();
-    _alerts[this] = waiting + 1;
-    showSnackBar(
-      banner,
-    ).closed.whenComplete(() => _alerts[this] = (_alerts[this] ?? 1) - 1);
+  void alert(SnackBar banner, {String? about}) {
+    final waiting = _waiting;
+    if (waiting.isEmpty) clearSnackBars();
+    waiting.add(about);
+    showSnackBar(banner).closed.whenComplete(() => waiting.removeAt(0));
+  }
+
+  /// Sends the alert that is up away, if it is [about] this.
+  void dropAlert(String about) {
+    if (_waiting.firstOrNull == about) hideCurrentSnackBar();
   }
 }

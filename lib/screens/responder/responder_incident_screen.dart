@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../alerts/fire_on_screen.dart';
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
 import '../../location/live_position.dart';
@@ -32,7 +33,6 @@ import '../../widgets/field_ops.dart'
         FieldActions,
         HelpAlertCard,
         SafetyRollCallStrip,
-        SentBanner,
         requestMetas,
         requestRecipientLine,
         showArrivalSheet,
@@ -53,6 +53,7 @@ import '../../widgets/code_confirm_sheet.dart';
 import '../coordinator/codes_tab.dart';
 import '../../widgets/alarm_status_banner.dart';
 import '../../widgets/toast.dart';
+import '../../widgets/top_banner.dart';
 import '../../widgets/used_water_row.dart';
 
 /// One Area, as a responder sees it (REPLIT (MAIN) 07).
@@ -115,7 +116,8 @@ class ResponderIncidentScreen extends StatefulWidget {
       _ResponderIncidentScreenState();
 }
 
-class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
+class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
+    with ShowsFire {
   late final ApiClient _api = widget.api ?? ApiClient();
   late final ResponderTracker _tracker =
       widget.tracker ?? ResponderTracker.instance;
@@ -143,9 +145,9 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   /// (backend v1.12.56): each tile says where its latest one stands.
   List<SentRequest> _requests = const [];
 
-  /// "Request sent to your Admin", for a few seconds after one goes.
-  String? _banner;
-  Timer? _bannerTimer;
+  /// For a few seconds: "Request sent to your Admin" (Figma RES-18), or news
+  /// of this fire.
+  final GlobalKey<TopBannerState> _top = GlobalKey();
 
   String? _etaText;
   DateTime? _lastEta;
@@ -174,12 +176,23 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    _bannerTimer?.cancel();
     unawaited(_live.dispose());
     // The tracker keeps sharing after this screen closes — that is the point.
     _tracker.position.removeListener(_onTracker);
     _tracker.sharingFor.removeListener(_onTracker);
     super.dispose();
+  }
+
+  @override
+  String get fireShown => widget.incidentId;
+
+  /// Said at the top: a fire code is only a line in the page.
+  @override
+  bool onFireNews(FireNews news) {
+    unawaited(_load(silent: true));
+    final top = _top.currentState;
+    top?.news(news);
+    return top != null;
   }
 
   // ------------------------------------------------------------- state ---
@@ -529,7 +542,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       builder: (context) => SheetFrame(
         children: [
           SheetTitles(
-            eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
+            eyebrow: LifecycleChip.word(area.status),
             title: t('Go to {name}?', {'name': area.name}),
             body: t(
               'You go as {_unit}. Your location is shared until the Captain '
@@ -811,14 +824,6 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   Map<FieldRequestType, String> get _requestMetas =>
       requestMetas(_requests, myId: widget.myId);
 
-  void _showBanner(String text) {
-    _bannerTimer?.cancel();
-    setState(() => _banner = text);
-    _bannerTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _banner = null);
-    });
-  }
-
   /// A tile on the on-scene grid: the request sheet, or the BFP ask.
   Future<void> _sendRequest(AreaView area, FieldRequestType type) async {
     if (type == FieldRequestType.escalation) return _escalateBfp(area);
@@ -843,7 +848,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       },
     );
     if (sent == null || !mounted) return;
-    _showBanner(t('Request sent to your Admin'));
+    _top.currentState?.sent(t('Request sent to your Admin'));
     unawaited(_loadRequests());
   }
 
@@ -857,8 +862,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       fire: area.centre,
       here: _here,
     );
-    if (!saved || !mounted) return;
-    _showBanner(t('Saved for the CIAR'));
+    if (saved) _top.currentState?.sent(t('Saved for the CIAR'));
   }
 
   /// Every report in the Area, each opening as staff see it.
@@ -964,22 +968,16 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             _onRun ? _run(area, place) : _brief(area, place),
       );
     }
-    // "Request sent to your Admin" over the top (Figma RES-18).
-    final banner = _banner;
     final shown = Stack(
       fit: StackFit.expand,
       children: [
         body,
         Positioned(
           top: 8,
-          left: 24,
+          // Beside the Back arrow, not over it.
+          left: widget.embedded ? 24 : 24 + 48 + 8,
           right: 24,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: banner == null
-                ? const SizedBox.shrink()
-                : SentBanner(banner, key: ValueKey(banner)),
-          ),
+          child: TopBanner(key: _top),
         ),
       ],
     );

@@ -10,6 +10,7 @@ import '../store_build.dart';
 import '../i18n/i18n.dart';
 import '../location/location_beacon.dart';
 import '../alerts/buzz.dart';
+import '../alerts/fire_on_screen.dart';
 import '../sound/sound_cues.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/toast.dart';
@@ -198,15 +199,45 @@ class PushService {
     final notification = message.notification;
     final title = notification?.title ?? 'RepLiT';
     final body = notification?.body ?? (message.data['body'] as String?) ?? '';
+    tell(
+      type: type,
+      data: message.data,
+      title: title,
+      body: body,
+      onOpen: canOpen(type, message.data) ? () => _onOpened(message) : null,
+    );
+  }
+
+  /// Says news that came while the app is open: on the fire's own page when
+  /// that is in front ([ShowsFire], v2.0.6), else over whatever is.
+  static void tell({
+    required String? type,
+    required Map<String, dynamic> data,
+    required String title,
+    required String body,
+    VoidCallback? onOpen,
+  }) {
     if (body.isEmpty) return;
+    final urgent = fireAlertTypes.contains(type);
+    final about = switch (data['area_id']) {
+      final String id when fireNewsTypes.contains(type) => id,
+      _ => null,
+    };
+    final page = ShowsFire.inFront(about);
+    if (page != null &&
+        page.onFireNews((title: title, body: body, urgent: urgent))) {
+      return;
+    }
     messengerKey.currentState?.alert(
       inAppBanner(
         title: title,
         body: body,
-        fire: fireAlertTypes.contains(type),
-        onOpen: canOpen(type, message.data) ? () => _onOpened(message) : null,
+        fire: urgent,
+        // It would lead to where they already are.
+        onOpen: page == null ? onOpen : null,
         duration: type == 'test' ? testBannerFor : bannerFor,
       ),
+      about: about,
     );
   }
 
