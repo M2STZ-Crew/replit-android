@@ -267,7 +267,7 @@ class _SubAdminIncidentReportScreenState
     try {
       await _api.verifyIncident(widget.areaId);
       if (mounted) {
-        _toast(t('Verified. Respond if you are going.'), ToastTone.success);
+        _toast(t('Verified.'), ToastTone.success);
       }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -579,12 +579,12 @@ class _SubAdminIncidentReportScreenState
       return _infoBanner(
         _ciarPending
             ? t(
-                'Fire out. Every report is in. The incident closes when its '
-                'CIAR is attached.',
+                'Every report is in. The incident closes when its CIAR is '
+                'attached.',
               )
             : t(
-                'Fire out. The Post-Incident Report is still owed — file it '
-                'from Pending reports in the menu.',
+                'The Post-Incident Report is still owed. File it from Pending '
+                'reports in the menu.',
               ),
       );
     }
@@ -625,12 +625,7 @@ class _SubAdminIncidentReportScreenState
     } else if (live) {
       if (_responding) {
         children.add(
-          _infoBanner(
-            t(
-              'You are responding. Open the incident from the map for the live '
-              'response.',
-            ),
-          ),
+          _infoBanner(t('You are responding. Open the incident from the map.')),
         );
       } else {
         children.add(_gradientButton(t("RESPOND — I'M GOING"), _respond));

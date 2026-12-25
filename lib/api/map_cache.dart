@@ -20,7 +20,8 @@ class MapCache {
   static const String _prefix = 'map_cache_v1_';
 
   /// Layer keys, matching the endpoints: evac, risk, hydrants, water,
-  /// cisterns, and (v1.12.57) the barangay outlines.
+  /// cisterns, the barangay outlines (v1.12.57), and the stations and
+  /// hospitals (v2.0.4).
   static const List<String> layers = [
     'evac',
     'risk',
@@ -28,6 +29,7 @@ class MapCache {
     'water',
     'cisterns',
     'barangays',
+    'facilities',
   ];
 
   /// How old a layer may get before the map refreshes it in the background,

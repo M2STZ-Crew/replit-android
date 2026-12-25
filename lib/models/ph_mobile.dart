@@ -40,10 +40,10 @@ String localPhMobile(String? raw) {
 /// server's own words, except where they were written for us, not for them.
 String phoneErrorText(ApiException e) => switch (e.code) {
   'semaphore_not_configured' => t(
-    'We cannot send texts right now. Please try again later.',
+    'We cannot send texts right now. Try again later.',
   ),
   'external_service_error' => t(
-    'We could not send the text. Please try again in a minute.',
+    'We could not send the text. Try again in a minute.',
   ),
   _ => e.message,
 };

@@ -279,8 +279,8 @@ class _AddResponderScreenState extends State<AddResponderScreen> {
         keyboard: TextInputType.emailAddress,
         onChanged: (_) => _typed(_Field.email),
         helper: t(
-          'We email them a link to confirm it and set their password. '
-          'If they forget it, the reset link goes there too.',
+          'We email them a link to set their password. Reset links go there '
+          'too.',
         ),
       ),
       gap,

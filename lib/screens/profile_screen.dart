@@ -20,6 +20,7 @@ import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/coordinator_kit.dart';
 import '../widgets/design.dart';
+import '../widgets/rate_replit.dart';
 import '../widgets/theme_picker.dart';
 import '../store_build.dart';
 import 'delete_account_screen.dart';
@@ -283,12 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             Text(t('ABOUT REPLIT'), style: context.type.title),
             SizedBox(height: 14),
             Text(
-              t(
-                'RepLiT is the emergency reporting network for Metro Manila. '
-                'Report an incident, see what is happening near '
-                'you and where the shelters are, learn the basics, and reach '
-                'responders fast.',
-              ),
+              t('RepLiT is the emergency reporting network for Metro Manila.'),
               style: context.type.body,
             ),
             SizedBox(height: 14),
@@ -362,9 +358,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ),
                   ),
                   title: t('Barangay alerts'),
-                  subtitle: t(
-                    'Fires reported within 100 m, and news on your reports',
-                  ),
+                  subtitle: t('Fires within 100 m, and your reports'),
                   trailing: AppSwitch(
                     value: _alerts,
                     onChanged: _alertsBusy ? null : _setAlerts,
@@ -416,7 +410,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 _Link(
                   icon: AppIcons.assignment,
                   title: t('Your reports'),
-                  line: t('Everything you have sent, and where it got to'),
+                  line: t('What you sent, and where it got to'),
                   onTap: () => _push(const MyReportsScreen()),
                 ),
                 const SizedBox(height: 8),
@@ -427,6 +421,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                   onTap: () => _push(const NotificationsScreen()),
                 ),
                 const SizedBox(height: 8),
+                if (RateRepLiT.available) ...[
+                  const RateRow(),
+                  const SizedBox(height: 8),
+                ],
                 // The LIT tutorial, watched again (12 November 2026: "put
                 // the replay tutorial in profile"; answered: Profile
                 // only).
@@ -440,7 +438,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 _Link(
                   icon: AppIcons.help,
                   title: t('Help center'),
-                  line: t('How reporting works, and what happens next'),
+                  line: t('How reporting works'),
                   onTap: () => _push(const HelpCenterScreen()),
                 ),
                 const SizedBox(height: 8),

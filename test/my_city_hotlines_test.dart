@@ -178,10 +178,7 @@ void main() {
       expect(find.text('MAKATI LINES'), findsOneWidget);
       expect(find.text('911'), findsOneWidget);
       expect(
-        find.text(
-          'No verified lines for Makati yet, so none are listed. 911 works '
-          'anywhere in Metro Manila.',
-        ),
+        find.text('No verified lines for Makati yet. 911 works anywhere.'),
         findsOneWidget,
       );
     });

@@ -18,7 +18,6 @@ import '../subadmin/incident_record_screen.dart';
 import 'report_detail_screen.dart';
 import '../../widgets/loading.dart';
 import '../../widgets/no_emoji.dart';
-import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/alarm_status_banner.dart';
 import '../../widgets/toast.dart';
@@ -185,10 +184,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
         return;
       }
       if (mounted) {
-        _toast(
-          t('Accepted. Every agency asked for sees it acknowledged.'),
-          ToastTone.success,
-        );
+        _toast(t('Accepted.'), ToastTone.success);
       }
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -226,9 +222,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
             ? t('{name} rejected as a prank. The reporter gets a strike.', {
                 'name': area.name,
               })
-            : t('{name} rejected. It has left the live feed.', {
-                'name': area.name,
-              }),
+            : t('{name} rejected.', {'name': area.name}),
         ToastTone.success,
       );
       navigator.pop(true);
@@ -429,10 +423,8 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
               ? t('{name} was merged', {'name': area.name})
               : t('{name} was rejected', {'name': area.name}),
           body: area.status == 'merged'
-              ? t(
-                  'Its reports joined a neighbouring incident. It has left the live feed.',
-                )
-              : t('Reason: {value}. It has left the live feed for everyone.', {
+              ? t('Its reports joined a neighbouring incident.')
+              : t('Reason: {value}.', {
                   'value':
                       (area.raw['rejection_reason'] as String?) ??
                       t('none given'),
@@ -665,26 +657,12 @@ class GoSheetState extends State<GoSheet> {
     });
   }
 
-  /// What accepting does (Figma COO-05): whose acknowledgement it is, who
-  /// sees it, and that going comes with it.
+  /// What accepting does (Figma COO-05): whose acknowledgement it is.
   String _whatAcceptDoes() {
     final org = widget.organisation?.trim();
-    final asked = askedAgencies(widget.area.requested);
-    return [
-      t('Accepting acknowledges {fire} for {team}.', {
-        'fire': fireAt(widget.area.designation),
-        'team': org == null || org.isEmpty ? t('your organization') : org,
-      }),
-      if (asked.length > 1)
-        t('{agencies} see it at once.', {'agencies': andList(asked)})
-      else if (asked.length == 1)
-        t('{agency} sees it at once.', {'agency': asked.single}),
-      if (widget.canGo)
-        t(
-          'If you are going too, you are dispatched in the same tap — '
-          'Acknowledged, then On route.',
-        ),
-    ].join(' ');
+    return t('This acknowledges it for {team}.', {
+      'team': org == null || org.isEmpty ? t('your organization') : org,
+    });
   }
 
   @override
@@ -723,8 +701,8 @@ class GoSheetState extends State<GoSheet> {
               : t('Accept {name}?', {'name': area.name}),
           body: widget.alreadyAccepted
               ? t(
-                  'It is verified already. Going puts it on the way for the '
-                  'reporter and shares your location until you arrive.',
+                  'It is verified already. Going shares your location until '
+                  'you arrive.',
                 )
               : _whatAcceptDoes(),
         ),
@@ -753,10 +731,7 @@ class GoSheetState extends State<GoSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                t(
-                  'No unit is available in your team\'s register. You can still '
-                  'go; the report records the truck afterwards.',
-                ),
+                t('No unit is available. You can still go.'),
                 style: context.type.bodySm,
               ),
             )
@@ -883,7 +858,8 @@ class _RejectSheetState extends State<RejectSheet> {
         'bandWord': area.bandWord,
       }),
       t(
-        'A rejected incident leaves the live feed for everyone and cannot be reopened or versioned.',
+        'A rejected incident leaves the live feed for everyone and cannot be '
+        'reopened.',
       ),
     ].join(' ');
   }
@@ -901,19 +877,13 @@ class _RejectSheetState extends State<RejectSheet> {
         ),
         const SizedBox(height: 16),
         InlineAlert(
-          body: t(
-            'Only Fire Volunteer and BFP coordinators can reject. Admins '
-            'cannot.',
-          ),
+          body: t('Only Fire Volunteer and BFP coordinators can reject.'),
         ),
         const SizedBox(height: 16),
         SectionHeader(t('Why')),
         const SizedBox(height: 16),
         Text(
-          t(
-            'Only “Prank or misuse” gives the reporter a strike. An honest '
-            'mistake never does.',
-          ),
+          t('Only “Prank or misuse” gives the reporter a strike.'),
           style: context.type.bodySm.copyWith(color: context.pal.textSoft),
         ),
         const SizedBox(height: 16),
@@ -932,8 +902,7 @@ class _RejectSheetState extends State<RejectSheet> {
             title: t('The first citizen who reported it gets a strike'),
             body: t(
               'Their reporting pauses: 24 hours the first time, longer each '
-              'time after. Neighbours who answered “Do you see it too?” are '
-              'not affected, and 911 is never blocked.',
+              'time after. Neighbours who confirmed it are not affected.',
             ),
           ),
           const SizedBox(height: 16),

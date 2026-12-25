@@ -232,30 +232,22 @@ class DeveloperModeWarning extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: context.type.cardTitle,
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          risk == DeviceRisk.usbDebugging
-                              ? t(
-                                  'Our system found settings on this phone '
-                                  'that are not secure: Developer options and '
-                                  'USB debugging are on.',
-                                )
-                              : t(
-                                  'Our system found settings on this phone '
-                                  'that are not secure: Developer options are '
-                                  'on.',
-                                ),
-                          textAlign: TextAlign.center,
-                          style: context.type.body.copyWith(
-                            color: pal.textSoft,
+                        if (risk == DeviceRisk.usbDebugging) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            t('USB debugging is on too.'),
+                            textAlign: TextAlign.center,
+                            style: context.type.body.copyWith(
+                              color: pal.textSoft,
+                            ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 10),
                         Text(
                           t(
-                            'They let other apps fake your location, and '
-                            'every report needs your real one. Turn them off '
-                            "in your phone's Settings, then open RepLiT again.",
+                            "They let other apps fake your location. Turn "
+                            "them off in your phone's Settings, then open "
+                            "RepLiT again.",
                           ),
                           textAlign: TextAlign.center,
                           style: context.type.body.copyWith(

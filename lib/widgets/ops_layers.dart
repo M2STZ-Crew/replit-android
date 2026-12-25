@@ -1,24 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../models/facility.dart';
-import '../theme.dart';
+import '../models/water_source.dart';
+import 'barangay_layer.dart';
+import 'map_layer_gate.dart';
 import 'map_marker.dart';
 
-/// The operational map layers every staff dashboard draws — responder, Fire
-/// Volunteer and BFP (Master Context v10 §2.4). One definition, where each of
-/// the three used to carry its own copy.
-///
-/// Every layer here has data behind it (§2.7.1). The Response Teams, Hospital
-/// and Barangay Hall chips the dashboards used to show had none — tapping them
-/// only said "not in this build yet" — so they are left out until a source
-/// exists.
+/// The operational map layers every staff map draws (Master Context v10
+/// §2.4), in chip order: the fires, what a crew fights one with, then the
+/// rest. Every layer has data behind it (§2.7.1), and all of it covers Metro
+/// Manila since v2.0.4.
 ///
 /// Each layer's colour is its category's legend tone ([MapMarkerKind.tone]),
-/// the same as on the resident's map: incidents coral, risk zones red, water
+/// the same as on the citizen's map: incidents coral, risk zones red, water
 /// blue, shelters green.
 
 /// A map point. A risk zone also carries its drawn [area] (GeoJSON), when the
@@ -43,27 +40,35 @@ class OpsLayer {
   const OpsLayer(this.key, this.label, this.kind, this.load);
 
   final String key;
+
+  /// The chip's word: short, as over a map it must be.
   final String label;
 
-  /// The marker this layer's points wear, and so its legend tone. Null for
-  /// the stations, which are plain dots in a neutral tone: they are neither
-  /// a hazard nor a resource the legend colours.
-  final MapMarkerKind? kind;
+  /// The marker this layer's points wear, and so its legend tone.
+  final MapMarkerKind kind;
 
-  /// Null for the incident layer, which each dashboard draws itself.
+  /// Null for the fires and the barangay borders, which each map draws
+  /// itself.
   final Future<List<OpsPoint>> Function()? load;
 
-  /// The layer's colour on its chip and its points.
-  Color colour(AppPalette pal) => kind?.tone(pal) ?? pal.textSoft;
+  /// The water source [p] is; null on a layer of anything else.
+  WaterSource? sourceOf(OpsPoint p) {
+    final water = WaterKind.ofLayer(key);
+    final row = p.row;
+    return water == null || row == null ? null : WaterSource.from(water, row);
+  }
 
-  /// The same as words and on a row's plate ([MapMarkerKind.ink]).
-  Color ink(AppPalette pal) => kind?.ink(pal) ?? pal.textSoft;
+  /// What [p] is drawn as: a shelter with no roof has a marker of its own.
+  MapMarkerKind kindOf(OpsPoint p) {
+    final row = p.row;
+    return key == 'evac' && row != null ? MapMarkerKind.ofShelter(row) : kind;
+  }
 }
 
 List<OpsPoint> _points(
-  List<dynamic> rows,
-  String latKey,
-  String lngKey, {
+  Iterable<dynamic> rows, {
+  String latKey = 'latitude',
+  String lngKey = 'longitude',
   String? areaKey,
 }) => [
   for (final r in rows.cast<Map<String, dynamic>>())
@@ -77,115 +82,96 @@ List<OpsPoint> _points(
 ];
 
 /// The layers, in chip order. 'incidents' is first and has no loader.
-List<OpsLayer> opsLayers(ApiClient api) => [
-  const OpsLayer('incidents', 'Incidents', MapMarkerKind.incident, null),
-  OpsLayer('evac', 'Evacuation Sites', MapMarkerKind.shelter, () async {
-    final rows = (await api.getEvacuationSites()).cast<Map<String, dynamic>>();
-    return [
-      for (final r in rows)
-        if (r['latitude'] != null && r['longitude'] != null)
-          OpsPoint(
-            LatLng(
-              (r['latitude'] as num).toDouble(),
-              (r['longitude'] as num).toDouble(),
-            ),
-            name: r['name'] as String?,
-            row: r,
-          ),
-    ];
-  }),
-  OpsLayer(
-    'risk',
-    'Risk Areas',
-    MapMarkerKind.risk,
-    () async => _points(
-      await api.getRiskZones(),
-      'centroid_lat',
-      'centroid_lng',
-      areaKey: 'area_geojson',
-    ),
-  ),
-  OpsLayer(
-    'hydrants',
-    'Fire Hydrants',
-    MapMarkerKind.hydrant,
-    () async => _points(await api.getHydrants(), 'latitude', 'longitude'),
-  ),
-  OpsLayer(
-    'water',
-    'Bodies of Water',
-    MapMarkerKind.water,
-    () async => _points(await api.getBodiesOfWater(), 'latitude', 'longitude'),
-  ),
-  OpsLayer(
-    'cisterns',
-    'Cisterns',
-    MapMarkerKind.cistern,
-    () async =>
-        _points(await api.getUndergroundCisterns(), 'latitude', 'longitude'),
-  ),
-  // The barangay layer (v1.12.57): drawn by each map ([BarangayLayer]) from
-  // GET /map/barangays, not as points.
-  const OpsLayer('fireRisk', 'High fire risk', MapMarkerKind.risk, null),
-  const OpsLayer('barangays', 'Barangays', MapMarkerKind.barangay, null),
-  // Static reference lists held in the app — there is no station GIS table.
-  OpsLayer(
-    'fire',
-    'Fire Department',
-    null,
-    () async => [for (final f in kFireStations) OpsPoint(LatLng(f.lat, f.lng))],
-  ),
-  OpsLayer(
-    'police',
-    'Police Department',
-    MapMarkerKind.police,
-    () async => [
-      for (final f in kPoliceStations) OpsPoint(LatLng(f.lat, f.lng)),
-    ],
-  ),
-];
-
-/// The marker for one GIS point: the layer's map marker (04 · Map marker); a
-/// station without a marker kind is a small dot in the layer's tone. [onTap]
-/// opens what the point is (a water source's sheet, v1.12.55).
-Marker opsMarker(
-  AppPalette pal,
-  OpsLayer layer,
-  OpsPoint p, {
-  VoidCallback? onTap,
-}) {
-  final kind = layer.kind;
-  if (kind != null) {
-    return Marker(
-      point: p.point,
-      width: MapMarker.target,
-      height: MapMarker.target,
-      child: MapMarker(
-        kind: kind,
-        label: p.name ?? (p.row?['code'] as String?) ?? t(layer.label),
-        // A hydrant unchecked for 6 months is gray (v1.12.58).
-        muted: kind == MapMarkerKind.hydrant && p.row?['verified'] != true,
-        onTap: onTap,
-      ),
-    );
+List<OpsLayer> opsLayers(ApiClient api) {
+  // Stations and hospitals come in one answer, which their three layers
+  // share; one that failed is asked for again.
+  Future<List<dynamic>>? facilities;
+  Future<List<OpsPoint>> placesOf(FacilityKind kind) async {
+    final asked = facilities ??= api.getFacilities();
+    try {
+      final rows = (await asked).cast<Map<String, dynamic>>();
+      return _points(rows.where(kind.holds));
+    } catch (_) {
+      if (identical(facilities, asked)) facilities = null;
+      rethrow;
+    }
   }
-  final tone = layer.colour(pal);
-  return Marker(
-    point: p.point,
-    width: 16,
-    height: 16,
-    child: Semantics(
-      label: layer.label,
-      child: Container(
-        decoration: BoxDecoration(
-          color: tone,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.6),
-            width: 1.5,
-          ),
-        ),
+
+  return [
+    const OpsLayer('incidents', 'Fires', MapMarkerKind.incident, null),
+    OpsLayer(
+      'hydrants',
+      'Hydrants',
+      MapMarkerKind.hydrant,
+      () async => _points(await api.getHydrants()),
+    ),
+    OpsLayer(
+      'evac',
+      'Shelters',
+      MapMarkerKind.shelter,
+      () async => _points(await api.getEvacuationSites()),
+    ),
+    OpsLayer(
+      'water',
+      'Water',
+      MapMarkerKind.water,
+      () async => _points(await api.getBodiesOfWater()),
+    ),
+    OpsLayer(
+      'cisterns',
+      'Cisterns',
+      MapMarkerKind.cistern,
+      () async => _points(await api.getUndergroundCisterns()),
+    ),
+    // The zones Admins draw. The barangays at High risk are in the same
+    // layer, drawn by each map ([BarangayLayer]).
+    OpsLayer(
+      kRiskLayer,
+      'Risk zones',
+      MapMarkerKind.risk,
+      () async => _points(
+        await api.getRiskZones(),
+        latKey: 'centroid_lat',
+        lngKey: 'centroid_lng',
+        areaKey: 'area_geojson',
       ),
+    ),
+    const OpsLayer(kBarangaysLayer, 'Barangays', MapMarkerKind.barangay, null),
+    for (final (kind, label) in const [
+      (FacilityKind.fire, 'Fire stations'),
+      (FacilityKind.police, 'Police stations'),
+      (FacilityKind.hospital, 'Hospitals'),
+    ])
+      OpsLayer(kind.layerKey, label, kind.marker, () => placesOf(kind)),
+  ];
+}
+
+/// The marker for one point of [layer]. [onTap] opens what it is (a water
+/// source's sheet, v1.12.55).
+PlaceMarker opsMarker(OpsLayer layer, OpsPoint p, {VoidCallback? onTap}) {
+  final source = layer.sourceOf(p);
+  if (source != null) return waterMarker(source, onTap: onTap);
+  return PlaceMarker(
+    point: p.point,
+    marker: MapMarker(
+      kind: layer.kindOf(p),
+      label: p.name ?? t(layer.label),
+      onTap: onTap,
     ),
   );
 }
+
+/// A water source on a staff map: a hydrant or cistern is gray until someone
+/// checks it, then blue with a check or red with a slash (v2.0.4); a body of
+/// water is blue.
+PlaceMarker waterMarker(WaterSource source, {VoidCallback? onTap}) =>
+    PlaceMarker(
+      point: source.point,
+      marker: MapMarker(
+        kind: source.kind.marker,
+        label: [?source.name ?? source.code, source.stateWord].join(', '),
+        muted: source.status == WaterStatus.unverified,
+        works: source.works,
+        onTap: onTap,
+      ),
+    );

@@ -229,8 +229,8 @@ class _HomeScreenState extends State<HomeScreen>
                   const SizedBox(height: 12),
                   Text(
                     t(
-                      'Hold the dial for 2 seconds to start your report. '
-                      'Nothing is sent until you tap Send.',
+                      'Hold for 2 seconds to start. Nothing is sent until you '
+                      'tap Send.',
                     ),
                     textAlign: TextAlign.center,
                     style: context.type.body,
@@ -421,8 +421,8 @@ class _HomeScreenState extends State<HomeScreen>
       tone: AlertTone.danger,
       icon: AppIcons.warning,
       body: t(
-        'Only for real emergencies. Every false alert takes a truck away '
-        'from someone who needs it.',
+        'Only for real emergencies. A false alert takes a truck from someone '
+        'who needs it.',
       ),
     );
   }

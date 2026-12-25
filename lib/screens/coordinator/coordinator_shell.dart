@@ -55,6 +55,12 @@ class CoordinatorShell extends StatefulWidget {
 
   static CoordinatorShellState? _mounted;
 
+  /// Whether the mounted shell has a fire to decide on or under way.
+  static bool get fireWaiting {
+    final feed = _mounted?.feed;
+    return feed != null && (feed.toDecide.isNotEmpty || feed.active.isNotEmpty);
+  }
+
   /// Bring the mounted shell to LIVE on [areaId], closing anything pushed
   /// over it; with [route], the road there opens over it. False when no
   /// coordinator shell is showing.

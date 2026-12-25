@@ -199,7 +199,7 @@ void main() {
       await pump(tester);
       await moveTo(tester, at(600, east: 200));
       expect(
-        find.text('You are off the route. We will find you a new one.'),
+        find.text('You are off the route. Finding a new one.'),
         findsOneWidget,
       );
     });

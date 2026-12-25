@@ -256,6 +256,9 @@ abstract final class AppIcons {
     fontFamily: _family,
   );
 
+  /// Material Symbols "local_hospital".
+  static const IconData localHospital = IconData(0xe548, fontFamily: _family);
+
   /// Material Symbols "local_police".
   static const IconData localPolice = IconData(0xef56, fontFamily: _family);
 
@@ -386,6 +389,15 @@ abstract final class AppIcons {
   /// Material Symbols "smartphone".
   static const IconData smartphone = IconData(0xe0d4, fontFamily: _family);
 
+  /// Material Symbols "sports_basketball".
+  static const IconData sportsBasketball = IconData(
+    0xea26,
+    fontFamily: _family,
+  );
+
+  /// Material Symbols "star".
+  static const IconData star = IconData(0xe838, fontFamily: _family);
+
   /// Material Symbols "straight".
   static const IconData straight = IconData(0xeb95, fontFamily: _family);
 
@@ -439,6 +451,9 @@ abstract final class AppIcons {
 
   /// Material Symbols "volume_up".
   static const IconData volumeUp = IconData(0xe050, fontFamily: _family);
+
+  /// Material Symbols "warehouse".
+  static const IconData warehouse = IconData(0xebb8, fontFamily: _family);
 
   /// Material Symbols "warning".
   static const IconData warning = IconData(0xe002, fontFamily: _family);

@@ -42,7 +42,6 @@ class _Gallery extends StatefulWidget {
 
 class _GalleryState extends State<_Gallery> {
   FireClassification? _fire;
-  int _water = 60;
   SafetyAnswer? _answer;
   int _pitch = kLaunchPitch;
   String? _last;
@@ -115,15 +114,6 @@ class _GalleryState extends State<_Gallery> {
             ),
             const SizedBox(height: 12),
             FieldActions(fireType: _fire, onRequest: _request),
-            gap,
-            const SectionHeader('Water level (C19c)'),
-            const SizedBox(height: 12),
-            WaterLevelSlider(
-              pct: _water,
-              onChanged: (v) => setState(() => _water = v),
-            ),
-            const SizedBox(height: 12),
-            WaterLevelBar(pct: _water),
             gap,
             const SectionHeader('A citizen nearby (Citizen 11)'),
             const SizedBox(height: 12),

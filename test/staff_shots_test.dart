@@ -31,6 +31,7 @@ import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
 import 'drawing_words.dart';
 import 'real_font.dart';
+import 'risk_rows.dart';
 
 /// A location service at Pasay City centre that never moves.
 class _StillGeo extends GeolocatorPlatform {
@@ -277,6 +278,7 @@ void main() {
     Future<http.Response> Function()? runsList,
     List<Map<String, dynamic>> requests = const [],
     List<Map<String, dynamic>>? hydrants,
+    List<Map<String, dynamic>> barangays = const [],
   }) {
     final known = areas ?? incidents();
     // On-scene requests (server v1.12.56): a new one joins the list.
@@ -308,7 +310,7 @@ void main() {
         }
         if (p.endsWith('/water-readings')) {
           return http.Response(
-            jsonEncode({'id': 'w1', 'level_pct': 50}),
+            jsonEncode({'id': 'w1', 'worked': true}),
             201,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -355,6 +357,7 @@ void main() {
           return json(known[p.split('/')[2]] ?? {});
         }
         if (p.contains('unread-count')) return json({'count': 1});
+        if (p == '/map/barangays') return json(barangays);
         // Figma RES-11's "Around you": a hydrant 120 m north of the phone,
         // the covered court 340 m east.
         if (p == '/map/hydrants') {
@@ -700,6 +703,19 @@ void main() {
         light: light,
       );
     });
+    testWidgets('r11r field map with a risk estimate ($mode)', skip: skip, (
+      tester,
+    ) async {
+      LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);
+      addTearDown(() => LivePosition.instance.here.value = null);
+      await shoot(
+        tester,
+        'r11r_field_map_risk',
+        (c) => ResponderShell(me: responder, api: c, startOn: ResponderTab.map),
+        client: api(barangays: riskRows),
+        light: light,
+      );
+    });
     // Figma RES-20: the staff report, from the field map's Report a fire.
     testWidgets('r20 staff report ($mode)', skip: skip, (tester) async {
       LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);
@@ -811,6 +827,7 @@ void main() {
         'latitude': 14.53830,
         'longitude': 121.0016,
         'effective_status': 'operational',
+        'verified': true,
       },
       {
         'id': 'h2',
@@ -818,7 +835,8 @@ void main() {
         'name': 'Libertad hydrant',
         'latitude': 14.5395,
         'longitude': 121.0031,
-        'effective_status': 'low_pressure',
+        'effective_status': 'unknown',
+        'verified': false,
       },
     ];
     Future<void> toTile(WidgetTester tester) async {
@@ -944,10 +962,10 @@ void main() {
         },
       );
     });
-    testWidgets('r18l water level ($mode)', skip: skip, (tester) async {
+    testWidgets('r18l did it work ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
-        'r18l_level',
+        'r18l_did_it_work',
         (c) => brief(c, 'a3'),
         client: api(
           areas: runs(),

@@ -243,8 +243,7 @@ void main() {
       expect(sent, isEmpty);
       expect(
         find.text(
-          "Temporary email addresses can't be used. Use an email that will "
-          'last, like your Gmail.',
+          "Temporary email addresses can't be used. Use your own, like Gmail.",
         ),
         findsOneWidget,
       );

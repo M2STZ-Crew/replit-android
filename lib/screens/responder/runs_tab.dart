@@ -309,9 +309,7 @@ class _RunsTabState extends State<RunsTab> {
   };
 
   Widget _footer(BuildContext context) => Text(
-    t(
-      'Every status you set is kept in the audit log with your role and agency at the time.',
-    ),
+    t('Every status you set stays in the audit log.'),
     style: context.type.meta.copyWith(color: context.pal.label),
   );
 }

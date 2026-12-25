@@ -183,7 +183,7 @@ void main() {
       await fill(tester);
       await tester.pump(ApiClient.signInTimeout);
       await tester.pump();
-      expect(find.textContaining('did not answer in time'), findsOneWidget);
+      expect(find.textContaining('RepLiT did not answer'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.text('SIGN IN'), findsOneWidget, reason: 'it can be retried');
     });

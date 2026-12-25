@@ -173,10 +173,7 @@ class _IncidentRecordScreenState extends State<IncidentRecordScreen> {
 
   List<Widget> _record(Ciar ciar) => [
     InlineAlert(
-      body: t(
-        'Read only. Corrections are added by your Admin as audit entries; the '
-        'CIAR never changes.',
-      ),
+      body: t('Read only. Your Admin adds corrections in the audit log.'),
     ),
     for (final c in ciar.corrections) ...[
       const SizedBox(height: 16),

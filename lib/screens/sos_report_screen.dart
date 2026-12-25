@@ -292,10 +292,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
       final navigator = Navigator.of(context);
       ScaffoldMessenger.of(context).toast(
         data['acknowledged'] == true
-            ? t(
-                'Reported, and acknowledged for your organization. Staff '
-                'on duty were alerted.',
-              )
+            ? t('Reported and acknowledged. Staff on duty were alerted.')
             : t('Reported. Staff on duty were alerted.'),
         ToastTone.success,
       );
@@ -472,8 +469,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
                   if (_waitingForFix) ...[
                     Text(
                       t(
-                        'Pinpointing your location — your report sends the '
-                        'moment it is found.',
+                        'Finding your location. Your report sends right after.',
                       ),
                       textAlign: TextAlign.center,
                       style: context.type.caption.copyWith(

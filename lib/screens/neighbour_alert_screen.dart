@@ -249,19 +249,8 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     ].join(' · ');
   }
 
-  String get _footnote {
-    final street = _streetName;
-    return street == null
-        ? t(
-            'Ignore stops alerts for this fire. Report opens the camera so '
-            'your photo and location join this fire.',
-          )
-        : t(
-            'Ignore stops alerts for this fire. Report opens the camera so '
-            'your photo and location join the fire near {street}.',
-            {'street': street},
-          );
-  }
+  String get _footnote =>
+      t('Report opens the camera. Ignore stops alerts for this fire.');
 
   void _yes() {
     // Best-effort: the photo report that follows is the real answer, and
@@ -288,10 +277,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
       if (!mounted) return;
       setState(() => _sending = false);
       messenger.toast(
-        t(
-          'Your answer did not reach RepLiT, so you may be asked again. '
-          'Check your connection and try once more.',
-        ),
+        t('Your answer did not reach RepLiT. Check your signal and try again.'),
         ToastTone.error,
       );
       return;

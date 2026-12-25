@@ -354,10 +354,7 @@ void main() {
       await tester.tap(find.text('ACCEPT'));
       await settle(tester);
       expect(find.text('Accept Area 1.2?'), findsOneWidget);
-      expect(
-        find.textContaining('Fire and Medical see it at once.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('This acknowledges it for'), findsOneWidget);
       // The sheet's own Accept, not the action bar's under the scrim.
       await tester.tap(find.text('ACCEPT').last);
       await settle(tester);
@@ -890,8 +887,8 @@ void main() {
       );
       expect(
         find.text(
-          'These incidents asked for Police. Accepting acknowledges them for PNP '
-          'Pasay. Only a Fire Volunteer or BFP Coordinator can reject.',
+          'These incidents asked for Police. Only Fire Volunteer and BFP '
+          'coordinators can reject.',
         ),
         findsOneWidget,
       );
@@ -910,12 +907,7 @@ void main() {
       expect(find.text('REJECT THIS INCIDENT'), findsNothing);
       await tester.tap(find.text('ACCEPT'));
       await settle(tester);
-      expect(
-        find.textContaining(
-          'Accepting acknowledges the fire at Area 1.2 for PNP Pasay.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('This acknowledges it for PNP Pasay.'), findsOneWidget);
       expect(find.text('I am going too'), findsNothing);
       await tester.tap(find.text('ACCEPT').last);
       await settle(tester);
@@ -941,12 +933,12 @@ void main() {
       );
       expect(find.text('ROUTE TO THE FIRE'), findsOneWidget);
       await tester.dragUntilVisible(
-        find.textContaining('You follow this incident here'),
+        find.textContaining('You can follow this incident'),
         find.byType(ListView).last,
         const Offset(0, -200),
       );
       expect(
-        find.textContaining('You follow this incident here'),
+        find.textContaining('You can follow this incident'),
         findsOneWidget,
       );
       await done(tester);
@@ -997,7 +989,7 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('Fire codes are pressed by Fire Volunteer and BFP'),
+        find.textContaining('BFP Coordinators press the fire codes'),
         findsOneWidget,
       );
       await tester.tap(find.text('Water supply established'));
@@ -1191,13 +1183,6 @@ void main() {
             me: {...me, 'agency_type': agency},
           ),
         );
-        // The note stands under the title, not at the end.
-        expect(
-          find.text(
-            'The server enforces these rules. This screen only mirrors them.',
-          ),
-          findsOneWidget,
-        );
         final shown = tester.widget<CapabilitiesScreen>(
           find.byType(CapabilitiesScreen),
         );
@@ -1210,14 +1195,13 @@ void main() {
       const accounts = 'Create Responder accounts';
       const level = 'Set the alarm level';
       const reject = 'Reject an incident';
-      const hydrant = 'Set a hydrant’s status';
+      const hydrant = 'Check hydrants and cisterns';
       final (volunteerCan, volunteerCannot) = await lists('fire_volunteer');
       expect(
         volunteerCan,
         containsAll([
           reject,
           'Request water, equipment, backup or escalation',
-          'Update water levels',
           hydrant,
           accounts,
         ]),

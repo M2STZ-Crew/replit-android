@@ -254,12 +254,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                         })
                       : widget.gate
                       ? t(
-                          'We will send a 6-digit code to your phone by text. '
-                          'You need to do this once before you can use RepLiT.',
+                          "We'll text you a 6-digit code. You do this only "
+                          "once.",
                         )
                       : t(
-                          'We will send a 6-digit code to your phone by text. '
-                          'It adds 40% to your trust level.',
+                          "We'll text you a 6-digit code. It adds 40% to your "
+                          "trust level.",
                         ),
                   style: TextStyle(
                     color: context.pal.muted,
@@ -397,9 +397,9 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
           Expanded(
             child: Text(
               t(
-                'We use your number to check that you are a real person, and to '
-                'contact you about your reports. We never ask for this code by '
-                'call or chat. Do not share it.',
+                'We use your number to check you are a real person and to '
+                'contact you about your reports. Never share this code: we '
+                'never ask for it.',
               ),
               style: context.type.meta.copyWith(
                 height: 16 / 11,

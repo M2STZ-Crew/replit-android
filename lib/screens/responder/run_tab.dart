@@ -43,7 +43,8 @@ class RunTab extends StatelessWidget {
                       tone: context.pal.accentInk,
                       title: t('No run'),
                       body: t(
-                        'When you tap I am going on an incident, your run is here: the way there, your crew, and what happens next.',
+                        'Tap I am going on an incident, and your run shows '
+                        'here.',
                       ),
                       action: AppButton.secondary(
                         t('Open duty'),
@@ -67,6 +68,7 @@ class RunTab extends StatelessWidget {
           tracker: feed.tracker,
           embedded: true,
           onBackToDuty: shell.backToDuty,
+          moreWaiting: () => feed.needsUnit.isNotEmpty,
         );
       },
     );

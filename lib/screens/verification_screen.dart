@@ -84,12 +84,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
   }
 
   Future<void> _openNationalId() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) =>
-            NationalIdScreen(percent: _loaded ? _state.percent : null),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const NationalIdScreen()));
     // Sent, or not: either way, where it stands now.
     _load();
   }
@@ -111,8 +108,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
               const SizedBox(height: 12),
               Text(
                 t(
-                  'Verification never blocks a report. It tells responders how '
-                  'much weight to give what you send.',
+                  'It tells responders how far to trust your reports. You can '
+                  'report without it.',
                 ),
                 style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
@@ -146,9 +143,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
               const SizedBox(height: 20),
               Text(
                 t(
-                  'Documents are held privately, used only to confirm who you '
-                  'are, and deleted after review. A National ID is checked by an '
-                  "administrator on PSA's PhilSys Check before its 50% applies.",
+                  "Documents are held privately, used only to confirm who you "
+                  "are, and deleted after review. An admin checks a National "
+                  "ID on PSA's PhilSys Check.",
                 ),
                 style: context.type.caption,
               ),

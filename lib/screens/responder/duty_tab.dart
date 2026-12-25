@@ -175,11 +175,9 @@ class DutyTab extends StatelessWidget {
   /// says "once your Coordinator or Admin has acknowledged the incident", but a
   /// responder may go at once, and going acknowledges it (v2.0.3).
   Widget _rule(BuildContext context) => Text(
-    t(
-      'Only incidents whose reporters asked for {agency} appear here. You can '
-      'go at once: I am going also acknowledges an incident nobody has yet.',
-      {'agency': agencyLabel(feed.agency)},
-    ),
+    t('Only incidents that asked for {agency} appear here.', {
+      'agency': agencyLabel(feed.agency),
+    }),
     style: context.type.detail.copyWith(color: context.pal.label),
   );
 
@@ -188,20 +186,14 @@ class DutyTab extends StatelessWidget {
       return InlineAlert(
         tone: AlertTone.success,
         title: t('Location sharing is on'),
-        body: t(
-          'Command sees where you are while you are on {value}. It stops when the Captain marks fire out.',
-          {'value': run?.name ?? t('your run')},
-        ),
+        body: t('Command sees where you are until the Captain marks fire out.'),
         action: t('Open run'),
         onAction: () => shell.show(ResponderTab.run),
       );
     }
     return InlineAlert(
       title: t('Location sharing is off'),
-      body: t(
-        'It starts when you tap I am going and stops when the Captain marks '
-        'fire out.',
-      ),
+      body: t('Starts when you tap I am going. Stops at fire out.'),
     );
   }
 
@@ -265,7 +257,7 @@ class _NothingWaiting extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             t(
-              'When an incident asks for {agencyLabel} it arrives here with an alert sound. You can leave this screen.',
+              'Incidents that ask for {agencyLabel} arrive here with a sound.',
               {'agencyLabel': agencyLabel(agency)},
             ),
             textAlign: TextAlign.center,

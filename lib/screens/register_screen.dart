@@ -82,8 +82,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!looksLikeName(first) || !looksLikeName(last)) {
       return _error(
         t(
-          'Use letters for your name. Spaces, periods, apostrophes and '
-          'hyphens are fine; numbers and emoji are not.',
+          'Use letters only. Spaces, periods, apostrophes and hyphens are '
+          'fine.',
         ),
       );
     }
@@ -148,10 +148,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _error(e.message);
     } catch (_) {
       _error(
-        t(
-          'No internet connection. Turn on mobile data or Wi-Fi, then try '
-          'again. Hotlines work without internet.',
-        ),
+        t('No internet. Turn on mobile data or Wi-Fi. Hotlines still work.'),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -213,13 +210,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     Text(
       PhoneNumbers.open
           ? t(
-              'We will text a code to your mobile number to check it '
-              'is yours. You sign in with it from then on.',
+              "We'll text a code to this number. You sign in with it from "
+              "then on.",
             )
-          : t(
-              'Just the basics for now. Your number and ID can wait — reports '
-              'work either way.',
-            ),
+          : t('Your number and ID can wait.'),
       style: context.type.body,
     ),
     const SizedBox(height: 48),

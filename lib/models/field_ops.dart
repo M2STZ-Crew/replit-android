@@ -1,13 +1,13 @@
 /// The presentation models for the PRD v13 field operations that the pass 6
 /// design draws (REPLIT (MAIN) 04 · V13 field operations): fire type on
 /// arrival, the decline report, on-scene requests, the neighbourhood safety
-/// answers, citizen fire-out votes, the CIAR's state and water levels.
+/// answers, citizen fire-out votes and the CIAR's state.
 ///
 /// None of these is sent anywhere by this file. Every one has its endpoint:
 /// the roll call and the fire-out vote since backend v1.12.55, declining,
-/// on-scene requests and water levels since v1.12.56, the CIAR since v1.12.57
-/// (models/ciar.dart). The widgets built on these models take a callback for
-/// every act, so whoever wires an endpoint owns the call and its result; see
+/// on-scene requests since v1.12.56, the CIAR since v1.12.57 (models/ciar.dart).
+/// The widgets built on these models take a callback for every act, so whoever
+/// wires an endpoint owns the call and its result; see
 /// docs/FRONTEND_INTEGRATION_HANDOFF.md.
 library;
 
@@ -409,22 +409,6 @@ class SafetyRollCall {
 /// Where the CIAR is (PRD v13 §4.8): waiting for every team's report, being
 /// written, stopped, or locked. There is no regenerate: it is immutable.
 enum CiarState { waiting, generating, failed, ready }
-
-/// Water levels move in 5 % steps from 0 to 100 (PRD v13 §4.9.6).
-abstract final class WaterLevel {
-  static const int step = 5;
-
-  static bool isValid(int pct) => pct >= 0 && pct <= 100 && pct % step == 0;
-
-  /// The nearest valid level.
-  static int snap(num pct) => ((pct.clamp(0, 100) / step).round() * step);
-
-  /// 0 % marks the source as not usable.
-  static bool usable(int pct) => pct > 0;
-
-  /// 5–25 % is low.
-  static bool low(int pct) => pct > 0 && pct <= 25;
-}
 
 /// One resident near a fire who answered "I need help" (backend v1.12.55,
 /// `GET /incidents/{id}/roll-call`): who, how to reach them, where and when.

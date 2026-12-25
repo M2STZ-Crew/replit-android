@@ -51,10 +51,8 @@ Future<bool> offerPostIncidentReport(
           eyebrow: t('Fire out recorded'),
           title: t('File the report now?'),
           body: t(
-            'What you saw, the water, the backup, the truck and the crew — '
-            'while it is fresh in mind. The incident closes once the CIAR is '
-            'written from it. The report also waits in the queue, under To '
-            'file.',
+            'File it while it is fresh in mind. It also waits in the queue, '
+            'under To file.',
           ),
         ),
         const SizedBox(height: 16),
@@ -342,8 +340,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
     });
   }
 
-  /// A source nobody recorded a level for at the fire: which one, then how
-  /// full it was.
+  /// A source nobody recorded at the fire: which one, then whether it worked.
   Future<void> _addWater() async {
     if (_findingWater) return;
     setState(() => _findingWater = true);
@@ -503,7 +500,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
         SheetTitles(
           eyebrow: t('Driver'),
           title: t('Who drove?'),
-          body: t('Whoever drove went, so they join the crew too.'),
+          body: t('Whoever drove joins the crew too.'),
         ),
         const SizedBox(height: 12),
         for (final m in _members)
@@ -530,8 +527,8 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
             eyebrow: t('Confirm · can\'t be undone'),
             title: t('Send the report?'),
             body: t(
-              'It is sent once and cannot be edited. If something in it turns '
-              'out wrong, your Admin puts a correction on record.',
+              'It is sent once and cannot be edited. Your Admin can add a '
+              'correction.',
             ),
           ),
           const SizedBox(height: 16),
@@ -769,8 +766,8 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
       InlineAlert(
         tone: AlertTone.warning,
         body: t(
-          'Send it once — there is no draft. After you send it, corrections '
-          'go through your Admin as audit entries.',
+          'There is no draft. After you send it, only your Admin can add '
+          'corrections.',
         ),
       ),
       ..._fireType(),
@@ -876,12 +873,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            t(
-              'In your own words. The CIAR keeps it alongside the facts above.',
-            ),
-            style: help,
-          ),
+          Text(t('In your own words.'), style: help),
         ],
       ),
       SectionHeader(t('False alarm'), meta: t('Only if there was no fire')),
@@ -996,7 +988,6 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
     final by = water.recordedBy?.trim() ?? '';
     final at = water.recordedAt;
     final who = by.isNotEmpty && by == _me ? t('you') : by;
-    final levels = water.levels;
     return ListRow(
       leading: IconPlate(water.kind.marker.glyph),
       title: water.name,
@@ -1005,7 +996,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
           : who.isEmpty
           ? t('Updated {time}', {'time': clockText(at)})
           : t('Updated by {name} {time}', {'name': who, 'time': clockText(at)}),
-      trailing: levels == null ? RowValue(t('Not known')) : RowValue(levels),
+      trailing: RowValue(WaterUsed.said(water.worked)),
       onTap: onTap,
     );
   }
@@ -1085,8 +1076,8 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
     body: _teamFailed
         ? t('Could not load your team. Check your connection.')
         : t(
-            'Your account is not in an organization yet, so there is nobody '
-            'to pick. Ask the admin to add you to your team.',
+            'Your account is not in an organization yet. Ask the admin to add '
+            'you to your team.',
           ),
     action: t('Try again'),
     onAction: _load,

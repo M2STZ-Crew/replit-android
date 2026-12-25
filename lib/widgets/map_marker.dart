@@ -9,21 +9,37 @@ import 'motion.dart';
 /// together, never by colour alone (REPLIT (MAIN) 04 · Map marker, pass 3).
 enum MapMarkerKind {
   incident(AppColors.markerIncident, AppIcons.localFireDepartment, 'Incident'),
-  police(AppColors.markerPolice, AppIcons.localPolice, 'Police'),
+
+  /// A building (v2.0.4): a flame is a live fire here, and a truck a unit on
+  /// its way.
+  fireStation(AppColors.markerStation, AppIcons.warehouse, 'Fire station'),
+  police(AppColors.markerPolice, AppIcons.localPolice, 'Police station'),
+  hospital(AppColors.markerMedical, AppIcons.localHospital, 'Hospital'),
   medical(AppColors.markerMedical, AppIcons.medicalServices, 'Medical'),
   barangay(AppColors.markerBarangay, AppIcons.accountBalance, 'Barangay'),
   hydrant(AppColors.markerWaterSurface, AppIcons.fireHydrant, 'Hydrant'),
   water(AppColors.markerWaterSurface, AppIcons.water, 'Water'),
   cistern(AppColors.markerWaterSurface, AppIcons.oilBarrel, 'Cistern'),
   shelter(AppColors.markerShelterSurface, AppIcons.house, 'Shelter'),
+
+  /// A basketball court or the like, open to the rain (v2.0.4).
+  openCourt(
+    AppColors.markerShelterSurface,
+    AppIcons.sportsBasketball,
+    'Shelter, no roof',
+  ),
   risk(AppColors.markerRisk, AppIcons.warning, 'Risk zone'),
   unit(AppColors.markerUnit, AppIcons.fireTruck, 'Unit'),
 
-  /// A resident near the fire who answered "I need help" (backend v1.12.55),
+  /// A citizen near the fire who answered "I need help" (backend v1.12.55),
   /// on the maps of the team going to it.
   help(AppColors.markerRisk, AppIcons.frontHand, 'Needs help');
 
   const MapMarkerKind(this.surface, this.glyph, this.noun);
+
+  /// An evacuation site's marker, as GET /map/evacuation-sites sends it.
+  factory MapMarkerKind.ofShelter(Map<String, dynamic> row) =>
+      row['has_roof'] == false ? openCourt : shelter;
 
   /// color/map/marker-surface-*: the 700 step of the category colour, so the
   /// white glyph on it measures 3.55–7.23 : 1.
@@ -39,7 +55,7 @@ enum MapMarkerKind {
   /// Incident is the fire's coral and a risk zone red, on every role's map.
   Color tone(AppPalette pal) => switch (this) {
     incident => pal.mapIncident,
-    shelter => pal.statusMark(pal.ok),
+    shelter || openCourt => pal.statusMark(pal.ok),
     _ => ink(pal),
   };
 
@@ -49,9 +65,10 @@ enum MapMarkerKind {
     incident => pal.accentInk,
     risk || help => pal.live,
     hydrant || water || cistern => pal.water,
-    shelter => pal.ok,
+    shelter || openCourt => pal.ok,
+    fireStation => pal.station,
     police => pal.police,
-    medical => pal.medical,
+    hospital || medical => pal.medical,
     barangay => pal.barangay,
     unit => pal.muted,
   };
@@ -66,6 +83,9 @@ enum MapMarkerKind {
 /// 40 px (radius 10, 2 px edge, 24 px glyph, 48 px plate), the edge outside
 /// the square and the plate as far again outside that. Whatever its size
 /// it answers taps over 48 × 48, so put it in a 48 px flutter_map Marker.
+///
+/// A hydrant or cistern also shows what a check on site found ([works],
+/// v2.0.4): a sign at its lower right, a check or a slash, beside the colour.
 class MapMarker extends StatelessWidget {
   const MapMarker({
     super.key,
@@ -75,6 +95,7 @@ class MapMarker extends StatelessWidget {
     this.live = false,
     this.dimmed = false,
     this.muted = false,
+    this.works,
     this.onTap,
   });
 
@@ -91,12 +112,23 @@ class MapMarker extends StatelessWidget {
   /// Still marks the place, at half strength (a shelter that is closed).
   final bool dimmed;
 
-  /// Gray in place of the category's colour (v1.12.58): a hydrant nobody
-  /// has checked on the ground in the last 6 months.
+  /// Gray in place of the category's colour (v1.12.58): a hydrant or cistern
+  /// nobody has checked on site in the last 6 months.
   final bool muted;
+
+  /// What that check found: true wears a check, false turns the marker red
+  /// with a slash. Null where there is nothing to say.
+  final bool? works;
 
   /// The gray a muted marker wears; the white glyph on it measures 4.8 : 1.
   static const Color mutedSurface = Color(0xFF6B7280);
+
+  /// The marker's colour.
+  Color get surface => works == false
+      ? AppColors.markerRisk
+      : muted
+      ? mutedSurface
+      : kind.surface;
 
   final VoidCallback? onTap;
 
@@ -111,7 +143,7 @@ class MapMarker extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: muted ? mutedSurface : kind.surface,
+        color: surface,
         borderRadius: BorderRadius.circular(selected ? 10 : 8),
         border: Border.all(
           color: Colors.white,
@@ -138,6 +170,25 @@ class MapMarker extends StatelessWidget {
           ),
         ),
         square,
+        if (works case final works?)
+          Positioned(
+            right: (target - size) / 2 - 5,
+            bottom: (target - size) / 2 - 5,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(1),
+                child: Icon(
+                  works ? AppIcons.checkCircle : AppIcons.block,
+                  size: 14,
+                  color: surface,
+                ),
+              ),
+            ),
+          ),
       ],
     );
     return Semantics(

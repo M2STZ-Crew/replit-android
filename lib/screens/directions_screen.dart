@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/api_client.dart';
+import '../api/water_near.dart';
 import '../location/live_position.dart';
 import '../location/responder_tracker.dart';
 import '../navigation/instructions.dart';
@@ -28,12 +29,14 @@ import '../widgets/map_glass.dart';
 import '../widgets/map_marker.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_tiles.dart';
+import '../widgets/ops_layers.dart' show waterMarker;
 import '../widgets/you_are_here.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../models/area_view.dart' show clockText;
+import '../models/water_source.dart';
 import '../widgets/alarm_status_banner.dart';
 import '../models/field_ops.dart' show ArrivalAnswers;
 import '../widgets/field_ops.dart' show ArrivalChoice, showArrivalSheet;
@@ -271,8 +274,8 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
   bool _arrivalHandled = false;
 
   /// Water layers drawn while driving (the Map layers button).
-  final Set<String> _water = {};
-  final Map<String, List<LatLng>> _waterPoints = {};
+  final Set<WaterKind> _water = {};
+  final Map<WaterKind, List<WaterSource>> _waterSources = {};
 
   bool get _toFire => widget.to == DirectionsTo.fire;
 
@@ -690,17 +693,10 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
                 MarkerLayer(
                   rotate: true,
                   markers: [
-                    for (final key in _water)
-                      for (final p in _waterPoints[key] ?? const <LatLng>[])
-                        Marker(
-                          point: p,
-                          width: MapMarker.target,
-                          height: MapMarker.target,
-                          child: MapMarker(
-                            kind: _waterKind(key),
-                            label: _waterKind(key).noun,
-                          ),
-                        ),
+                    for (final kind in _water)
+                      for (final s
+                          in _waterSources[kind] ?? const <WaterSource>[])
+                        waterMarker(s),
                     Marker(
                       point: _nav.destination,
                       width: MapMarker.target,
@@ -1018,10 +1014,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     if (route != null && route.approximate) {
       // Said plainly: this is a straight line, not a route. Someone going to
       // a fire or a shelter needs to know the difference.
-      return t(
-        'Direct line shown — live routing was unavailable. Follow main '
-        'roads toward the marker.',
-      );
+      return t('No live routing. Follow main roads toward the marker.');
     }
     if (_nav.weakSignal) {
       return t('Weak GPS signal — your position may be off by {m} m.', {
@@ -1029,7 +1022,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
       });
     }
     if (_nav.offRoute) {
-      return t('You are off the route. We will find you a new one.');
+      return t('You are off the route. Finding a new one.');
     }
     return null;
   }
@@ -1098,10 +1091,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
               eyebrowColour: context.pal.warn,
               title: _where.toUpperCase(),
               body: t(
-                'We cannot see where you are, so there is no route to draw. '
-                'Turn on location and allow RepLiT to use it, then try again. '
-                'The map shows where {place} is.',
-                {'place': _toFire ? fireAt(null) : widget.destName},
+                'Turn on location and allow RepLiT to use it, then try again.',
               ),
               compact: true,
               gap: 12,
@@ -1379,18 +1369,12 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     );
   }
 
-  static MapMarkerKind _waterKind(String key) => switch (key) {
-    'hydrants' => MapMarkerKind.hydrant,
-    'cisterns' => MapMarkerKind.cistern,
-    _ => MapMarkerKind.water,
-  };
-
   /// Map layers: the water a crew may need on arrival.
   Future<void> _pickLayers() async {
     final layers = [
-      ('hydrants', t('Hydrants')),
-      ('water', t('Bodies of water')),
-      ('cisterns', t('Underground cisterns')),
+      (WaterKind.hydrant, t('Hydrants')),
+      (WaterKind.water, t('Bodies of water')),
+      (WaterKind.cistern, t('Underground cisterns')),
     ];
     await showFrameSheet<void>(
       context,
@@ -1403,15 +1387,15 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
               body: t('Show where a crew can draw water near the route.'),
             ),
             const SizedBox(height: 16),
-            for (final (key, label) in layers) ...[
+            for (final (kind, label) in layers) ...[
               ListRow(
                 title: label,
-                leading: IconPlate(_waterKind(key).glyph),
+                leading: IconPlate(kind.marker.glyph),
                 trailing: AppSwitch(
-                  value: _water.contains(key),
-                  onChanged: (_) => set(() => _toggleWater(key)),
+                  value: _water.contains(kind),
+                  onChanged: (_) => set(() => _toggleWater(kind)),
                 ),
-                onTap: () => set(() => _toggleWater(key)),
+                onTap: () => set(() => _toggleWater(kind)),
               ),
               const SizedBox(height: 8),
             ],
@@ -1421,35 +1405,22 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     );
   }
 
-  void _toggleWater(String key) {
+  void _toggleWater(WaterKind kind) {
     setState(() {
-      if (!_water.remove(key)) _water.add(key);
+      if (!_water.remove(kind)) _water.add(kind);
     });
-    if (_water.contains(key) && !_waterPoints.containsKey(key)) {
-      unawaited(_loadWater(key));
+    if (_water.contains(kind) && !_waterSources.containsKey(kind)) {
+      unawaited(_loadWater(kind));
     }
   }
 
-  Future<void> _loadWater(String key) async {
-    final api = ApiClient();
+  Future<void> _loadWater(WaterKind kind) async {
     try {
-      final rows = await switch (key) {
-        'hydrants' => api.getHydrants(),
-        'cisterns' => api.getUndergroundCisterns(),
-        _ => api.getBodiesOfWater(),
-      };
-      final points = [
-        for (final r in rows.cast<Map<String, dynamic>>())
-          if (r['latitude'] != null && r['longitude'] != null)
-            LatLng(
-              (r['latitude'] as num).toDouble(),
-              (r['longitude'] as num).toDouble(),
-            ),
-      ];
-      if (mounted) setState(() => _waterPoints[key] = points);
+      final sources = await waterSourcesOf(ApiClient(), kind);
+      if (mounted) setState(() => _waterSources[kind] = sources);
     } catch (_) {
       if (mounted) {
-        setState(() => _water.remove(key));
+        setState(() => _water.remove(kind));
         ScaffoldMessenger.of(
           context,
         ).toast(t('Could not load that layer.'), ToastTone.error);
@@ -1728,7 +1699,8 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     glass: glass,
     title: t("Couldn't load a route"),
     body: t(
-      'The fire\'s pin and your position are still live. Try again or drive there by sight.',
+      'The map still shows the fire and you. Try again, or drive there by '
+      'sight.',
     ),
     action: t('Try again'),
     onAction: () => unawaited(_nav.retry()),

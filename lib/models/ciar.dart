@@ -310,6 +310,8 @@ const List<String> kCiarWords = [
   'Deleted the alarm request',
   'Asked for help on scene',
   'Answered a request',
+  'Used a water source',
+  // Before v1.12.60.
   'Recorded a water level',
 ];
 

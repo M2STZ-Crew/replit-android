@@ -269,8 +269,8 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
             _step = _Step.sent;
             _spent = true;
             _error = t(
-              'That is all the links we can send today. Use the newest email '
-              'we sent, or ask for another tomorrow.',
+              'No more links today. Use the newest email, or ask again '
+              'tomorrow.',
             );
           });
           _startWatching();
@@ -319,10 +319,9 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
   };
 
   String get _body => switch (_step) {
-    _Step.ask => t(
-      "We'll email a link to {email}. Opening it confirms the address.",
-      {'email': _shown},
-    ),
+    _Step.ask => t("We'll email a link to {email}. Open it to confirm.", {
+      'email': _shown,
+    }),
     _Step.sending => t('Sending a link to {email}…', {'email': _shown}),
     _Step.sent when _gmail => t(
       'We sent a link to {email}. Open it in Gmail and tap Verify my email. '
@@ -334,7 +333,7 @@ class _EmailLinkSheetState extends State<EmailLinkSheet>
       'works for 24 hours.',
       {'email': _shown},
     ),
-    _Step.confirmed => t('{email} is confirmed. Thank you!', {'email': _shown}),
+    _Step.confirmed => t('{email} is confirmed.', {'email': _shown}),
   };
 
   Widget _button() {

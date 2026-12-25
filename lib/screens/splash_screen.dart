@@ -242,10 +242,7 @@ class _SplashScreenState extends State<SplashScreen>
           Semantics(
             liveRegion: true,
             child: Text(
-              t(
-                'Still connecting. RepLiT can take up to a minute to wake '
-                'after a quiet spell.',
-              ),
+              t('Still connecting. This can take up to a minute.'),
               textAlign: TextAlign.center,
               style: context.type.caption.copyWith(color: context.pal.label),
             ),

@@ -146,13 +146,10 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
           'pressed_by_name': saved['pressed_by_name'],
           'id': saved['id'],
         });
-        _recorded = t(
-          '{code_number} recorded at {clockText}. Every code press is kept in the audit log.',
-          {
-            'code_number': code['code_number'],
-            'clockText': clockText(DateTime.now()),
-          },
-        );
+        _recorded = t('{code_number} recorded at {clockText}.', {
+          'code_number': code['code_number'],
+          'clockText': clockText(DateTime.now()),
+        });
       });
       _showRecorded();
     } on ApiException catch (e) {
@@ -197,7 +194,8 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
         eyebrow: widget.area.name,
         title: t('Fire codes'),
         body: t(
-          'Pressing a code records an event on this incident. It does not change the incident\'s status.',
+          "Pressing a code records it on this incident. It does not change "
+          "the incident's status.",
         ),
       ),
       children: [
@@ -205,10 +203,7 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
           InlineAlert(
             body:
                 widget.readOnlyNote ??
-                t(
-                  'Fire codes are pressed by Fire Volunteer and BFP '
-                  'Coordinators. You can see each one here.',
-                ),
+                t('Fire Volunteer and BFP Coordinators press the fire codes.'),
           )
         else if (_refused case final refused?)
           InlineAlert(
@@ -225,9 +220,7 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
           )
         else if (someClosed)
           InlineAlert(
-            body: t(
-              'You can press the codes your team may send on this fire. The rest are here to read.',
-            ),
+            body: t('You can press only the codes your team may send.'),
           ),
         if (!presses || _refused != null || _recorded != null || someClosed)
           const SizedBox(height: 12),

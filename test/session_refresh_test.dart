@@ -158,7 +158,7 @@ void main() {
         isA<ApiException>().having(
           (e) => e.message,
           'message',
-          'Your session has ended. Please sign in again.',
+          'Your session has ended. Sign in again.',
         ),
       ),
     );

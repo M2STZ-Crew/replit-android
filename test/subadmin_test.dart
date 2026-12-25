@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/live_hub.dart';
@@ -19,6 +20,7 @@ import 'package:replit/screens/subadmin/subadmin_incident_command_screen.dart';
 import 'package:replit/screens/subadmin/subadmin_incident_report_screen.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/barangay_layer.dart';
+import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/widgets/ops_layers.dart';
 import 'package:replit/widgets/photo_viewer.dart';
 import 'package:replit/widgets/app_icons.dart';
@@ -258,19 +260,74 @@ void main() {
     test('every chip has data behind it', () {
       final layers = opsLayers(ApiClient());
       expect(layers.first.key, 'incidents');
-      // The barangay chips (v1.12.57) draw outlines from GET /map/barangays
+      // The barangay borders are outlines from GET /map/barangays
       // ([BarangayLayer]), not points; every other chip loads points.
-      const polygons = {kFireRiskLayer, kBarangaysLayer};
-      expect(layers.map((l) => l.key), containsAll(polygons));
+      expect(layers.map((l) => l.key), contains(kBarangaysLayer));
       for (final layer in layers.skip(1)) {
-        if (polygons.contains(layer.key)) continue;
+        if (layer.key == kBarangaysLayer) continue;
         expect(layer.load, isNotNull, reason: layer.key);
       }
-      // The data-less chips the dashboards used to carry are gone.
+      // One chip for risk (v2.0.4), and none without data.
+      expect(layers.where((l) => l.kind == MapMarkerKind.risk), hasLength(1));
       expect(layers.map((l) => l.key), isNot(contains('teams')));
-      expect(layers.map((l) => l.key), isNot(contains('hospital')));
-      expect(layers.map((l) => l.key), isNot(contains('barangay')));
       expect(layers.map((l) => l.key), contains('cisterns'));
+    });
+
+    test('stations and hospitals: three chips, one answer, asked again only '
+        'after a failure', () async {
+      var asked = 0;
+      final api = ApiClient(
+        client: MockClient((req) async {
+          expect(req.url.path, '/map/facilities');
+          if (++asked == 1) return http.Response('{}', 503);
+          return http.Response(
+            jsonEncode([
+              for (final (id, kind) in [
+                ('f1', 'fire_station'),
+                ('p1', 'police_station'),
+                ('h1', 'hospital'),
+                ('f2', 'fire_station'),
+              ])
+                {'id': id, 'kind': kind, 'latitude': 14.5, 'longitude': 121.0},
+            ]),
+            200,
+          );
+        }),
+      );
+      final layers = {for (final l in opsLayers(api)) l.key: l};
+      Future<List<Object?>> ids(String key) async => [
+        for (final p in await layers[key]!.load!()) p.row!['id'],
+      ];
+      await expectLater(ids('fire'), throwsA(isA<ApiException>()));
+      expect(
+        await Future.wait([ids('fire'), ids('police'), ids('hospitals')]),
+        [
+          ['f1', 'f2'],
+          ['p1'],
+          ['h1'],
+        ],
+      );
+      expect(asked, 2);
+      expect(
+        [
+          for (final k in ['fire', 'police', 'hospitals']) layers[k]!.kind,
+        ],
+        [
+          MapMarkerKind.fireStation,
+          MapMarkerKind.police,
+          MapMarkerKind.hospital,
+        ],
+      );
+    });
+
+    test('a court with no roof is drawn as one', () {
+      final evac = opsLayers(ApiClient()).firstWhere((l) => l.key == 'evac');
+      MapMarker marker(bool roof) => opsMarker(
+        evac,
+        OpsPoint(const LatLng(14.5, 121), row: {'id': 's', 'has_roof': roof}),
+      ).marker;
+      expect(marker(true).kind, MapMarkerKind.shelter);
+      expect(marker(false).kind, MapMarkerKind.openCourt);
     });
 
     test('a shelter in another city is drawn like the rest', () async {

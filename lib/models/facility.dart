@@ -1,67 +1,24 @@
-/// Reference locations for fire and police stations around Pasay City.
-///
-/// The backend has no fire-/police-station GIS layer (only hydrants, evacuation
-/// sites, risk zones, bodies of water, cisterns), so these are static reference
-/// points shown on the map. Coordinates are approximate — replace with surveyed
-/// values or a backend layer when available.
-library;
+import '../widgets/map_marker.dart';
 
-enum FacilityKind { fire, police }
+/// Metro Manila's fire stations, police stations and hospitals (backend
+/// v1.12.60, GET /map/facilities), from OpenStreetMap: a map layer each,
+/// from one answer. Before v2.0.4 the app held three fire and three police
+/// stations of Pasay itself.
+enum FacilityKind {
+  fire('fire', 'fire_station', MapMarkerKind.fireStation),
+  police('police', 'police_station', MapMarkerKind.police),
+  hospital('hospitals', 'hospital', MapMarkerKind.hospital);
 
-class Facility {
-  const Facility(this.name, this.subtitle, this.kind, this.lat, this.lng);
+  const FacilityKind(this.layerKey, this.wire, this.marker);
 
-  final String name;
-  final String subtitle;
-  final FacilityKind kind;
-  final double lat;
-  final double lng;
+  /// The map layer that shows it.
+  final String layerKey;
+
+  /// The server's word for it.
+  final String wire;
+
+  final MapMarkerKind marker;
+
+  /// Whether [row] is one of these.
+  bool holds(Map<String, dynamic> row) => row['kind'] == wire;
 }
-
-const List<Facility> kFireStations = [
-  Facility(
-    'Pasay City Central Fire Station',
-    'BFP — F.B. Harrison St',
-    FacilityKind.fire,
-    14.5377,
-    120.9969,
-  ),
-  Facility(
-    'Tramo Fire Sub-Station',
-    'BFP — Tramo, Pasay',
-    FacilityKind.fire,
-    14.5440,
-    121.0005,
-  ),
-  Facility(
-    'NAIA Fire Station',
-    'BFP — Airport district',
-    FacilityKind.fire,
-    14.5110,
-    121.0130,
-  ),
-];
-
-const List<Facility> kPoliceStations = [
-  Facility(
-    'Pasay City Police Station',
-    'PNP — City Headquarters',
-    FacilityKind.police,
-    14.5402,
-    120.9958,
-  ),
-  Facility(
-    'Police Station 1 — Malibay',
-    'PNP — Malibay',
-    FacilityKind.police,
-    14.5455,
-    120.9990,
-  ),
-  Facility(
-    'Police Station 2 — Maricaban',
-    'PNP — Maricaban',
-    FacilityKind.police,
-    14.5300,
-    121.0050,
-  ),
-];

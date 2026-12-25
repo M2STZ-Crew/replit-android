@@ -18,11 +18,12 @@ import '../../widgets/map_cards.dart';
 import '../../widgets/map_glass.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_marker.dart';
+import '../../widgets/map_notes.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/ops_layers.dart';
+import '../../widgets/place_sheet.dart';
 import '../../widgets/report_fire_button.dart' show openStaffReport;
 import '../../widgets/sheet_grip.dart';
-import '../../widgets/shelter_sheet.dart';
 import '../../widgets/water_source_sheet.dart';
 import '../../widgets/you_are_here.dart';
 import 'responder_feed.dart';
@@ -39,8 +40,8 @@ import '../../widgets/toast.dart';
 /// location is going out; the sheet lists what is within 500 m.
 ///
 /// A water source, on the map or in the list, opens its sheet (v1.12.55):
-/// directions, and for Fire Volunteer and BFP responders a hydrant's
-/// status.
+/// directions, and for Fire Volunteer and BFP responders a check of a hydrant
+/// or cistern. Shelters, stations and hospitals open theirs.
 class FieldMapTab extends StatefulWidget {
   const FieldMapTab({super.key, required this.feed, required this.shell});
 
@@ -71,6 +72,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
   final MapController _mapController = MapController();
   late final MapFollow _follow = MapFollow()..makeRoom = _makeRoom;
   final ValueNotifier<double> _cover = ValueNotifier(0);
+  final MapNotes _notes = MapNotes();
 
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
@@ -92,42 +94,10 @@ class _FieldMapTabState extends State<FieldMapTab> {
   /// What this responder may do with water (backend v1.12.43).
   late final WaterPowers _powers = WaterPowers.of(widget.feed.me);
 
-  /// The staff layers in the design's chip order: Areas, then what a crew
-  /// fights a fire with, then the rest.
-  late final List<OpsLayer> _layers = [
-    for (final key in _order)
-      ...opsLayers(widget.feed.api).where((l) => l.key == key),
-  ];
-
-  static const _order = [
-    'incidents',
-    'hydrants',
-    'evac',
-    'water',
-    'cisterns',
-    'risk',
-    kFireRiskLayer,
-    kBarangaysLayer,
-    'fire',
-    'police',
-  ];
+  late final List<OpsLayer> _layers = opsLayers(widget.feed.api);
 
   /// The layers whose points are listed under "Around you".
   static const _resources = {'hydrants', 'evac', 'water', 'cisterns'};
-
-  /// The chip's word: short, as over a map it must be.
-  static String _chipLabel(OpsLayer layer) => switch (layer.key) {
-    'incidents' => t('Fires'),
-    'hydrants' => t('Hydrants'),
-    'evac' => t('Shelters'),
-    'water' => t('Water'),
-    'risk' => t('Risk zones'),
-    kFireRiskLayer => t('High fire risk'),
-    kBarangaysLayer => t('Barangays'),
-    'fire' => t('Fire stations'),
-    'police' => t('Police'),
-    _ => t(layer.label),
-  };
 
   /// What one point is, in a row.
   static String _noun(String key) => switch (key) {
@@ -138,7 +108,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
     _ => t('Place'),
   };
 
-  final Set<String> _on = {'incidents', 'hydrants', 'evac', kFireRiskLayer};
+  final Set<String> _on = {'incidents', 'hydrants', 'evac', kRiskLayer};
 
   /// The barangay layer's polygons (v1.12.57), read once either chip is on.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -187,6 +157,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
     _position.release();
     _follow.dispose();
     _cover.dispose();
+    _notes.dispose();
     _mapController.dispose();
     _sheetSize.dispose();
     super.dispose();
@@ -217,47 +188,39 @@ class _FieldMapTabState extends State<FieldMapTab> {
       if (!_on.remove(layer.key)) _on.add(layer.key);
     });
     if (_on.contains(layer.key)) _fetch(layer);
-    if (_on.contains(kFireRiskLayer) || _on.contains(kBarangaysLayer)) {
+    if (_on.contains(kRiskLayer) || _on.contains(kBarangaysLayer)) {
       unawaited(_loadBarangays());
     }
   }
 
-  /// A water source's or shelter's sheet, on a tap (v1.12.55, v1.12.56);
-  /// risk zones and stations open nothing.
+  /// What a tap opens: a water source's, shelter's, station's or hospital's
+  /// sheet; nothing for a risk zone.
   VoidCallback? _tapFor(OpsLayer layer, OpsPoint p) {
-    final kind = WaterKind.ofLayer(layer.key);
     final row = p.row;
-    if (layer.key == 'evac' && row != null) {
-      return () => openStaffShelter(context, row);
-    }
-    final source = kind == null || row == null
-        ? null
-        : WaterSource.from(kind, row);
-    if (source == null) return null;
-    return () => _openWater(layer, source);
+    if (row == null || layer.key == kRiskLayer) return null;
+    final source = layer.sourceOf(p);
+    return source == null
+        ? () => openPlace(context, layer.kindOf(p), row)
+        : () => _openWater(layer, source);
   }
 
   Future<void> _openWater(OpsLayer layer, WaterSource source) async {
-    final changed = await openWaterSource(
+    final checked = await openWaterSource(
       context,
       source: source,
       powers: _powers,
       api: widget.feed.api,
     );
-    if (changed) await _reload(layer);
-  }
-
-  /// Reads a layer again, keeping what is drawn until the new points come:
-  /// a status just saved shows at once.
-  Future<void> _reload(OpsLayer layer) async {
-    final load = layer.load;
-    if (load == null) return;
-    try {
-      final points = await load();
-      if (mounted) setState(() => _cache[layer.key] = points);
-    } catch (_) {
-      // What was drawn stays.
-    }
+    if (checked == null || !mounted) return;
+    // What the check found shows at once.
+    setState(() {
+      _cache[layer.key] = [
+        for (final p in _cache[layer.key] ?? const <OpsPoint>[])
+          p.row?['id'] == source.id
+              ? OpsPoint(p.point, name: p.name, row: checked)
+              : p,
+      ];
+    });
   }
 
   Future<void> _open(AreaView a) async {
@@ -303,6 +266,11 @@ class _FieldMapTabState extends State<FieldMapTab> {
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     child: _unitCard(),
                   ),
+                  // Clear of the map's buttons on the right.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 86, 0),
+                    child: MapNotesView(_notes),
+                  ),
                 ],
               ),
             ),
@@ -323,11 +291,11 @@ class _FieldMapTabState extends State<FieldMapTab> {
   Widget _map(List<AreaView> areas) {
     final pal = context.pal;
     // The layers' points, drawn from street level in (v1.12.50).
-    final layerMarkers = <Marker>[
+    final places = [
       for (final layer in _layers)
-        if (layer.key != 'incidents' && _on.contains(layer.key))
+        if (_on.contains(layer.key))
           for (final p in _cache[layer.key] ?? const <OpsPoint>[])
-            opsMarker(pal, layer, p, onTap: _tapFor(layer, p)),
+            opsMarker(layer, p, onTap: _tapFor(layer, p)),
     ];
     final markers = <Marker>[
       // The Areas last, so they sit on top.
@@ -364,10 +332,10 @@ class _FieldMapTabState extends State<FieldMapTab> {
       ),
       children: [
         MapTiles.layer(light: pal.isLight),
-        if (_on.contains('risk'))
+        if (_on.contains(kRiskLayer))
           PolygonLayer(
             polygons: [
-              for (final p in _cache['risk'] ?? const <OpsPoint>[])
+              for (final p in _cache[kRiskLayer] ?? const <OpsPoint>[])
                 ...MapAreas.riskZone(pal, p.area),
             ],
           ),
@@ -385,13 +353,14 @@ class _FieldMapTabState extends State<FieldMapTab> {
           ),
         if (_on.contains('incidents'))
           FireRipple(centres: [for (final a in areas) ?a.centre]),
-        if (_on.contains(kBarangaysLayer) || _on.contains(kFireRiskLayer))
+        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
           BarangayLayer(
             shapes: _shapes(pal),
             outlines: _on.contains(kBarangaysLayer),
-            risk: _on.contains(kFireRiskLayer),
+            risk: _on.contains(kRiskLayer),
+            notes: _notes,
           ),
-        ZoomGatedMarkers(markers: layerMarkers),
+        ZoomGatedMarkers(places: places, notes: _notes),
         MarkerLayer(rotate: true, markers: markers),
         YouAreHereLayer(follow: _follow, cover: _cover),
         MapLocationButtons(
@@ -421,8 +390,8 @@ class _FieldMapTabState extends State<FieldMapTab> {
       itemBuilder: (_, i) {
         final layer = _layers[i];
         return MapLayerChip(
-          label: _chipLabel(layer),
-          tone: layer.colour(context.pal),
+          label: t(layer.label),
+          tone: layer.kind.tone(context.pal),
           on: _on.contains(layer.key),
           onTap: () => _toggle(layer),
         );
@@ -448,7 +417,8 @@ class _FieldMapTabState extends State<FieldMapTab> {
   }
 
   /// What is within [FieldMapTab.aroundMetres] of this phone, nearest first,
-  /// from the layers that are on.
+  /// from the layers that are on. A hydrant or cistern found not to work is
+  /// left to the map.
   List<({OpsLayer layer, OpsPoint point, double metres})> _around(LatLng here) {
     final found = [
       for (final layer in _layers)
@@ -457,7 +427,10 @@ class _FieldMapTabState extends State<FieldMapTab> {
             (layer: layer, point: p, metres: metresBetween(here, p.point)),
     ]..removeWhere((f) => f.metres > FieldMapTab.aroundMetres);
     found.sort((a, b) => a.metres.compareTo(b.metres));
-    return found.take(8).toList();
+    return found
+        .where((f) => f.layer.sourceOf(f.point)?.works != false)
+        .take(8)
+        .toList();
   }
 
   Widget _sheet(ScrollController scroll) {
@@ -500,8 +473,8 @@ class _FieldMapTabState extends State<FieldMapTab> {
                 if (here == null)
                   Text(
                     t(
-                      'Hydrants, shelters and water near you are listed here '
-                      'once the phone knows where you are.',
+                      'Places near you show here once the phone knows where '
+                      'you are.',
                     ),
                     style: context.type.bodySm,
                   )
@@ -561,10 +534,9 @@ class _FieldMapTabState extends State<FieldMapTab> {
     if (near.isEmpty) {
       return [
         Text(
-          t(
-            'Nothing from the layers that are on is within {aroundMetres} m. Turn on Water or Cisterns for more.',
-            {'aroundMetres': FieldMapTab.aroundMetres.round()},
-          ),
+          t('Nothing within {aroundMetres} m. Turn on more layers.', {
+            'aroundMetres': FieldMapTab.aroundMetres.round(),
+          }),
           style: context.type.bodySm,
         ),
       ];
@@ -572,22 +544,29 @@ class _FieldMapTabState extends State<FieldMapTab> {
     final pal = context.pal;
     final centre = run?.centre;
     // Figma RES-11: a named place by its name ("Barangay 76 covered
-    // court"), anything else by how far it is from the fire.
-    String? line(OpsPoint p) =>
-        p.name ??
-        (centre == null
-            ? null
-            : _fromRun(metresBetween(p.point, centre), run!));
+    // court"), anything else by how far it is from the fire. Before that,
+    // what a crew should know of it.
+    String? line(OpsLayer layer, OpsPoint p) {
+      final words = [
+        ?layer.sourceOf(p)?.stateWord,
+        if (layer.kindOf(p) == MapMarkerKind.openCourt) t('No roof'),
+        ?p.name ??
+            (centre == null
+                ? null
+                : _fromRun(metresBetween(p.point, centre), run!)),
+      ];
+      return words.isEmpty ? null : words.join(' · ');
+    }
 
     return [
       for (final f in near) ...[
         ListRow(
           leading: IconPlate(
-            f.layer.kind?.glyph ?? AppIcons.locationOn,
-            tint: f.layer.ink(pal),
+            f.layer.kindOf(f.point).glyph,
+            tint: f.layer.kind.ink(pal),
           ),
           title: _noun(f.layer.key),
-          subtitle: line(f.point),
+          subtitle: line(f.layer, f.point),
           trailing: RowValue(formatDistance(f.metres), color: pal.onBackground),
           onTap: _tapFor(f.layer, f.point),
         ),

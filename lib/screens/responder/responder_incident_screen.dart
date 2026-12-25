@@ -38,6 +38,7 @@ import '../../widgets/field_ops.dart'
         showArrivalSheet,
         showRequestSheet;
 import '../../widgets/map_marker.dart' show MapMarkerKind;
+import '../../widgets/rate_replit.dart';
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
 import '../coordinator/area_decision_screen.dart' show openRouteToArea;
@@ -87,6 +88,7 @@ class ResponderIncidentScreen extends StatefulWidget {
     this.tracker,
     this.embedded = false,
     this.onBackToDuty,
+    this.moreWaiting,
   });
 
   final String incidentId;
@@ -104,6 +106,9 @@ class ResponderIncidentScreen extends StatefulWidget {
 
   /// "Back to duty" once the run is over; Back, when not given.
   final VoidCallback? onBackToDuty;
+
+  /// Whether another fire waits for a unit; a review is not asked then.
+  final ValueGetter<bool>? moreWaiting;
 
   @override
   State<ResponderIncidentScreen> createState() =>
@@ -537,25 +542,24 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
             title: t('Go to {name}?', {'name': area.name}),
             body: t(
-              'You go as {_unit}. Your position is shared every 5 seconds until the Captain marks fire out.',
+              'You go as {_unit}. Your location is shared until the Captain '
+              'marks fire out.',
               {'_unit': _unit},
             ),
           ),
           if (reported) ...[
             const SizedBox(height: 16),
             InlineAlert(
-              body: t(
-                'This incident is still Reported. Going now verifies it for every agency — Coordinators can still reject it later.',
-              ),
+              body: t('Going verifies this incident for every agency.'),
             ),
           ] else if (acknowledgedBy(area.raw) case (final who, final at)) ...[
             // Figma RES-04: who acknowledged it, and what going changes.
             const SizedBox(height: 16),
             InlineAlert(
-              body: t(
-                '{who} acknowledged this incident at {when}. Going moves it to On route for every agency.',
-                {'who': who, 'when': clockText(at)},
-              ),
+              body: t('{who} acknowledged this incident at {when}.', {
+                'who': who,
+                'when': clockText(at),
+              }),
             ),
           ],
           const SizedBox(height: 20),
@@ -596,10 +600,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     }
   }
 
-  void _verifyOnly() => _action(
-    () => _api.verifyIncident(widget.incidentId),
-    t('Verified. Go from here if you are going.'),
-  );
+  void _verifyOnly() =>
+      _action(() => _api.verifyIncident(widget.incidentId), t('Verified.'));
 
   /// Turn-by-turn to the Area (R05, R06). While on the way, arriving ends
   /// the navigation and marks this responder arrived (R08).
@@ -634,8 +636,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             eyebrow: '${area.name} — ${LifecycleChip.word(area.status)}',
             title: t('Mark arrived?'),
             body: t(
-              'Command and the other units see you on scene. It is the last '
-              'status you set; the Captain marks fire out.',
+              'Everyone on this fire sees you on scene. The Captain marks '
+              'fire out.',
             ),
           ),
           const SizedBox(height: 20),
@@ -723,9 +725,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         area: area,
         presses: presses,
         allowed: _mayPressCode,
-        readOnlyNote: t(
-          'You can press codes while you are on this fire. You can see each one here.',
-        ),
+        readOnlyNote: t('You can press codes while you are on this fire.'),
       ),
     );
     if (mounted) await _load(silent: true);
@@ -769,10 +769,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         if (waiting == null) return;
         await _api.cancelAlarmRequest(waiting.id);
         if (mounted) {
-          _toast(
-            t('Escalation taken back. BFP no longer sees it.'),
-            ToastTone.success,
-          );
+          _toast(t('Escalation taken back.'), ToastTone.success);
         }
         return;
       }
@@ -783,9 +780,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       );
       if (mounted) {
         _toast(
-          t('Asked BFP for {alarmWord}. You are told when they answer.', {
-            'alarmWord': alarmWord(level),
-          }),
+          t('Asked BFP for {alarmWord}.', {'alarmWord': alarmWord(level)}),
           ToastTone.success,
         );
       }
@@ -863,7 +858,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   }
 
   /// "Used a hydrant?": the water sources within 1 km of the fire, nearest
-  /// first, then how much is left in the one the unit drew from.
+  /// first, then whether the one the unit drew from worked.
   Future<void> _recordWater(AreaView area) async {
     final saved = await recordUsedWater(
       context,
@@ -873,7 +868,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
       here: _here,
     );
     if (!saved || !mounted) return;
-    _showBanner(t('Water level saved for the CIAR'));
+    _showBanner(t('Saved for the CIAR'));
   }
 
   /// Every report in the Area, each opening as staff see it.
@@ -926,6 +921,15 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         ),
       ),
     );
+  }
+
+  /// "Back to duty" from a run whose fire is out.
+  Future<void> _standDown() async {
+    if (kAfterFireOut.contains(_status) &&
+        !(widget.moreWaiting?.call() ?? false)) {
+      await RateRepLiT.ask(context);
+    }
+    if (mounted) _backToDuty();
   }
 
   void _backToDuty() {
@@ -1139,10 +1143,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
                 'merged' => t(
                   'Its reports joined a neighbouring incident. Go from that one.',
                 ),
-                _ => t(
-                  'The fire is out. Nothing is asked of a unit that did not '
-                  'go.',
-                ),
+                _ => t('The fire is out.'),
               },
             ),
           ],
@@ -1313,7 +1314,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           if (!over) _codesRow(area),
           if (over || _noFire) ...[
             const SizedBox(height: 20),
-            AppButton.secondary(t('Back to duty'), onPressed: _backToDuty),
+            AppButton.secondary(t('Back to duty'), onPressed: _standDown),
           ],
         ]),
       ],
@@ -1343,11 +1344,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           ? t('Your location is still shared')
           : t('Your location is shared'),
       body: _status == 'arrived'
-          ? t('It stops on its own when the Captain marks fire out.')
-          : t(
-              'Every 5 seconds while you go. It stops when the Captain marks '
-              'fire out.',
-            ),
+          ? t('Until the Captain marks fire out.')
+          : t('Until the Captain marks fire out.'),
     );
   }
 
@@ -1397,7 +1395,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
         title: t('Post-incident report'),
         detail: filed
             ? t('Sent by the Captain, for the whole team')
-            : t('The Captain files it for the whole team — not yours to do'),
+            : t('The Captain files it for the whole team'),
       ),
     ];
   }

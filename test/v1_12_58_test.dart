@@ -58,23 +58,43 @@ void main() {
     expect(find.byType(CircleLayer), findsNothing);
   });
 
-  test('a hydrant unchecked for 6 months is gray; a checked one is not', () {
-    final hydrants = opsLayers(
-      ApiClient(),
-    ).firstWhere((l) => l.key == 'hydrants');
-    MapMarker marker(bool verified) =>
-        opsMarker(
-              AppPalette.dark,
-              hydrants,
-              OpsPoint(
-                _fire,
-                row: {'id': 'h1', 'code': 'H-1', 'verified': verified},
-              ),
-            ).child
-            as MapMarker;
-    expect(marker(false).muted, isTrue);
-    expect(marker(true).muted, isFalse);
-  });
+  // A cistern the same since v2.0.4.
+  for (final (key, status) in [
+    ('hydrants', 'effective_status'),
+    ('cisterns', 'status'),
+  ]) {
+    test('$key unchecked for 6 months are gray; checked ones say what the '
+        'check found', () {
+      final layer = opsLayers(ApiClient()).firstWhere((l) => l.key == key);
+      MapMarker marker({required bool verified, required String found}) =>
+          opsMarker(
+            layer,
+            OpsPoint(
+              _fire,
+              row: {
+                'id': 'h1',
+                'code': 'H-1',
+                'latitude': _fire.latitude,
+                'longitude': _fire.longitude,
+                'verified': verified,
+                status: found,
+              },
+            ),
+          ).marker;
+      // What it was before does not count.
+      final old = marker(verified: false, found: 'operational');
+      expect(
+        (old.muted, old.works, old.label),
+        (true, null, 'H-1, Unverified'),
+      );
+      final good = marker(verified: true, found: 'operational');
+      expect((good.muted, good.works), (false, true));
+      expect(good.label, 'H-1, Functional');
+      final bad = marker(verified: true, found: 'non_operational');
+      expect((bad.muted, bad.works), (false, false));
+      expect(bad.label, 'H-1, Non-functional');
+    });
+  }
 
   testWidgets('a gray marker wears the gray, not its category', (tester) async {
     await tester.pumpWidget(

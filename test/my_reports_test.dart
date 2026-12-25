@@ -156,7 +156,7 @@ void main() {
     expect(find.text('DETAILS'), findsOneWidget);
     expect(find.text('TRACK'), findsNothing);
     expect(
-      find.textContaining('disagreed on where it was taken'),
+      find.textContaining('the photo and your phone show different places'),
       findsOneWidget,
     );
   });
@@ -172,7 +172,7 @@ void main() {
   ) async {
     await pump(tester, api(sample));
     await tester.scrollUntilVisible(
-      find.textContaining('Other citizens never see'),
+      find.textContaining('see your name and photos'),
       200,
       scrollable: list(),
     );

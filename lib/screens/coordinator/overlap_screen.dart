@@ -180,7 +180,7 @@ class _OverlapScreenState extends State<OverlapScreen> {
                     const SizedBox(height: 16),
                     InlineAlert(
                       body: t(
-                        'Merging folds {b} into {a}. The smaller incident becomes "merged" and records what it joined. It cannot be split again.',
+                        'Merging folds {b} into {a}. It cannot be split again.',
                         {'b': b, 'a': a},
                       ),
                     ),

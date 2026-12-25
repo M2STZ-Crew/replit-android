@@ -95,8 +95,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (name.isNotEmpty && !looksLikeName(name)) {
       ScaffoldMessenger.of(context).toast(
         t(
-          'Use letters for your name. Spaces, periods, apostrophes and '
-          'hyphens are fine; numbers and emoji are not.',
+          'Use letters only. Spaces, periods, apostrophes and hyphens are '
+          'fine.',
         ),
         ToastTone.error,
       );

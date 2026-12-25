@@ -4,6 +4,19 @@ import '../location/live_position.dart' show metresBetween;
 import '../models/water_source.dart';
 import 'api_client.dart';
 
+/// Every source of one kind on the map.
+Future<List<WaterSource>> waterSourcesOf(ApiClient api, WaterKind kind) async {
+  final rows = await switch (kind) {
+    WaterKind.hydrant => api.getHydrants(),
+    WaterKind.cistern => api.getUndergroundCisterns(),
+    WaterKind.water => api.getBodiesOfWater(),
+  };
+  return [
+    for (final r in rows.whereType<Map<String, dynamic>>())
+      ?WaterSource.from(kind, r),
+  ];
+}
+
 /// The water sources within 1 km of [from], nearest first, for picking the
 /// one a unit drew from; the first ones on the map where there is no place to
 /// measure from. Null when none of the three layers could be read.
@@ -15,15 +28,7 @@ Future<List<WaterSource>?> waterSourcesNear(
   var failed = 0;
   Future<List<WaterSource>> layer(WaterKind kind) async {
     try {
-      final rows = await switch (kind) {
-        WaterKind.hydrant => api.getHydrants(),
-        WaterKind.cistern => api.getUndergroundCisterns(),
-        WaterKind.water => api.getBodiesOfWater(),
-      };
-      return [
-        for (final r in rows.whereType<Map<String, dynamic>>())
-          ?WaterSource.from(kind, r),
-      ];
+      return await waterSourcesOf(api, kind);
     } catch (_) {
       failed++;
       return const [];

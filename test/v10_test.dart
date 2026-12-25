@@ -297,7 +297,7 @@ void main() {
         // COO-13: the fire, the title, the warning that there is no draft.
         expect(find.text('AREA 11'), findsOneWidget);
         expect(find.text('POST-INCIDENT REPORT'), findsOneWidget);
-        expect(find.textContaining('there is no draft'), findsOneWidget);
+        expect(find.textContaining('There is no draft'), findsOneWidget);
         // Started from the response: the truck, its driver and the crew are
         // already picked, each with what they did.
         await scrollTo(tester, find.text('Apollo · fire truck'));

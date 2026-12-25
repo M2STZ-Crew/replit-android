@@ -164,18 +164,15 @@ class _LoginScreenState extends State<LoginScreen> {
     } on TimeoutException {
       _showError(
         t(
-          'RepLiT did not answer in time. Check your signal and try again. '
-          'Hotlines work without signing in.',
+          'RepLiT did not answer. Check your signal and try again. Hotlines '
+          'still work.',
         ),
       );
     } catch (_) {
       // No internet, or the server out of reach (QA C-04, v1.12.44): said
       // plainly and in the app's language, with no server address.
       _showError(
-        t(
-          'No internet connection. Turn on mobile data or Wi-Fi, then try '
-          'again. Hotlines work without internet.',
-        ),
+        t('No internet. Turn on mobile data or Wi-Fi. Hotlines still work.'),
       );
     } finally {
       _slowTimer?.cancel();
@@ -252,10 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         setState(() => _loading = false);
         _showError(
-          t(
-            'No internet connection. Turn on mobile data or Wi-Fi, then try '
-            'again. Hotlines work without internet.',
-          ),
+          t('No internet. Turn on mobile data or Wi-Fi. Hotlines still work.'),
         );
       }
       return;
@@ -310,8 +304,8 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Text(
               t(
-                "Enter the email you sign in with, or a staff account's "
-                "personal email, and we'll send a reset link.",
+                "Enter your email and we'll send a reset link. Staff: your "
+                "personal email.",
               ),
               style: context.type.body,
             ),
@@ -485,10 +479,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  t(
-                    'Still signing in. RepLiT can take up to a minute to wake '
-                    'after a quiet spell.',
-                  ),
+                  t('Still signing in. This can take up to a minute.'),
                   style: context.type.caption.copyWith(
                     color: context.pal.label,
                   ),

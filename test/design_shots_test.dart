@@ -49,6 +49,7 @@ import 'package:replit/screens/login_screen.dart';
 import 'package:replit/screens/register_screen.dart';
 import 'package:replit/screens/report_status_screen.dart';
 import 'package:replit/screens/sos_report_screen.dart';
+import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
 
 import 'citizen_flow_test.dart' show FakeGeo, fix;
@@ -57,6 +58,7 @@ import 'navigation_test.dart' as nt;
 import 'track_it_live_test.dart' show FakeFeed;
 import 'drawing_words.dart';
 import 'real_font.dart';
+import 'risk_rows.dart';
 
 /// nt.answer, each route with the length a provider gives it, which walking
 /// times are worked out from.
@@ -338,9 +340,13 @@ void main() {
 
   // [areasAnswer] stands in for GET /areas: the map's loading, empty and
   // error states (Figma CIT-04).
-  ApiClient api({Future<http.Response> Function()? areasAnswer}) => ApiClient(
+  ApiClient api({
+    Future<http.Response> Function()? areasAnswer,
+    List<Map<String, dynamic>> barangays = const [],
+  }) => ApiClient(
     client: MockClient((req) async {
       final p = req.url.path;
+      if (p.endsWith('/map/barangays')) return json(barangays);
       if (req.method == 'POST' &&
           p.startsWith('/incidents/c1') &&
           p.endsWith('/requests')) {
@@ -566,6 +572,19 @@ void main() {
         tester,
         '01_map',
         MapScreen(api: api(), feed: FakeMapFeed()),
+        light: light,
+      );
+    });
+    testWidgets('01r map with a risk estimate ($mode)', skip: skip, (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        '01r_map_risk',
+        MapScreen(
+          api: api(barangays: riskRows),
+          feed: FakeMapFeed(),
+        ),
         light: light,
       );
     });
@@ -972,7 +991,7 @@ void main() {
       await shoot(
         tester,
         'a16_verify_with_id',
-        NationalIdScreen(api: api(), percent: 50),
+        NationalIdScreen(api: api()),
         light: light,
       );
     });
@@ -1084,6 +1103,34 @@ void main() {
             find.byType(Scrollable).first,
             const Offset(0, -4000),
           );
+        },
+      );
+    });
+    testWidgets('06r rate RepLiT ($mode)', skip: skip, (tester) async {
+      StoreBuild.playOverride = true;
+      addTearDown(() => StoreBuild.playOverride = null);
+      await shoot(
+        tester,
+        '06r_rate_row',
+        ProfileScreen(api: api()),
+        light: light,
+        act: (tester) async {
+          await tester.scrollUntilVisible(
+            said('Help center'),
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+        },
+      );
+      final ended = report('a11');
+      await ActiveReportStore.start(ended);
+      await shoot(
+        tester,
+        '06r_rate_sheet',
+        ReportStatusScreen.of(ended, api: api()),
+        light: light,
+        act: (tester) async {
+          await tester.tap(find.text(t('Done').toUpperCase()));
         },
       );
     });

@@ -44,7 +44,9 @@ void main() {
       return http.Response(
         jsonEncode({
           'id': id,
-          'designation': id == 'a2' ? 'Taft Avenue corner Gil Puyat Avenue' : 'Near F. Victor Street',
+          'designation': id == 'a2'
+              ? 'Taft Avenue corner Gil Puyat Avenue'
+              : 'Near F. Victor Street',
           'status': areas[id] ?? status,
           'report_count': reports,
           'centroid_lat': 14.54,
@@ -161,7 +163,7 @@ void main() {
       expect(find.text('FIRE OUT'), findsWidgets);
       expect(find.text('REPORT DONE'), findsOneWidget);
       expect(
-        find.textContaining('Responders have put the fire out'),
+        find.textContaining('Responders put the fire out'),
         findsOneWidget,
       );
       await see(tester, find.text('Your report is done'));
@@ -232,7 +234,10 @@ void main() {
     await pump(tester, api(areas: {'a1': 'merged', 'a2': 'en_route'}));
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Matched to the fire at Taft Avenue corner Gil Puyat Avenue'), findsOneWidget);
+    expect(
+      find.text('Matched to the fire at Taft Avenue corner Gil Puyat Avenue'),
+      findsOneWidget,
+    );
     expect(find.text('Responders are on the way'), findsOneWidget);
     expect(
       ActiveReportStore.mine?.areaId,

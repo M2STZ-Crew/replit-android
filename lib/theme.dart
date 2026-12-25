@@ -125,6 +125,10 @@ class AppColors {
   static const Color markerBarangay = Color(0xFFB57D17);
   static const Color markerUnit = Color(0xFF626262);
 
+  /// A fire station (v2.0.4): a building in the engines' deep red, clear of
+  /// a live fire's coral and a risk zone's red.
+  static const Color markerStation = Color(0xFF7A2320);
+
   // Materials (pass 2): Glass for floating map UI with short bold labels,
   // Glass strong for anything over a map that carries body text, and the
   // scrim behind a modal.
@@ -443,6 +447,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// Water on the map — hydrants, cisterns, bodies of water (color/map/water).
   Color get water => isLight ? const Color(0xFF4168AE) : AppColors.markerWater;
+
+  /// Fire stations on the map ([AppColors.markerStation], lighter on dark).
+  Color get station =>
+      isLight ? AppColors.markerStation : const Color(0xFFE08A84);
 
   /// The well behind a white glyph in a list row, for a row tinted [tint].
   ///

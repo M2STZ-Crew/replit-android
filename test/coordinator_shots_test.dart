@@ -43,6 +43,8 @@ import 'package:replit/widgets/coordinator_kit.dart'
 import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/widgets/lane_strip.dart';
 import 'package:replit/widgets/maneuver_arrow.dart';
+import 'package:replit/widgets/map_marker.dart';
+import 'package:replit/widgets/place_sheet.dart';
 import 'package:replit/widgets/sheet_grip.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 import 'package:replit/widgets/water_source_sheet.dart';
@@ -50,6 +52,7 @@ import 'package:replit/widgets/water_source_sheet.dart';
 import 'navigation_test.dart' as nt;
 import 'drawing_words.dart';
 import 'real_font.dart';
+import 'risk_rows.dart';
 
 /// A phone that stands still, 8 m accurate.
 class _StillGeo extends GeolocatorPlatform {
@@ -235,14 +238,6 @@ void main() {
 
   // Figma's own sources, and what most of the real ones are like: from a
   // public map, with no code, street or check.
-  List<Map<String, dynamic>> levels(List<(int, double, String)> read) => [
-    for (final (pct, days, by) in read)
-      {
-        'level_pct': pct,
-        'recorded_at': ago((days * 24 * 60).round()),
-        'organization_name': by,
-      },
-  ];
   final water = {
     '/map/hydrants': [
       {
@@ -251,9 +246,10 @@ void main() {
         'latitude': 14.5391,
         'longitude': 121.0021,
         'address': 'Taft Avenue corner F. Victor Street, Barangay 76',
-        'effective_status': 'low_pressure',
+        'effective_status': 'operational',
         'verified': true,
         'ground_truth_at': ago(125),
+        'ground_truth_notes': 'Weak flow at 8 PM.',
         'checked_by_org': 'BFP Pasay',
       },
       {
@@ -274,7 +270,6 @@ void main() {
         'longitude': 121.0062,
         'water_type': 'canal',
         'is_accessible': true,
-        'levels': levels([(45, 1, 'Pasay Fire Volunteers')]),
       },
     ],
     '/map/underground-cisterns': [
@@ -285,13 +280,11 @@ void main() {
         'latitude': 14.5344,
         'longitude': 120.9986,
         'address': 'Taft Avenue corner F. Victor Street, Barangay 76',
-        'status': 'operational',
+        'status': 'non_operational',
+        'verified': true,
+        'ground_truth_at': ago(3 * 24 * 60),
+        'checked_by_org': 'Malibay Volunteer Fire Brigade',
         'capacity_liters': 40000,
-        'levels': levels([
-          (80, 3, 'Malibay Volunteer Fire Brigade'),
-          (85, 14, 'Pasay Fire Volunteers'),
-          (90, 25, 'BFP Pasay'),
-        ]),
       },
       {
         'id': 'c2',
@@ -300,8 +293,8 @@ void main() {
         'latitude': 14.5421,
         'longitude': 120.9971,
         'address': 'Cuneta Avenue, Barangay 40',
-        'status': 'operational',
-        'levels': levels([(0, 14, 'Pasay Fire Volunteers')]),
+        'status': 'unknown',
+        'verified': false,
       },
     ],
     '/map/evacuation-sites': [
@@ -310,6 +303,43 @@ void main() {
         'name': 'Barangay 76 covered court',
         'latitude': 14.5388,
         'longitude': 120.9998,
+        'city': 'Pasay City',
+        'has_roof': true,
+      },
+      {
+        'id': 'e2',
+        'name': 'Basketball court',
+        'latitude': 14.5361,
+        'longitude': 121.0021,
+        'address': 'Protacio Street, Barangay 78',
+        'city': 'Pasay City',
+        'has_roof': false,
+      },
+    ],
+    '/map/facilities': [
+      {
+        'id': 'f1',
+        'kind': 'fire_station',
+        'name': 'Pasay City Central Fire Station',
+        'latitude': 14.5372,
+        'longitude': 120.9991,
+        'city': 'Pasay City',
+      },
+      {
+        'id': 'f2',
+        'kind': 'police_station',
+        'name': 'Pasay City Police Station',
+        'latitude': 14.5383,
+        'longitude': 121.0040,
+        'city': 'Pasay City',
+      },
+      {
+        'id': 'f3',
+        'kind': 'hospital',
+        'name': 'Pasay City General Hospital',
+        'latitude': 14.5406,
+        'longitude': 121.0032,
+        'address': 'P. Burgos Street, Barangay 71',
         'city': 'Pasay City',
       },
     ],
@@ -376,6 +406,7 @@ void main() {
     List<Map<String, dynamic>>? overlaps,
     bool emailFails = false,
     int fireOutVotes = 0,
+    List<Map<String, dynamic>> barangays = const [],
   }) {
     final known = areas ?? fires();
     // On-scene requests: a new one joins the list.
@@ -418,6 +449,7 @@ void main() {
           );
         }
         if (water[p] case final rows?) return json(rows);
+        if (p == '/map/barangays') return json(barangays);
         if (p.endsWith('/reports')) {
           return json([
             for (final (i, percent) in [90, 50, 100].indexed)
@@ -718,6 +750,9 @@ void main() {
     water[layer]![i],
   )!;
 
+  final court = water['/map/evacuation-sites']!.last;
+  final hospital = water['/map/facilities']!.last;
+
   for (final light in [false, true]) {
     final mode = light ? 'light' : 'dark';
 
@@ -844,6 +879,11 @@ void main() {
 
     // Map: COO-08; with Fires off and all the water on, COO-19.
     draw('c08_map', (c) => shell(c, CoordinatorTab.map));
+    draw(
+      'c08r_map_risk',
+      (c) => shell(c, CoordinatorTab.map),
+      client: () => api(barangays: riskRows),
+    );
     draw(
       'c08m_map_layers',
       (c) => shell(c, CoordinatorTab.map),
@@ -1383,14 +1423,14 @@ void main() {
       },
     );
 
-    // Water: COO-19b to COO-19f.
+    // Water: COO-19b to COO-19g.
     draw(
       'c19b_hydrant',
       (c) => over(
         (context) => openWaterSource(
           context,
           source: source('/map/hydrants', 0),
-          powers: const WaterPowers(setStatus: true, propose: true),
+          powers: const WaterPowers(check: true, propose: true),
           api: c,
         ),
       ),
@@ -1401,22 +1441,40 @@ void main() {
         (context) => openWaterSource(
           context,
           source: source('/map/hydrants', 1),
-          powers: const WaterPowers(setStatus: true),
+          powers: const WaterPowers(check: true),
           api: c,
         ),
       ),
     );
     draw(
-      'c19c_hydrant_status',
+      'c19b_cistern',
+      (c) => over(
+        (context) => openWaterSource(
+          context,
+          source: source('/map/underground-cisterns', 0),
+          powers: const WaterPowers(),
+          api: c,
+        ),
+      ),
+    );
+    draw(
+      'c19c_check',
       (c) => over(
         (context) => showFrameSheet<void>(
           context,
           builder: (_) =>
-              HydrantStatusSheet(source: source('/map/hydrants', 0), api: c),
+              WaterCheckSheet(source: source('/map/hydrants', 0), api: c),
         ),
       ),
-      act: (tester) async => tester.tap(find.text(t('Low pressure'))),
+      act: (tester) async => tester.tap(find.text(t('Functional'))),
     );
+    // What a tap on a shelter, station or hospital opens (v2.0.4).
+    for (final (name, kind, place) in [
+      ('c19h_court', MapMarkerKind.openCourt, court),
+      ('c19h_hospital', MapMarkerKind.hospital, hospital),
+    ]) {
+      draw(name, (c) => over((context) => openPlace(context, kind, place)));
+    }
     draw(
       'c19g_edit_water',
       (c) => over(

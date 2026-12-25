@@ -211,7 +211,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
       expect(find.text('EMAIL CONFIRMED'), findsOneWidget);
-      expect(find.text('$gmail is confirmed. Thank you!'), findsOneWidget);
+      expect(find.text('$gmail is confirmed.'), findsOneWidget);
       expect(find.text('Later'), findsNothing);
       await tap(tester, find.text('CONTINUE'));
       expect(find.text('EMAIL CONFIRMED'), findsNothing);
@@ -282,9 +282,7 @@ void main() {
       expect(requests(), isEmpty);
       expect(find.text('CONFIRM YOUR EMAIL'), findsOneWidget);
       expect(
-        find.text(
-          "We'll email a link to $gmail. Opening it confirms the address.",
-        ),
+        find.text("We'll email a link to $gmail. Open it to confirm."),
         findsOneWidget,
       );
       await tap(tester, find.text('SEND THE LINK'));
@@ -334,8 +332,7 @@ void main() {
       await tap(tester, find.text('SEND THE LINK'));
       expect(
         find.text(
-          'That is all the links we can send today. Use the newest email '
-          'we sent, or ask for another tomorrow.',
+          'No more links today. Use the newest email, or ask again tomorrow.',
         ),
         findsOneWidget,
       );
@@ -366,9 +363,7 @@ void main() {
     testWidgets('an address not known yet reads "your email"', (tester) async {
       await open(tester, email: null, sendNow: false);
       expect(
-        find.text(
-          "We'll email a link to your email. Opening it confirms the address.",
-        ),
+        find.text("We'll email a link to your email. Open it to confirm."),
         findsOneWidget,
       );
     });

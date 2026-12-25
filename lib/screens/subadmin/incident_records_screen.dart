@@ -154,8 +154,8 @@ class _IncidentRecordsScreenState extends State<IncidentRecordsScreen> {
             const SizedBox(height: 8),
             InlineAlert(
               body: t(
-                'The CIAR of a fire is written once every team that joined has '
-                'sent its Post-Incident Report. Nobody can edit it.',
+                "A fire's CIAR is written once every team has sent its "
+                "Post-Incident Report. Nobody can edit it.",
               ),
             ),
           ],

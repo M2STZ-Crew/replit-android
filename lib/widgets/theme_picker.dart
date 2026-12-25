@@ -53,7 +53,7 @@ class ThemeSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            t('Light or dark screens. The map keeps its own style.'),
+            t('The map keeps its own style.'),
             style: context.type.bodySm.copyWith(color: context.pal.textSoft),
           ),
           for (final pick in ThemePick.values) ...[

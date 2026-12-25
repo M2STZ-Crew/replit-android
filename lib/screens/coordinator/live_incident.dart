@@ -121,9 +121,7 @@ class LiveTab extends StatelessWidget {
                       ? EmptyState(
                           icon: AppIcons.localFireDepartment,
                           title: t('No incident is live'),
-                          body: t(
-                            'An incident shows here once it is accepted, with the units on their way and on scene. The queue has what is waiting on you.',
-                          ),
+                          body: t('Accepted incidents show here.'),
                         )
                       : const LoadingView(),
                 ),
@@ -292,8 +290,8 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   }
 
   /// Not this organization's fire after all: back to the Queue.
-  void _close() {
-    final nav = Navigator.of(context);
+  void _close([NavigatorState? from]) {
+    final nav = from ?? Navigator.of(context);
     if (!CoordinatorShell.showQueue(nav)) nav.maybePop();
   }
 
@@ -428,7 +426,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       incidentId: widget.areaId,
       fire: area.centre,
     );
-    if (saved && mounted) _showBanner(t('Water level saved for the CIAR'));
+    if (saved && mounted) _showBanner(t('Saved for the CIAR'));
   }
 
   /// A tile on the on-scene grid: the request sheet (COO-20, 20b, 20c), or
@@ -618,11 +616,15 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
   }
 
   /// Declined from Live: the incident is closed (COO-21c), so back to the
-  /// Queue.
+  /// Queue, as its button says. LIVE drops a closed incident as soon as it
+  /// hears, often under the decline report itself, so nothing here may wait
+  /// for this State to be [mounted].
   Future<void> _declineHere(AreaView area) async {
-    if (!await _openDecline(area) || !mounted) return;
-    await widget.onChanged?.call();
-    if (mounted) _close();
+    final nav = Navigator.of(context);
+    final changed = widget.onChanged;
+    if (!await _openDecline(area)) return;
+    _close(nav);
+    await changed?.call();
   }
 
   /// C18: what is burning, asked and saved.
@@ -723,6 +725,8 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     final area = _area;
     if (area == null) return;
     final going = _mine != null && area.status == 'en_route';
+    final nav = Navigator.of(context);
+    final changed = widget.onChanged;
     var declined = false;
     await openRouteToArea(
       context,
@@ -736,13 +740,12 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
             }
           : null,
     );
-    if (!mounted) return;
     if (declined) {
-      await widget.onChanged?.call();
-      if (mounted) _close();
+      _close(nav);
+      await changed?.call();
       return;
     }
-    await _load();
+    if (mounted) await _load();
   }
 
   /// C12 — confirm, then fire out; the report is offered straight after.
@@ -759,15 +762,18 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
             title: t('Mark {name} fire out?', {'name': area.name}),
             body: units.isEmpty
                 ? t(
-                    'Everyone responding stands down and stops sharing their location. The incident moves to To file until you submit its post-incident report.',
+                    'Everyone responding stands down. The incident waits in '
+                    'To file for your post-incident report.',
                   )
                 : units.length == 1
                 ? t(
-                    '{unit} stands down and stops sharing its location. The incident moves to To file until you submit its post-incident report.',
+                    '{unit} stands down. The incident waits in To file for '
+                    'your post-incident report.',
                     {'unit': units.single},
                   )
                 : t(
-                    '{units} stand down and stop sharing their location. The incident moves to To file until you submit its post-incident report.',
+                    '{units} stand down. The incident waits in To file for '
+                    'your post-incident report.',
                     {'units': andList(units)},
                   ),
           ),
@@ -842,9 +848,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
           alarmLevel: level,
           notes: raise.why,
         ),
-        t('Raised to {alarmWord}. Everyone on this fire sees it now.', {
-          'alarmWord': alarmWord(level),
-        }),
+        t('Raised to {alarmWord}.', {'alarmWord': alarmWord(level)}),
       );
       return;
     }
@@ -859,7 +863,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
       if (waiting == null) return;
       await _act(
         () => _api.cancelAlarmRequest(waiting.id),
-        t('Escalation taken back. BFP no longer sees it.'),
+        t('Escalation taken back.'),
       );
       return;
     }
@@ -869,9 +873,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
         alarmLevel: level,
         justification: ask.why,
       ),
-      t('Asked BFP for {alarmWord}. You are told when they answer.', {
-        'alarmWord': alarmWord(level),
-      }),
+      t('Asked BFP for {alarmWord}.', {'alarmWord': alarmWord(level)}),
     );
   }
 
@@ -936,9 +938,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
           ? t('{name} rejected as a prank. The reporter gets a strike.', {
               'name': area.name,
             })
-          : t('{name} rejected. It has left the live feed.', {
-              'name': area.name,
-            }),
+          : t('{name} rejected.', {'name': area.name}),
     );
   }
 
@@ -1321,7 +1321,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                         onRequest: (type) => _sendRequest(area, type),
                       ),
                       const SizedBox(height: 12),
-                      // The server takes a level only from whoever went.
+                      // The server takes this only from whoever went.
                       if (isFireCrew(_agency) && _mine != null) ...[
                         UsedWaterRow(onTap: () => _recordWater(area)),
                         const SizedBox(height: 12),
@@ -1426,7 +1426,8 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                     if (!_powers.coordinates)
                       InlineAlert(
                         body: t(
-                          'You follow this incident here, and can get directions to it. Fire Volunteer and BFP coordinators and responders run the response: going, fire out and the report.',
+                          'You can follow this incident and get directions to '
+                          'it. Fire Volunteer and BFP teams run the response.',
                         ),
                       ),
                   ],

@@ -180,8 +180,8 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
         children: [
           Text(
             t(
-              'Your sign-in at @replit.com has no mailbox. If you forget your '
-              'password, the reset link comes to this email.',
+              'If you forget your password, the reset link comes to this '
+              'email.',
             ),
             style: context.type.body,
           ),

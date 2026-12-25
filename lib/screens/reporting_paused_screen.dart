@@ -205,8 +205,8 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
       const SizedBox(height: 6),
       Text(
         t(
-          'Only a report staff find was a prank counts, never an honest '
-          'mistake. A strike ends 12 months after it is given.',
+          'Only pranks count, never honest mistakes. A strike ends 12 months '
+          'after it is given.',
         ),
         style: context.type.bodySm,
       ),
@@ -245,17 +245,14 @@ class _ReportingPausedScreenState extends State<ReportingPausedScreen> {
 
   String _explain(ReportingStanding s) {
     if (s.removed) {
-      return t(
-        'After repeated prank reports, reporting was removed from your '
-        'account. You may appeal below.',
-      );
+      return t('This follows repeated prank reports. You may appeal below.');
     }
     if (s.blocksNow) {
       final latest = s.latest;
       if (latest != null && latest.awaitingCheck) {
         return t(
-          'Staff found another of your reports was a prank. A second staff '
-          'member will check it; until then, reporting is paused.',
+          'Staff found another prank report from you. Reporting is paused '
+          'until a second staff member checks it.',
         );
       }
       return t('Staff found that a report you sent was a prank.');
@@ -389,8 +386,8 @@ class StrikeLessonSheet extends StatelessWidget {
         '9514, Sec. 8(i)). BFP can fine up to ₱50,000.',
       ),
       t(
-        'Each prank report pauses your reporting for longer: 24 hours, then 7 '
-        'days, then 30 days, then no more reporting.',
+        'Each prank report pauses your reporting for longer: 24 hours, 7 '
+        'days, 30 days, then for good.',
       ),
     ];
     return SheetFrame(
@@ -489,9 +486,8 @@ class _StrikeAppealSheetState extends State<StrikeAppealSheet> {
             eyebrow: strikeStepText(widget.strike.step),
             title: t('Appeal this strike'),
             body: t(
-              'Say why this was not a prank, for example what you saw. Staff '
-              'who did not give the strike decide, and you get the answer in '
-              'RepLiT.',
+              'Say why this was not a prank, for example what you saw. Other '
+              'staff decide, and you get the answer in RepLiT.',
             ),
           ),
           const SizedBox(height: 16),

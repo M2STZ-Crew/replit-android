@@ -119,9 +119,8 @@ class SignedInElsewhereScreen extends StatelessWidget {
       const SizedBox(height: 12),
       Text(
         t(
-          'Your RepLiT account was just signed in on another phone. '
-          'One phone can use it at a time, so it has been signed '
-          'out here.',
+          'Your RepLiT account was signed in on another phone. Only one phone '
+          'can use it at a time.',
         ),
         textAlign: TextAlign.center,
         style: context.type.body.copyWith(color: pal.textSoft),

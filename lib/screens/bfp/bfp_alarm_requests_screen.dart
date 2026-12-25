@@ -147,8 +147,8 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
             }),
             title: t('Set {alarmWord}?', {'alarmWord': alarmWord(r.level)}),
             body: t(
-              'Every organization on {areaName} sees the new level at once, and {askedBy} is told.',
-              {'areaName': r.areaName, 'askedBy': r.askedBy},
+              'Every organization on {areaName} sees the new level at once.',
+              {'areaName': r.areaName},
             ),
           ),
           const SizedBox(height: 16),
@@ -186,10 +186,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
       r,
       () =>
           _api.rejectAlarmRequest(r.id, notes: reason.isEmpty ? null : reason),
-      t('Declined. {askedBy} is told {areaName} stays as it is.', {
-        'askedBy': r.askedBy,
-        'areaName': r.areaName,
-      }),
+      t('Declined. {askedBy} is told.', {'askedBy': r.askedBy}),
     );
   }
 
@@ -243,10 +240,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
             DetailHeader(
               eyebrow: t('BFP'),
               title: t('Alarm Escalations'),
-              subtitle: t(
-                'Fire Volunteer coordinators ask. Only BFP sets the alarm '
-                'level.',
-              ),
+              subtitle: t('Only BFP sets the alarm level.'),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
@@ -320,12 +314,10 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
                       ? t('Nothing answered yet')
                       : t('Nothing waiting'),
                   body: _answered
-                      ? t(
-                          'Escalations move here once BFP sets the level or '
-                          'declines, or the coordinator takes one back.',
-                        )
+                      ? t('Answered escalations show here.')
                       : t(
-                          'An escalation lands here, with the fire alert, when a Fire Volunteer coordinator asks BFP to raise a fire\'s alarm.',
+                          'Escalations from Fire Volunteer coordinators show '
+                          'here.',
                         ),
                 ),
               )
@@ -452,7 +444,8 @@ class _RequestCard extends StatelessWidget {
               InlineAlert(
                 tone: AlertTone.warning,
                 body: t(
-                  '{areaName} is already at {alarmWord}. Setting this would not raise it: decline it instead.',
+                  '{areaName} is already at {alarmWord}. Decline this one '
+                  'instead.',
                   {'areaName': r.areaName, 'alarmWord': alarmWord(r.areaLevel)},
                 ),
               ),

@@ -11,13 +11,13 @@ import 'coordinator_kit.dart';
 import 'design.dart';
 import 'field_ops.dart';
 
-/// What the captain said of a water source: its new levels, or null in
+/// What the captain said of a water source: whether it worked, or null in
 /// [water] to take it off the report.
 typedef WaterAnswer = ({WaterUsed? water});
 
-/// How full a source was before the team drew from it and after (Figma
-/// COO-13b "From hydrant updates · editable"). A level nobody looked at stays
-/// unknown rather than guessed. Null when the sheet is put away.
+/// Whether a source the team drew from worked (Figma COO-13b "From hydrant
+/// updates · editable"). One nobody can say of stays unknown rather than
+/// guessed. Null when the sheet is put away.
 Future<WaterAnswer?> showWaterUsedSheet(
   BuildContext context, {
   required WaterUsed water,
@@ -40,95 +40,45 @@ class _WaterUsedSheet extends StatefulWidget {
 }
 
 class _WaterUsedSheetState extends State<_WaterUsedSheet> {
-  late int? _before = widget.water.beforePct;
-  late int? _after = widget.water.afterPct;
-
-  Widget _level(
-    String label, {
-    required int? pct,
-    required int start,
-    required ValueChanged<int?> onChanged,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (pct != null)
-        WaterLevelSlider(
-          label: label,
-          pct: pct,
-          rule: false,
-          onChanged: onChanged,
-        )
-      else
-        Text(
-          label,
-          style: context.type.label.copyWith(color: context.pal.textSoft),
-        ),
-      CheckRow(
-        label: t('Not known'),
-        checked: pct == null,
-        onTap: () => onChanged(pct == null ? start : null),
-      ),
-    ],
-  );
+  late WaterUsed _water = widget.water;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final before = _before;
-    final after = _after;
+    void close(WaterUsed? water) =>
+        Navigator.of(context).pop<WaterAnswer>((water: water));
     return SheetFrame(
       children: [
         SheetTitles(
           eyebrow: t('Water used'),
-          title: widget.water.name,
-          body: t(
-            'How full it was before your team drew from it, and what was left.',
-          ),
+          title: _water.name,
+          body: t('Did it work?'),
         ),
         const SizedBox(height: 16),
-        _level(
-          t('Before'),
-          pct: before,
-          start: widget.water.beforePct ?? 100,
-          onChanged: (v) => setState(() => _before = v),
-        ),
-        const SizedBox(height: 16),
-        _level(
-          t('After'),
-          pct: after,
-          start: widget.water.afterPct ?? 50,
-          onChanged: (v) => setState(() => _after = v),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          before != null && after != null && after > before
-              ? t('That is more water after than before. Check the levels.')
-              : t('Moves in 5% steps. 0% marks the source as not usable.'),
-          style: context.type.detail.copyWith(
-            color: before != null && after != null && after > before
-                ? pal.warn
-                : pal.label,
+        for (final (i, worked) in const [true, false, null].indexed) ...[
+          if (i > 0) const SizedBox(height: 4),
+          SettingOption(
+            title: WaterUsed.said(worked),
+            selected: _water.worked == worked,
+            onTap: () => setState(() {
+              _water = _water.answered(
+                worked,
+                by: widget.by,
+                at: DateTime.now(),
+              );
+            }),
           ),
-        ),
+        ],
         const SizedBox(height: 16),
         AppButton(
           t('Save'),
           key: const ValueKey('water-used-save'),
           run: true,
-          onPressed: () => Navigator.of(context).pop<WaterAnswer>((
-            water: widget.water.withLevels(
-              before: before,
-              after: after,
-              by: widget.by,
-              at: DateTime.now(),
-            ),
-          )),
+          onPressed: () => close(_water),
         ),
         const SizedBox(height: 10),
         AppButton.secondary(
           t('Take it off the report'),
-          onPressed: () =>
-              Navigator.of(context).pop<WaterAnswer>((water: null)),
+          onPressed: () => close(null),
         ),
       ],
     );

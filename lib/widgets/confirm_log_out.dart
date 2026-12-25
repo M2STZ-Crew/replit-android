@@ -17,10 +17,7 @@ Future<bool> confirmLogOut(BuildContext context) async {
     builder: (context) => AlertDialog(
       title: Text(t('Log out?')),
       content: Text(
-        t(
-          'This phone gets no fire alerts until you sign in again with your '
-          'email or mobile number and your password.',
-        ),
+        t('This phone gets no fire alerts until you sign in again.'),
       ),
       actions: [
         TextButton(

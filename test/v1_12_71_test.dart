@@ -16,6 +16,7 @@ import 'package:replit/location/responder_tracker.dart';
 import 'package:replit/models/area_view.dart';
 import 'package:replit/models/field_ops.dart';
 import 'package:replit/models/runs.dart';
+import 'package:replit/screens/coordinator/coordinator_shell.dart';
 import 'package:replit/screens/coordinator/live_incident.dart';
 import 'package:replit/screens/responder/decline_report_screen.dart';
 import 'package:replit/screens/responder/responder_incident_screen.dart';
@@ -941,7 +942,7 @@ void main() {
       await done(tester);
     });
 
-    testWidgets('Used a hydrant: nearest first, then the level for the CIAR', (
+    testWidgets('Used a hydrant: nearest first, then "Did it work?"', (
       tester,
     ) async {
       incident = burning();
@@ -979,19 +980,24 @@ void main() {
       expect(find.text('Far hydrant'), findsNothing);
       await tester.tap(find.text('Taft Avenue hydrant'));
       await settle(tester);
-      expect(find.text('How much water is left?'), findsOneWidget);
+      expect(find.text('Did it work?'), findsOneWidget);
       expect(find.text('H-074 · TAFT AVENUE HYDRANT'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Pressure held.');
-      await tester.tap(find.byKey(const ValueKey('water-level-save')));
+      // The wrong one: back to the list.
+      await tester.tap(find.text('BACK'));
+      await settle(tester);
+      expect(find.text('Used a hydrant?'), findsWidgets);
+      await tester.tap(find.text('Taft Avenue hydrant'));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('water-did-not-work')));
       await settle(tester);
       expect(sent.last.url.path, '/incidents/a5/water-readings');
       expect(sentBody(), {
         'source_type': 'hydrant',
         'source_id': 'h1',
-        'level_pct': 50,
-        'note': 'Pressure held.',
+        'worked': false,
       });
-      expect(find.text('Water level saved for the CIAR'), findsOneWidget);
+      expect(find.text('Did it work?'), findsNothing);
+      expect(find.text('Saved for the CIAR'), findsOneWidget);
       await done(tester);
     });
 
@@ -1099,8 +1105,26 @@ void main() {
           code,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
+        if (path == '/incidents') {
+          return json(live['declined_at'] == null ? [live] : []);
+        }
         if (req.method == 'POST') {
           posts.add(req);
+          if (path == '/incidents/c1/decline') {
+            final at = DateTime.now().toUtc().toIso8601String();
+            live = {...live, 'status': 'rejected', 'declined_at': at};
+            return json({
+              ...live,
+              'decline': {
+                'id': 'x1',
+                'category': 'prank',
+                'narrative': 'Nobody was here.',
+                'declined_at': at,
+                'declined_by_name': 'R. Alonzo',
+                'declined_by_org': 'Pasay Fire Volunteers',
+              },
+            });
+          }
           if (path == '/incidents/c1/requests') {
             final b = jsonDecode(req.body) as Map<String, dynamic>;
             final item = {
@@ -1305,6 +1329,47 @@ void main() {
         await settle(tester);
         expect(find.byType(DeclineReportScreen), findsOneWidget);
         expect(posts, isEmpty);
+        await close(tester);
+      });
+
+      testWidgets('its receipt leads to the Queue, though LIVE has dropped '
+          'the fire by then', (tester) async {
+        StaffAccount.current = Map<String, dynamic>.of(fv);
+        await pump(
+          tester,
+          (_) => CoordinatorShell(
+            me: fv,
+            api: serverFor(fv),
+            startOn: CoordinatorTab.live,
+          ),
+        );
+        await settle(tester);
+        await markArrived(tester);
+        await tester.tap(find.text('DECLINED — NO FIRE FOUND'));
+        await settle(tester);
+        await tester.tap(find.text('Prank'));
+        await tester.enterText(find.byType(TextField), 'Nobody was here.');
+        await tester.tap(find.text('SEND DECLINE REPORT'));
+        await settle(tester);
+        await tester.tap(find.text('YES, CLOSE AS DECLINED'));
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 11));
+        await settle(tester);
+        expect(
+          find.byType(LiveIncidentView, skipOffstage: false),
+          findsNothing,
+        );
+        await tester.tap(find.text('BACK TO QUEUE'));
+        await settle(tester);
+        await settle(tester);
+        expect(find.byType(DeclineReportScreen), findsNothing);
+        expect(find.text('No incident is live'), findsNothing);
+        expect(
+          tester
+              .state<CoordinatorShellState>(find.byType(CoordinatorShell))
+              .tab,
+          CoordinatorTab.queue,
+        );
         await close(tester);
       });
 

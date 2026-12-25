@@ -8,6 +8,7 @@ import '../../widgets/affiliate_registration_row.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/rate_replit.dart';
 import '../../widgets/staff_account_section.dart';
 import '../../widgets/staff_shell.dart';
 import 'responder_feed.dart';
@@ -100,8 +101,8 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
             t('After the fire type is set — your Admin gets it'),
           ),
           (
-            t('Update a hydrant after use'),
-            t('In 5% steps; it goes into the CIAR water record'),
+            t('Check hydrants and cisterns'),
+            t('Functional or non-functional, on every map at once'),
           ),
         ],
       ],
@@ -204,6 +205,7 @@ class _ResponderProfileTabState extends State<ResponderProfileTab> {
                     chevron: true,
                     onTap: () => _push(_capabilities()),
                   ),
+                  if (RateRepLiT.available) ...[gap, const RateRow()],
                   gap,
                   const AffiliateRegistrationRow(),
                   if (AppUpdates.supported) ...[
