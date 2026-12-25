@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
-import '../location/place_names.dart';
 import '../models/area_view.dart';
 import '../models/field_ops.dart';
 import '../theme.dart';
@@ -117,16 +116,10 @@ Future<bool> askFireType(
 }) async {
   final arrived = area.at('arrived_at');
   // Figma RES-08b: "Near F. Victor Street — arrived 9:49 PM · required".
-  var label = area.name;
-  final c = area.centre;
-  if (c != null) {
-    try {
-      final street = (await PlaceNames.of(c.latitude, c.longitude)).street;
-      if (street != null) label = t('Near {street}', {'street': street});
-    } catch (_) {
-      // No street: the Area's name will do.
-    }
-  }
+  final street = (await placeOf(area)).street;
+  final label = street == null
+      ? area.name
+      : t('Near {street}', {'street': street});
   if (!context.mounted) return false;
   final picked = await showFireTypeSheet(
     context,

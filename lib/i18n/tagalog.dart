@@ -203,11 +203,9 @@ const Map<String, String> kTagalog = {
   'Profile updated.': 'Na-update na ang profile.',
   'Could not save. Check your connection.':
       'Hindi ma-save. Tingnan ang connection mo.',
-  'FULL NAME': 'BUONG PANGALAN',
   'Your full name': 'Ang buong pangalan mo',
-  'MOBILE NUMBER': 'MOBILE NUMBER',
-  'DATE OF BIRTH': 'PETSA NG KAPANGANAKAN',
-  'Edit Profile': 'I-edit ang Profile',
+  'Date of birth': 'Petsa ng kapanganakan',
+  'Edit profile': 'I-edit ang profile',
   'Select': 'Pumili',
   'Save changes': 'I-save ang mga pagbabago',
   'Fire': 'Sunog',
@@ -229,7 +227,6 @@ const Map<String, String> kTagalog = {
   '{title}, {n} minute read': '{title}, {n} minutong basahin',
   '{n} MIN': '{n} MIN',
   'Frequently asked': 'Mga madalas itanong',
-  'Help Center': 'Help Center',
   'In a real emergency': 'Sa totoong emergency',
   'Hold the SOS button, or dial a hotline directly. Do not wait if lives are at risk.':
       'Pindutin nang matagal ang SOS, o tumawag agad sa hotline. Huwag nang maghintay kung may buhay na nasa panganib.',
@@ -412,7 +409,6 @@ const Map<String, String> kTagalog = {
   'Earlier': 'Mas maaga',
   'This month': 'Buwang ito',
   'Your reports': 'Ang mga report mo',
-  'Could not load your reports': 'Hindi ma-load ang mga report mo',
   'Sent': 'Naipadala',
   'Active': 'Aktibo',
   'Resolved': 'Naayos na',
@@ -491,7 +487,6 @@ const Map<String, String> kTagalog = {
   'Nothing unread': 'Walang hindi pa nababasa',
   'Alerts': 'Mga alerto',
   'Mark all read': 'Markahang nabasa lahat',
-  'Could not load alerts': 'Hindi ma-load ang mga alerto',
   'No alerts yet': 'Wala pang alerto',
   'Alerts near you appear here.':
       'Lalabas dito ang mga alertong malapit sa iyo.',
@@ -613,7 +608,6 @@ const Map<String, String> kTagalog = {
       'Labas na ang RepLiT {version}. I-install ito sa Sideloadly, gaya ng dati.',
   // WHAT'S NEXT, 1.2: Change password, for residents and staff.
   'Change password': 'Palitan ang password',
-  'CHANGE PASSWORD': 'PALITAN ANG PASSWORD',
   'Signs you out of your other phones': 'Masa-sign out ka sa iba mong phone',
   'This signs you out on your other phones and browsers.':
       'Masa-sign out ka sa iba mong phone at browser.',
@@ -2976,7 +2970,7 @@ const Map<String, String> kTagalog = {
   'Saved for the CIAR': 'Naka-save para sa CIAR',
   'Used a hydrant?': 'Gumamit ng hydrant?',
   'Say if it worked, for the CIAR': 'Sabihin kung gumana, para sa CIAR',
-  '{kind} · {distance} from the fire': '{kind} · {distance} mula sa sunog',
+  '{distance} from the fire': '{distance} mula sa sunog',
   'Water for the CIAR': 'Tubig para sa CIAR',
   'Pick the water source you drew from.': 'Piliin ang pinagkunan mo ng tubig.',
   'No water source mapped near this fire':
@@ -3324,7 +3318,7 @@ const Map<String, String> kTagalog = {
   'Camera unavailable.': 'Hindi magamit ang camera.',
   '{problem} Tap to retry.': '{problem} I-tap para subukan ulit.',
   '{pct} percent. {phase}.': '{pct} porsiyento. {phase}.',
-  'GENDER': 'KASARIAN',
+  'Gender': 'Kasarian',
   'Male': 'Lalaki',
   'Female': 'Babae',
   'Prefer not to say': 'Ayaw kong sabihin',

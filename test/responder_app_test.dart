@@ -279,9 +279,9 @@ void main() {
       // Below the fold: the counters /incidents/stats returns, none invented.
       for (final label in [
         'METRO MANILA NOW',
-        'LIVE NOW',
-        'TO VERIFY',
-        'UNITS OUT',
+        'Live now',
+        'To verify',
+        'Units out',
       ]) {
         expect(find.text(label, skipOffstage: false), findsOneWidget);
       }

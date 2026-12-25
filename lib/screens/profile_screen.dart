@@ -306,8 +306,11 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// centred).
   Widget _fullScreen(BuildContext context) {
     // As a tab it is the only route: it carries the bar and has nothing to go
-    // back to. Opened from elsewhere it keeps a back chevron.
-    final pushed = Navigator.of(context).canPop();
+    // back to. Opened from elsewhere it keeps a back chevron. Not the
+    // navigator's canPop: the language sheet over this page can be popped, and
+    // changing the language in it left a Back button on the tab (v2.0.5).
+    final route = ModalRoute.of(context);
+    final pushed = route != null && !route.isFirst;
     final next = _verificationKnown ? _verification.nextStep : null;
     return Scaffold(
       backgroundColor: context.pal.background,
@@ -345,18 +348,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 const SizedBox(height: 8),
                 ListRow(
                   key: const ValueKey('barangay-alerts-row'),
-                  // Figma draws this row's bell on its own, without a plate.
-                  leading: ExcludeSemantics(
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: Icon(
-                        AppIcons.notifications,
-                        size: 40,
-                        color: context.pal.onBackground,
-                      ),
-                    ),
-                  ),
+                  // Figma CIT-14 draws this bell twice as big and without a
+                  // plate. Its component is the plate every other row has, so
+                  // this one has it too (25 December: "too big").
+                  leading: const IconPlate(AppIcons.notifications),
                   title: t('Barangay alerts'),
                   subtitle: t('Fires within 100 m, and your reports'),
                   trailing: AppSwitch(
@@ -772,11 +767,16 @@ class _ContactRow extends StatelessWidget {
         highlightColor: pal.pressed,
         splashColor: pal.pressed,
         child: Ink(
-          decoration: BoxDecoration(color: pal.surface, borderRadius: shape),
+          // The edge and the height of a [ListRow].
+          decoration: BoxDecoration(
+            color: pal.surface,
+            borderRadius: shape,
+            border: Border.all(color: pal.line),
+          ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 66),
+            constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 4, 9),
+              padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
               child: Row(
                 children: [
                   IconPlate(icon),
@@ -814,14 +814,14 @@ class _ContactRow extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // In line with the arrows of the rows below.
                   if (raw == null)
-                    SizedBox(
-                      width: 48,
-                      height: 48,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
                       child: AppIcon(
                         AppIcons.chevronRight,
                         size: 20,
-                        color: pal.label,
+                        color: pal.onBackground,
                       ),
                     )
                   else

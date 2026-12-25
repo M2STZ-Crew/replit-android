@@ -24,6 +24,7 @@ import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
 import 'drawing_words.dart';
 import 'real_font.dart';
+import 'sent_names.dart';
 
 /// Design review only: draws "Close the incident" (REPLIT (MAIN) 06 ·
 /// Coordinator, COO-13 to COO-14d) to PNGs in $SHOTS_DIR at the Figma frame
@@ -50,7 +51,7 @@ void main() {
 
   final incident = <String, dynamic>{
     'id': 'a1',
-    'designation': 'Near F. Victor Street',
+    'designation': sentName('Near F. Victor Street'),
     'status': 'post_incident_report',
     'centroid_lat': 14.5381,
     'centroid_lng': 121.0014,
@@ -140,7 +141,7 @@ void main() {
   final writing = {
     'area_id': 'a1',
     'reference': 'IR-2026-00142',
-    'designation': 'Near F. Victor Street',
+    'designation': sentName('Near F. Victor Street'),
     'status': 'post_incident_report',
     'state': 'writing',
     'fire_type': 'structural',
@@ -189,7 +190,7 @@ void main() {
       if (p == '/ai-summaries') {
         Map<String, dynamic> row(String name, String state, int day) => {
           'area_id': 'a$day',
-          'designation': name,
+          'designation': sentName(name),
           'status': state == 'ready' ? 'closed' : 'post_incident_report',
           'reported_at': '2026-12-${'$day'.padLeft(2, '0')}T13:38:51Z',
           'teams': ['Pasay Fire Volunteers', if (day.isEven) 'BFP Pasay'],

@@ -267,7 +267,7 @@ void main() {
     );
     await frames(tester, 2);
     // Titles are drawn in capitals.
-    expect(find.text('NATIONAL ID VERIFIED'), findsOneWidget);
+    expect(find.text('National ID verified'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(Spinner), findsNothing);
   });

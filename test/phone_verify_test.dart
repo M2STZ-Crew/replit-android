@@ -84,7 +84,7 @@ void main() {
     ) async {
       await pump(tester, server: (_) async => sent(), scale: scale);
       expect(tester.takeException(), isNull);
-      expect(find.text('Verify your number'), findsOneWidget);
+      expect(find.text('VERIFY YOUR NUMBER'), findsOneWidget);
       expect(find.text('Emergency now? Call 911'), findsOneWidget);
       // "Log out" like everywhere else, and translated (v1.12.47).
       expect(find.text('Log out'), findsOneWidget);

@@ -122,7 +122,7 @@ void main() {
       );
       expect(find.text('1'), findsOneWidget, reason: 'resolved');
       expect(find.text('THIS MONTH'), findsOneWidget);
-      expect(find.text('FIRE + MEDICAL REPORT'), findsOneWidget);
+      expect(find.text('Fire + Medical report'), findsOneWidget);
       expect(find.text('On the way'), findsOneWidget);
       expect(find.text('Area 3 · high confidence'), findsOneWidget);
       expect(find.text('Waiting to be grouped with others'), findsOneWidget);

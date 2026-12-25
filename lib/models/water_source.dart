@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../i18n/i18n.dart';
+import '../location/live_position.dart' show formatDistance, metresBetween;
 import '../widgets/map_marker.dart';
 
 /// Water sources on a staff map (v1.12.55, backend v1.12.43): a hydrant, a
@@ -38,6 +39,13 @@ enum WaterKind {
     hydrant => t('Fire hydrant'),
     water => t('Body of water'),
     cistern => t('Underground cistern'),
+  };
+
+  /// The kind in the CIAR, which is in English whatever the phone's language.
+  String get recordNoun => switch (this) {
+    hydrant => 'Fire hydrant',
+    water => 'Body of water',
+    cistern => 'Underground cistern',
   };
 
   /// The kind as a water reading names it (backend v1.12.56).
@@ -181,9 +189,38 @@ class WaterSource {
     final code = this.code;
     final name = this.name;
     if (name != null) return code == null ? name : '$code · $name';
-    final parts = address?.split(',') ?? const <String>[];
-    final street = parts.length > 1 ? parts.first.trim() : '';
-    return [code ?? kind.noun, if (street.isNotEmpty) street].join(' · ');
+    return [code ?? kind.noun, ?_street].join(' · ');
+  }
+
+  /// "Bayshore Avenue" from "Barangay 76, Bayshore Avenue, Pasay City"; the
+  /// barangay when that is all it says before the city.
+  String? get _street {
+    final parts = [
+      for (final part in address?.split(',') ?? const <String>[]) part.trim(),
+    ];
+    if (parts.length < 2) return null;
+    parts.removeLast();
+    return parts.firstWhere(
+      (part) => !part.startsWith('Barangay '),
+      orElse: () => parts.first,
+    );
+  }
+
+  /// Whether it has a name or a code of its own; else a list calls it by its
+  /// kind, which needs no second mention.
+  bool get named => name != null || code != null;
+
+  /// What the CIAR calls it: "H-074 · Taft Avenue, Pasay City". Nearly every
+  /// hydrant has only its city, which tells none of them apart (v2.0.5):
+  /// "Fire hydrant, 225 m from the fire".
+  String recordName(LatLng? fire) {
+    if (kind != WaterKind.hydrant) {
+      return named ? [?code, ?name].join(' · ') : kind.recordNoun;
+    }
+    if (_street != null) return [code ?? kind.recordNoun, address].join(' · ');
+    if (fire == null) return [code ?? kind.recordNoun, ?address].join(' · ');
+    return '${code ?? kind.recordNoun}, '
+        '${formatDistance(metresBetween(fire, point))} from the fire';
   }
 
   static String? _text(Object? value) {

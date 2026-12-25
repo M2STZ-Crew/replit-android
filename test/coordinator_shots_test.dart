@@ -53,6 +53,7 @@ import 'navigation_test.dart' as nt;
 import 'drawing_words.dart';
 import 'real_font.dart';
 import 'risk_rows.dart';
+import 'sent_names.dart';
 
 /// A phone that stands still, 8 m accurate.
 class _StillGeo extends GeolocatorPlatform {
@@ -141,8 +142,8 @@ void main() {
     List<String> asked = const ['fire_volunteer', 'medical'],
   }) => {
     'id': id,
-    'designation': name,
-    'place_line': '$name, Barangay 76, Pasay City',
+    'designation': sentName(name),
+    'place_line': sentPlace(name),
     'status': status,
     'centroid_lat': 14.5378 + north / 111195,
     'centroid_lng': 121.0014 + east / 107600,
@@ -377,7 +378,7 @@ void main() {
         'id': 'l$i',
         'action': action,
         'area_id': 'x$i',
-        'area_designation': name,
+        'area_designation': sentName(name),
         'area_fire_type': fire,
         'actor_agency': 'fire_volunteer',
         if (action == 'incident.decline')
@@ -438,8 +439,8 @@ void main() {
                     'id': 'o1',
                     'area_a_id': 'a1',
                     'area_b_id': 'a2',
-                    'area_a_designation': 'Near F. Victor Street',
-                    'area_b_designation': 'Near Tramo Street',
+                    'area_a_designation': sentName('Near F. Victor Street'),
+                    'area_b_designation': sentName('Near Tramo Street'),
                     'distance_m': 80,
                     'expires_at': now
                         .add(const Duration(minutes: 4))
@@ -919,7 +920,7 @@ void main() {
     Widget roads(Future<RouteSet> Function() answer) => DirectionsScreen(
       destLat: nt.at(1395, east: 1141).latitude,
       destLng: nt.at(1395, east: 1141).longitude,
-      destName: 'Near F. Victor Street',
+      destName: sentName('Near F. Victor Street'),
       to: DirectionsTo.fire,
       choose: true,
       originLat: 14.5378,
@@ -928,8 +929,8 @@ void main() {
       voice: _Quiet(),
       run: FireRun(
         areaId: 'a3',
-        areaName: 'Near F. Victor Street',
-        place: 'F. Victor Street, Barangay 76',
+        areaName: sentName('Near F. Victor Street'),
+        place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
         street: 'F. Victor Street',
         markArrived: () async {},
         readArea: () async => {
@@ -1088,7 +1089,7 @@ void main() {
         (c) => DirectionsScreen(
           destLat: nt.at(north, east: east).latitude,
           destLng: nt.at(north, east: east).longitude,
-          destName: 'Near F. Victor Street',
+          destName: sentName('Near F. Victor Street'),
           to: DirectionsTo.fire,
           originLat: 14.5378,
           originLng: 121.0014,
@@ -1096,8 +1097,8 @@ void main() {
           voice: _Quiet(),
           run: FireRun(
             areaId: 'a3',
-            areaName: 'Near F. Victor Street',
-            place: 'F. Victor Street, Barangay 76',
+            areaName: sentName('Near F. Victor Street'),
+            place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
             street: 'F. Victor Street',
             markArrived: () async {},
             readArea: () async => {

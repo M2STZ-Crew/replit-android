@@ -858,6 +858,27 @@ void main() {
         expect(arrivals, 1);
       });
 
+      testWidgets('a place in the fire’s name is not said twice (v2.0.5)', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          run: const FireRun(
+            areaId: 'a1',
+            areaName: 'Near F. Victor St., Brgy 76, Pasay',
+            place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
+            street: 'F. Victor Street',
+          ),
+        );
+        await settle(tester);
+        expect(
+          find.text('F. VICTOR STREET, BARANGAY 76 ZONE 10, PASAY'),
+          findsOneWidget,
+        );
+        expect(find.text('2.0 km, about 4 min'), findsOneWidget);
+        expect(find.textContaining('Brgy 76'), findsNothing);
+      });
+
       testWidgets('someone not responding has no I’m at the scene', (
         tester,
       ) async {

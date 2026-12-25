@@ -12,7 +12,12 @@ differ, and the `material_symbols_icons` package bundles three variable fonts
 (about 35 MB); Flutter's icon tree shaker only cuts down a font family the app
 actually uses, so the two unused styles would ship whole in every release APK.
 The app therefore carries a static instance of the one style, cut down to the
-icons it draws (about 26 KB).
+icons it draws (about 35 KB).
+
+Ten of them (`send`, `mail`, `block` and so on) come in pieces that wind opposite
+ways, and a phone leaves a hairline crack where two such pieces meet. The build
+merges those pieces into one outline (`one_outline.py` says why and how) and
+leaves every other glyph as it came.
 
 ## Adding an icon
 

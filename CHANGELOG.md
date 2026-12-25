@@ -11,6 +11,59 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.5 — 25 December 2026 — One look for every row and page
+
+"Look at that bell icon, it is too big. Why the design is inconsistent?"
+
+- **Profile's bell is as big as every other icon**: 20 px on a 40 px square.
+  One Figma frame (CIT-14) draws that single bell at 40 px with no square, and
+  the app had copied it. Where a frame and the app's own rows disagree, the rows
+  win now. Email and Mobile have the edge and the arrow of the rows under them.
+- **Notifications, Your reports, Help center, Change password, Edit profile, the
+  phone check and the signed-out hotlines look like the other pages.** Figma has
+  no frame for most of them, so an older layout had stayed: Back beside the
+  title, capitals, bigger squares, form fields of their own. They now have Back
+  on its own line, the title under it, and the same rows, fields, empty lists
+  and errors as the rest.
+- **Your reports** says "Fire out" once instead of twice, every status label is
+  as big as the next, and a report that ended without a fire is gray.
+- **Edit profile**: Gender was drawn in the phone's own font, and the date and
+  gender boxes were not as tall as the others.
+- **Ten icons had a thin crack through them**, "Send a test alert" among them:
+  the font draws them in overlapping pieces, and phones left a hairline between
+  the pieces. Each is one outline now.
+- The last old icon squares are gone: a place on the map, the camera's location
+  card, a waiting report, "trucks here". Duty's four counters look like the ones
+  on Runs.
+- Tests now hold every row of Profile and every page it opens to this one look.
+
+Found trying 2.0.4 with two practice fires in Pasig:
+
+- **Directions no longer say "You are off the route" to someone who starts more
+  than 35 m from a road**, in a yard or on a lane no car can use. The phone
+  asked for the same route every 8 seconds, and said "Route updated." each time.
+  It asks again only once they have moved away from where it asked last.
+- **A fire's barangay and city are said once.** The server puts them in the
+  fire's name since November, and staff pages added the phone's own words for
+  them: "Near M. H. del Pilar St., Santo Tomas, Pasig · Pasig". Every page now
+  takes the street, the barangay and the city from the server, and the phone
+  looks them up only for a fire outside Metro Manila. A citizen's page of a fire
+  is headed by its street alone, and the directions' panel says the place once.
+- **A long name is never cut.** "Bilibid Viejo St. corner Progreso St., Brgy 391,
+  Quiapo" lost its barangay on narrow phones, on the maps' lists, the queue,
+  Duty, My decisions, the overlap page and "Your report is live": the part that
+  tells it from the fire across the street. Rows take the lines they need, and a
+  button with such a name grows.
+- **A hydrant without a name is told apart by its distance.** Nearly every
+  hydrant has only its city, so a water source added to a report went into the
+  CIAR as "Pasig City". It is "Fire hydrant, 225 m from the fire" now, and the
+  list to pick from says "Fire hydrant" once in each row. (What the server fills
+  in by itself changes with server 1.12.61.)
+- **The language sheet closes at once.** It stayed open until the server had
+  saved the choice, however slow the signal, and the Profile tab behind it kept a
+  Back button that led nowhere.
+- The drawings of every screen now use fire names as the server sends them.
+
 ## v2.0.4 — 25 December 2026 — Hydrants are Unverified, Functional or Non-functional; map layers for all of Metro Manila; shorter texts; Rate RepLiT
 
 From the four things asked on 25 December 2026. Goes with backend v1.12.60,

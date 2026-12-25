@@ -584,26 +584,16 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
     await _pickFireType();
   }
 
-  Future<PlaceName> _placeOf(AreaView area) async {
-    final c = area.centre;
-    if (c == null) return PlaceName.none;
-    try {
-      return await PlaceNames.of(c.latitude, c.longitude);
-    } catch (_) {
-      return PlaceName.none;
-    }
-  }
-
   /// "Near F. Victor Street", or the Area's name when the street is unknown.
   Future<String> _nearStreet(AreaView area) async {
-    final street = (await _placeOf(area)).street;
+    final street = (await placeOf(area)).street;
     return street == null ? area.name : t('Near {street}', {'street': street});
   }
 
   /// The decline report (COO-21, 21v, 21b); true once the incident is
   /// closed as declined.
   Future<bool> _openDecline(AreaView area) async {
-    final place = await _placeOf(area);
+    final place = await placeOf(area);
     if (!mounted) return false;
     return openDeclineReport(
       context,
@@ -1237,7 +1227,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                                 }),
                             ].join(' · '),
                             textAlign: TextAlign.right,
-                            maxLines: 2,
+                            maxLines: 4,
                             overflow: TextOverflow.ellipsis,
                             style: context.type.caption.copyWith(
                               color: pal.label,

@@ -83,7 +83,7 @@ class TabHeader extends StatelessWidget {
 
 /// Screen header, Detail type: Back, then the eyebrow (the Area and where it
 /// is), a Heading 1 title (uppercase, two lines at most) and an address line
-/// that wraps to two.
+/// that wraps.
 class DetailHeader extends StatelessWidget {
   const DetailHeader({
     super.key,
@@ -132,7 +132,7 @@ class DetailHeader extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              maxLines: 3,
+              maxLines: 6,
               overflow: TextOverflow.ellipsis,
               style: context.type.body.copyWith(color: context.pal.textSoft),
             ),
@@ -684,9 +684,11 @@ class AreaCard extends StatelessWidget {
                             style: context.type.listTitle,
                           ),
                           const SizedBox(height: 2),
+                          // A corner's name and its barangay take three
+                          // lines on a narrow phone.
                           Text(
                             place,
-                            maxLines: 2,
+                            maxLines: 4,
                             overflow: TextOverflow.ellipsis,
                             style: context.type.bodySm,
                           ),
@@ -1253,13 +1255,14 @@ class _ListRowState extends State<ListRow> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Three lines: beside a value, a corner's name
-                          // ("Taft Avenue corner F. Victor Street") needs
-                          // them on a narrow phone.
+                          // Beside a value, a corner's name ("Taft Avenue
+                          // corner F. Victor Street") needs three lines on a
+                          // narrow phone; with its barangay and what was
+                          // decided on it, five.
                           WholeWords(
                             child: Text(
                               title,
-                              maxLines: 3,
+                              maxLines: 5,
                               overflow: TextOverflow.ellipsis,
                               style: context.type.listTitle,
                             ),
@@ -1560,8 +1563,17 @@ class ActionBar extends StatelessWidget {
   }
 }
 
-/// Builds with an Area's place in words once the geocoder answers, and with
-/// the degrees until then (or for good, when it knows nothing).
+/// Where an Area is, in words: the server's, else the phone's own lookup.
+Future<PlaceName> placeOf(AreaView area) async {
+  final said = area.place;
+  final c = area.centre;
+  if (said != null || c == null) return said ?? PlaceName.none;
+  return PlaceNames.of(c.latitude, c.longitude);
+}
+
+/// Builds with an Area's place in the server's words. Without them, with the
+/// degrees until the phone's geocoder answers (or for good, when it knows
+/// nothing).
 class AreaPlace extends StatelessWidget {
   const AreaPlace({super.key, required this.area, required this.builder});
 
@@ -1570,8 +1582,11 @@ class AreaPlace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final said = area.place;
     final c = area.centre;
-    if (c == null) return builder(context, PlaceName.none);
+    if (said != null || c == null) {
+      return builder(context, said ?? PlaceName.none);
+    }
     return FutureBuilder<PlaceName>(
       future: PlaceNames.of(c.latitude, c.longitude),
       builder: (context, snap) => builder(context, snap.data ?? PlaceName.none),
@@ -1593,6 +1608,11 @@ String placeLine(AreaView area, PlaceName place) {
 String cardPlace(AreaView area, PlaceName place) {
   final name = area.name;
   final full = area.placeLine;
+  if (area.place?.place case final where?) {
+    final line = full ?? name;
+    // One with no street near it is its barangay and city alone.
+    return line.replaceFirst(', $where', ' — $where');
+  }
   if (full != null && full.startsWith('$name, ')) {
     return '$name — ${full.substring(name.length + 2)}';
   }

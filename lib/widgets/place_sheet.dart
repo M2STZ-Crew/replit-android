@@ -74,8 +74,8 @@ class PlaceSheet extends StatelessWidget {
       children: [
         Row(
           children: [
-            IconWell(tint: tint, icon: kind.glyph, size: 40, glyph: 20),
-            const SizedBox(width: 14),
+            IconPlate(kind.glyph, tint: tint),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

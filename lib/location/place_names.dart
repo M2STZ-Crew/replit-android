@@ -5,10 +5,9 @@ import 'city_borders.dart';
 
 /// Where a point is, in words: its street and the barangay or city around it.
 ///
-/// An Area carries no address and no incident type (the server stores a
-/// centroid), so the coordinator screens name an Area by its street, as the
-/// resident's Area detail does, and fall back to the degrees (PRD §4.10) when
-/// the phone's geocoder knows nothing.
+/// The server says it for a fire in Metro Manila ([AreaView.place], backend
+/// v1.12.45). For one named before that, or elsewhere, the phone's geocoder
+/// stands in, and the degrees (PRD §4.10) when it knows nothing.
 class PlaceName {
   const PlaceName({this.street, this.place, this.city});
 

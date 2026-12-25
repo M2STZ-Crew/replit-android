@@ -134,17 +134,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       backgroundColor: context.pal.background,
       body: SafeArea(
         child: FootedScroll(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 30),
+          padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
           content: [
-            const Align(alignment: Alignment.centerLeft, child: BackWell()),
-            const SizedBox(height: 28),
-            Text(t('CHANGE PASSWORD'), style: context.type.display),
-            const SizedBox(height: 8),
-            Text(
-              t('This signs you out on your other phones and browsers.'),
-              style: context.type.body,
+            PageHeader(
+              title: t('Change password'),
+              body: t('This signs you out on your other phones and browsers.'),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             _field(
               t('Current password'),
               _current,
@@ -167,28 +163,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               action: TextInputAction.done,
             ),
             const SizedBox(height: 6),
-            CheckboxListTile(
+            AppCheckbox(
               value: _show,
-              onChanged: (on) => setState(() => _show = on ?? false),
-              title: Text(t('Show passwords'), style: context.type.label),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
-              dense: true,
+              onChanged: (on) => setState(() => _show = on),
+              label: t('Show passwords'),
             ),
             if (_error != null) ...[
               const SizedBox(height: 6),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: context.type.caption.copyWith(color: context.pal.live),
-                ),
-              ),
+              FieldNote(_error!, wrong: true),
             ],
           ],
           footer: AppButton(
             t('Change password'),
-            height: 54,
+            run: true,
             busy: _busy,
             busyLabel: t('Saving…'),
             onPressed: _busy ? null : _save,

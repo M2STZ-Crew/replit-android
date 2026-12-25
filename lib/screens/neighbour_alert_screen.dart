@@ -96,7 +96,7 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
       if (!mounted) return;
       setState(() => _area = area);
       final c = _centre;
-      if (c == null) return;
+      if (c == null || AreaView(area).place != null) return;
       final marks = await geo.placemarkFromCoordinates(c.latitude, c.longitude);
       for (final m in marks) {
         for (final s in [m.thoroughfare, m.street]) {
@@ -226,9 +226,13 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     return parts.isEmpty ? t('Nearby') : parts.join(' · ');
   }
 
-  /// "F. Victor Street" from "Near F. Victor Street corner Tramo Street", or
+  /// "F. Victor Street" from "Near F. Victor Street, Barangay 76 Zone 10,
+  /// Pasay" (v2.0.5) and from "Near F. Victor Street corner Tramo Street", or
   /// the phone's own street lookup.
   String? get _streetName {
+    final area = _area;
+    final said = area == null ? null : AreaView(area).place;
+    if (said != null) return said.street ?? said.place;
     var name = ((_area?['designation'] as String?) ?? '').trim();
     if (!name.startsWith('Near ')) return _street;
     name = name.substring(5);

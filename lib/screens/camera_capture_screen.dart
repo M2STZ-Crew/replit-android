@@ -14,6 +14,7 @@ import '../models/active_report.dart';
 import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
+import '../widgets/coordinator_kit.dart' show IconPlate;
 import '../widgets/design.dart';
 import '../widgets/incident_map.dart';
 import '../widgets/loading.dart';
@@ -552,12 +553,7 @@ class _CameraCaptureState extends State<_CameraCapture>
       padding: const EdgeInsets.all(18),
       child: Row(
         children: [
-          IconWell(
-            tint: context.pal.accent,
-            icon: AppIcons.locationOn,
-            size: 40,
-            glyph: 20,
-          ),
+          IconPlate(AppIcons.locationOn, tint: context.pal.accent),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

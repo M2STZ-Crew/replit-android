@@ -294,7 +294,7 @@ void main() {
       await pump(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('NEW FIRE'), findsOneWidget);
-      expect(find.text('FIRE REPORTED: AREA 12'), findsOneWidget);
+      expect(find.text('Fire reported: Area 12'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('opens')),
         findsOneWidget,
@@ -304,7 +304,7 @@ void main() {
 
     testWidgets('tapping a row marks it read and opens it', (tester) async {
       final opened = await pump(tester);
-      await tester.tap(find.text('FIRE REPORTED: AREA 12'));
+      await tester.tap(find.text('Fire reported: Area 12'));
       await tester.pumpAndSettle();
       expect(calls, contains('POST /notifications/n1/read'));
       expect(opened.single['id'], 'n1');
@@ -312,7 +312,7 @@ void main() {
 
     testWidgets('a row with nowhere to go only marks read', (tester) async {
       final opened = await pump(tester);
-      await tester.tap(find.text('RepLiT test'.toUpperCase()));
+      await tester.tap(find.text('RepLiT test'));
       // Not pumpAndSettle: the other row is unread, and its dot pulses.
       await tester.pump(const Duration(milliseconds: 300));
       expect(opened, isEmpty);
@@ -320,7 +320,7 @@ void main() {
 
     testWidgets('when it cannot be opened, it says so', (tester) async {
       await pump(tester, opens: false);
-      await tester.tap(find.text('FIRE REPORTED: AREA 12'));
+      await tester.tap(find.text('Fire reported: Area 12'));
       await tester.pumpAndSettle();
       expect(
         find.text('There is nothing to open for this one.'),

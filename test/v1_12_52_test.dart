@@ -35,32 +35,36 @@ void main() {
   final until = DateTime.now().add(const Duration(hours: 20));
   String iso(DateTime at) => at.toUtc().toIso8601String();
 
-  Map<String, dynamic> paused({bool lesson = false, String appeal = 'none'}) => {
-    'can_report': false,
-    'removed': false,
-    'paused_until': iso(until),
-    'verify_first_until': iso(until),
-    'step': 1,
-    'lesson_due': lesson ? 's1' : null,
-    'strikes': [
+  Map<String, dynamic> paused({bool lesson = false, String appeal = 'none'}) =>
       {
-        'id': 's1',
+        'can_report': false,
+        'removed': false,
+        'paused_until': iso(until),
+        'verify_first_until': iso(until),
         'step': 1,
-        'status': 'active',
-        'reason': 'Prank or misuse: no fire, and the photo was from the internet',
-        'given_at': iso(DateTime.now().subtract(const Duration(hours: 4))),
-        'starts_at': iso(DateTime.now().subtract(const Duration(hours: 4))),
-        'pause_ends_at': iso(until),
-        'verify_first_ends_at': iso(until),
-        'expires_at': iso(DateTime.now().add(const Duration(days: 360))),
-        'lesson_seen': !lesson,
-        'can_appeal': appeal == 'none',
-        'appeal_state': appeal,
-        'appeal_text': appeal == 'pending' ? 'I saw smoke from burning leaves.' : null,
-        'appeal_note': null,
-      },
-    ],
-  };
+        'lesson_due': lesson ? 's1' : null,
+        'strikes': [
+          {
+            'id': 's1',
+            'step': 1,
+            'status': 'active',
+            'reason':
+                'Prank or misuse: no fire, and the photo was from the internet',
+            'given_at': iso(DateTime.now().subtract(const Duration(hours: 4))),
+            'starts_at': iso(DateTime.now().subtract(const Duration(hours: 4))),
+            'pause_ends_at': iso(until),
+            'verify_first_ends_at': iso(until),
+            'expires_at': iso(DateTime.now().add(const Duration(days: 360))),
+            'lesson_seen': !lesson,
+            'can_appeal': appeal == 'none',
+            'appeal_state': appeal,
+            'appeal_text': appeal == 'pending'
+                ? 'I saw smoke from burning leaves.'
+                : null,
+            'appeal_note': null,
+          },
+        ],
+      };
 
   Future<void> show(WidgetTester tester, Widget screen) async {
     tester.view.physicalSize = const Size(402, 874);
@@ -97,27 +101,34 @@ void main() {
     );
   });
 
-  test('a refusal is said in the app\'s words and known for the next tap', () async {
-    final api = ApiClient(
-      client: MockClient(
-        (_) async => json(403, {
-          'error': 'reporting_paused',
-          'message': 'Your reporting is paused.',
-          'details': {'removed': false, 'paused_until': iso(until), 'step': 2},
-        }),
-      ),
-    );
-    try {
-      await api.getReportingStanding();
-      fail('expected a refusal');
-    } on ApiException catch (e) {
-      expect(e.code, ReportingStanding.errorCode);
-      expect(e.message, startsWith('You can send reports again on '));
-      expect(e.message, endsWith('In an emergency, call 911.'));
-    }
-    expect(ReportingStanding.cached?.blocksNow, isTrue);
-    expect(ReportingStanding.cached?.step, 2);
-  });
+  test(
+    'a refusal is said in the app\'s words and known for the next tap',
+    () async {
+      final api = ApiClient(
+        client: MockClient(
+          (_) async => json(403, {
+            'error': 'reporting_paused',
+            'message': 'Your reporting is paused.',
+            'details': {
+              'removed': false,
+              'paused_until': iso(until),
+              'step': 2,
+            },
+          }),
+        ),
+      );
+      try {
+        await api.getReportingStanding();
+        fail('expected a refusal');
+      } on ApiException catch (e) {
+        expect(e.code, ReportingStanding.errorCode);
+        expect(e.message, startsWith('You can send reports again on '));
+        expect(e.message, endsWith('In an emergency, call 911.'));
+      }
+      expect(ReportingStanding.cached?.blocksNow, isTrue);
+      expect(ReportingStanding.cached?.step, 2);
+    },
+  );
 
   test('a strike\'s alert opens Reporting', () {
     expect(
@@ -142,11 +153,17 @@ void main() {
     );
     await show(tester, ReportingPausedScreen(api: api));
 
-    expect(find.textContaining('You can send reports again on'), findsOneWidget);
+    expect(
+      find.textContaining('You can send reports again on'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('call-911')), findsOneWidget);
     expect(find.text('Emergency now? Call 911'), findsOneWidget);
     expect(find.textContaining('photo was from the internet'), findsOneWidget);
-    expect(find.text('1st strike: reporting paused for 24 hours'), findsWidgets);
+    expect(
+      find.text('1st strike: reporting paused for 24 hours'),
+      findsWidgets,
+    );
 
     final appeal = find.text('APPEAL THIS STRIKE');
     await tester.ensureVisible(appeal);

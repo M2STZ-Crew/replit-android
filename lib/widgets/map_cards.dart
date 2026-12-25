@@ -174,23 +174,26 @@ class MapRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // A corner's name takes two lines: which streets
-                        // meet is what tells two fires apart.
+                        // A corner's name takes three lines on a narrow
+                        // phone: which streets meet, and in which barangay,
+                        // is what tells two fires apart.
                         Text(
                           title,
-                          maxLines: 2,
+                          maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                           style: context.type.rowTitle.copyWith(
                             height: 15 / 12,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          line,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.type.caption,
-                        ),
+                        if (line.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            line,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.type.caption,
+                          ),
+                        ],
                         if (alarm != null && alarm.known) ...[
                           const SizedBox(height: 4),
                           AlarmBadge(alarm),

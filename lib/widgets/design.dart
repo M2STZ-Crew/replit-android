@@ -8,6 +8,7 @@ import 'app_icon.dart';
 import 'app_icons.dart';
 import 'motion.dart';
 import 'spinner.dart';
+import 'whole_words.dart';
 import '../i18n/i18n.dart';
 
 export 'app_icon.dart';
@@ -799,42 +800,48 @@ class AppButton extends StatelessWidget {
             splashColor: pal.pressed,
             focusColor: Colors.transparent,
             child: Container(
-              height: run ? 56 : height,
               // Never edge to edge: a longer language, or larger text, takes
-              // a second line instead.
-              padding: EdgeInsets.symmetric(horizontal: inset < 8 ? 8 : inset),
+              // a second line instead, and a corner's full name ("Merge into
+              // ...") makes the button taller (v2.0.5).
+              constraints: BoxConstraints(minHeight: run ? 56 : height),
+              padding: EdgeInsets.symmetric(
+                horizontal: inset < 8 ? 8 : inset,
+                vertical: 4,
+              ),
               decoration: BoxDecoration(
                 color: fill,
                 gradient: gradient,
                 borderRadius: shape,
                 border: edge == null ? null : Border.all(color: edge),
               ),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // At work, the spinner stands where the icon was.
-                  if (busy) ...[
-                    Spinner(color: primary ? ink : pal.onBackground),
-                    const SizedBox(width: 8),
-                  ] else if (icon != null) ...[
-                    _ButtonIcon(icon!, backed: primary),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      large ? words : words.toUpperCase(),
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: large
-                          ? context.type.actionLarge.copyWith(color: ink)
-                          : run
-                          ? context.type.actionRun.copyWith(color: ink)
-                          : context.type.action.copyWith(color: ink),
+              child: Center(
+                heightFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // At work, the spinner stands where the icon was.
+                    if (busy) ...[
+                      Spinner(color: primary ? ink : pal.onBackground),
+                      const SizedBox(width: 8),
+                    ] else if (icon != null) ...[
+                      _ButtonIcon(icon!, backed: primary),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        large ? words : words.toUpperCase(),
+                        maxLines: 4,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: large
+                            ? context.type.actionLarge.copyWith(color: ink)
+                            : run
+                            ? context.type.actionRun.copyWith(color: ink)
+                            : context.type.action.copyWith(color: ink),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -962,6 +969,67 @@ class ScreenHeader extends StatelessWidget {
           ),
         ),
         ?trailing,
+      ],
+    );
+  }
+}
+
+/// The top of a page a citizen opens from another one (Figma CIT-20 and
+/// CIT-26): Back alone on its line, then an eyebrow when there is one, the
+/// title in Heading 1 and a line about the page. Staff pages have
+/// DetailHeader, the same at COO-16's tighter spacing.
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.eyebrow,
+    this.body,
+    this.showBack = true,
+    this.trailing,
+  });
+
+  final String title;
+  final String? eyebrow;
+  final String? body;
+
+  /// False on the one page nobody may leave yet: the phone check at sign-up.
+  final bool showBack;
+
+  /// An action at the end of Back's line.
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showBack || trailing != null) ...[
+          Row(
+            children: [
+              if (showBack) const BackWell(),
+              const Spacer(),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (eyebrow != null) ...[
+          Eyebrow(eyebrow!, color: context.pal.accentInk),
+          const SizedBox(height: 6),
+        ],
+        Semantics(
+          header: true,
+          child: WholeWords(
+            child: Text(title.toUpperCase(), style: context.type.heading1),
+          ),
+        ),
+        if (body != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            body!,
+            style: context.type.body.copyWith(color: context.pal.textSoft),
+          ),
+        ],
       ],
     );
   }
@@ -1116,59 +1184,50 @@ class EmptyState extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: pal.line),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: pal.surfaceSubtle,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: AppIcon(icon, size: 20, color: tone ?? pal.onBackground),
+      child: _words(context, 12),
+    );
+  }
+
+  /// The plate, the title and the body, the same on a card and on a page.
+  Widget _words(BuildContext context, double beforeAction) {
+    final pal = context.pal;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: pal.surfaceSubtle,
+              borderRadius: BorderRadius.circular(8),
             ),
+            child: AppIcon(icon, size: 20, color: tone ?? pal.onBackground),
           ),
-          const SizedBox(height: 12),
-          Text(
-            title.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: context.type.headline,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            body,
-            textAlign: TextAlign.center,
-            style: context.type.body.copyWith(color: pal.textSoft),
-          ),
-          if (action != null) ...[const SizedBox(height: 12), action!],
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          title.toUpperCase(),
+          textAlign: TextAlign.center,
+          style: context.type.headline,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: context.type.body.copyWith(color: pal.textSoft),
+        ),
+        if (action != null) ...[SizedBox(height: beforeAction), action!],
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     if (card) return _card(context);
-    final color = tone ?? context.pal.faint;
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconWell(tint: color, icon: icon, size: 52, glyph: 24),
-          const SizedBox(height: 18),
-          Text(
-            title.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: context.type.cardTitle.copyWith(fontSize: 15),
-          ),
-          const SizedBox(height: 10),
-          Text(body, textAlign: TextAlign.center, style: context.type.body),
-          if (action != null) ...[const SizedBox(height: 22), action!],
-        ],
-      ),
+      child: _words(context, 24),
     );
     // Centred in the space it is given; scrolls when that is too short (a
     // 320 x 568 phone under a header, a large font) so "Try again" is still
@@ -1212,7 +1271,8 @@ class SheetHandle extends StatelessWidget {
   );
 }
 
-/// A stat tile — the trio at the top of the incident-history screen.
+/// A count with its name under it, on a card: the counts at the top of Your
+/// reports and at the foot of Duty. CountSegment is the same tile as a tab.
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -1227,10 +1287,12 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.pal;
     return Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      // CountSegment's 14 x 12, inside the 1 px edge.
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       radius: AppRadius.card,
-      color: context.pal.glassDim,
+      color: pal.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1240,11 +1302,21 @@ class StatTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.type.numeral.copyWith(
-              color: color ?? context.pal.onBackground,
+              height: 28 / 26,
+              letterSpacing: -1,
+              color: color ?? pal.onBackground,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 7),
-          Eyebrow(label, color: context.pal.muted),
+          const SizedBox(height: 2),
+          WholeWords(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.type.label.copyWith(color: pal.textSoft),
+            ),
+          ),
         ],
       ),
     );

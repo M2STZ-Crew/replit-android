@@ -1516,7 +1516,12 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final note = straight && _toFire ? null : _note;
     final notes = lost ? const [] : [?_trafficNote, ?_widthNote, ?note];
     final eta = _toFire ? null : _nav.eta;
-    final then = run != null
+    // The title over the line has the whole place: a name that says it too
+    // isn't repeated under it (v2.0.5).
+    final named = run?.place != null && saysItsPlace(run?.areaName)
+        ? null
+        : run?.areaName;
+    final then = named != null
         ? ' — $_fire'
         : eta != null
         ? ' — ${t('arrive {time}', {'time': clockText(eta)})}'
@@ -1526,7 +1531,7 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
         : lost && metres != null
         ? t('Last known: {distance} from {place}', {
             'distance': formatDistance(metres),
-            'place': _toFire ? fireAt(run?.areaName) : widget.destName,
+            'place': _toFire ? fireAt(named) : widget.destName,
           })
         : straight && metres != null
         ? '${t('{distance} straight line', {'distance': formatDistance(metres)})}$then'

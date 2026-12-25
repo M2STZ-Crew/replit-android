@@ -145,15 +145,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
           children: [
-            const Align(alignment: Alignment.centerLeft, child: BackWell()),
-            const SizedBox(height: 20),
-            Semantics(
-              header: true,
-              child: Text(
-                t('Delete my account').toUpperCase(),
-                style: context.type.heading1,
-              ),
-            ),
+            PageHeader(title: t('Delete my account')),
             const SizedBox(height: 10),
             Text(
               t(

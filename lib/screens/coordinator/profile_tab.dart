@@ -285,7 +285,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     title: t('Alerts'),
                     subtitle: t('Every notification sent to you'),
                     chevron: true,
-                    onTap: () => _push(const NotificationsScreen()),
+                    onTap: () => _push(const NotificationsScreen(staff: true)),
                   ),
                   if (RateRepLiT.available) ...[gap, const RateRow()],
                   gap,

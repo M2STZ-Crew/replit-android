@@ -151,11 +151,17 @@ class _CallScreenState extends State<CallScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
-              child: ScreenHeader(
-                eyebrow: t('Emergency hotlines'),
-                title: t('Call for help'),
-                showBack: widget.guest,
-              ),
+              // Before signing in it is a page, not a tab.
+              child: widget.guest
+                  ? PageHeader(
+                      eyebrow: t('Emergency hotlines'),
+                      title: t('Call for help'),
+                    )
+                  : ScreenHeader(
+                      eyebrow: t('Emergency hotlines'),
+                      title: t('Call for help'),
+                      showBack: false,
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,8 +9,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:replit/api/api_client.dart';
+import 'package:replit/api/session.dart';
 import 'package:replit/app_version.dart';
 import 'package:replit/i18n/i18n.dart';
+import 'package:replit/i18n/language_switch.dart';
 import 'package:replit/models/verification_state.dart';
 import 'package:replit/models/phone_numbers.dart';
 import 'package:replit/screens/profile_screen.dart';
@@ -18,6 +21,7 @@ import 'package:replit/screens/verification_screen.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/app_icons.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
+import 'package:replit/widgets/design.dart' show BackWell;
 
 /// "15 Profile" and "16 Verification": every channel says where it really
 /// stands, and no setting is shown that does nothing.
@@ -114,7 +118,6 @@ void main() {
     ) async {
       await pump(tester, ProfileScreen(api: api()));
       for (final (title, icon) in [
-        // Figma CIT-14 draws this one's bell without a plate.
         ('Barangay alerts', AppIcons.notifications),
         ('Theme', AppIcons.visibility),
         ('Language', AppIcons.menuBook),
@@ -133,13 +136,88 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(row, findsOneWidget, reason: title);
-        expect(
-          find.descendant(of: row, matching: find.byIcon(icon)),
-          findsOneWidget,
-          reason: title,
+        // 25 December, "look at that bell icon, it is too big": each icon is
+        // 20 px on the 40 px plate, with no exception.
+        final plate = find.descendant(
+          of: row,
+          matching: find.byType(IconPlate),
         );
+        expect(plate, findsOneWidget, reason: title);
+        expect(tester.getSize(plate), const Size(40, 40), reason: title);
+        final glyph = find.descendant(of: plate, matching: find.byIcon(icon));
+        expect(glyph, findsOneWidget, reason: title);
+        expect(tester.widget<Icon>(glyph).size, 20, reason: title);
       }
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Email and Mobile look like the rows under them', (
+      tester,
+    ) async {
+      await pump(tester, ProfileScreen(api: api()));
+      final pal = AppPalette.dark;
+      BoxDecoration card(Finder title) =>
+          tester
+                  .widget<Ink>(
+                    find.ancestor(of: title, matching: find.byType(Ink)).first,
+                  )
+                  .decoration!
+              as BoxDecoration;
+      Finder row(String title) =>
+          find.ancestor(of: find.text(title), matching: find.byType(Ink)).first;
+
+      for (final title in ['Email', 'Mobile']) {
+        expect(card(find.text(title)).color, pal.surface, reason: title);
+        expect(
+          card(find.text(title)).border,
+          Border.all(color: pal.line),
+          reason: title,
+        );
+        expect(tester.getSize(row(title)).height, 66, reason: title);
+      }
+
+      // The account has no number yet: its arrow is the other rows' arrow.
+      final arrow = find.descendant(
+        of: row('Mobile'),
+        matching: find.byIcon(AppIcons.chevronRight),
+      );
+      expect(tester.widget<Icon>(arrow).size, 20);
+      expect(tester.widget<Icon>(arrow).color, pal.onBackground);
+      final fromEdge =
+          tester.getRect(row('Mobile')).right - tester.getCenter(arrow).dx;
+      final plate = tester
+          .getRect(
+            find.descendant(
+              of: row('Mobile'),
+              matching: find.byType(IconPlate),
+            ),
+          )
+          .left;
+
+      final reports = find.widgetWithText(ListRow, 'Your reports');
+      await tester.scrollUntilVisible(
+        reports,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final other = find.descendant(
+        of: reports,
+        matching: find.byIcon(AppIcons.chevronRight),
+      );
+      expect(
+        tester.getRect(reports).right - tester.getCenter(other).dx,
+        fromEdge,
+        reason: 'the arrows stand in one line',
+      );
+      expect(
+        tester
+            .getRect(
+              find.descendant(of: reports, matching: find.byType(IconPlate)),
+            )
+            .left,
+        plate,
+        reason: 'and so do the plates',
+      );
     });
 
     testWidgets('Language switches the whole screen to Tagalog and back', (
@@ -201,6 +279,64 @@ void main() {
       await tester.tap(find.text('English'));
       await settle();
       expect(find.text('Language'), findsOneWidget);
+    });
+
+    testWidgets('changing the language puts no Back button on the tab', (
+      tester,
+    ) async {
+      addTearDown(LanguageChoice.reset);
+      // Tall enough for the title and the language row at once.
+      tester.view.physicalSize = const Size(402, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        LanguageScope(
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: ProfileScreen(api: api()),
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await settle();
+      expect(find.byType(BackWell), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('language-row')));
+      await settle();
+      // The page repaints under the open sheet, which is one Back could close.
+      await LanguageChoice.set(AppLanguage.tl);
+      await settle();
+      expect(find.text('ANG PROFILE MO'), findsOneWidget);
+      expect(find.byType(BackWell), findsNothing);
+    });
+
+    testWidgets('the language sheet closes without waiting for the server', (
+      tester,
+    ) async {
+      addTearDown(LanguageChoice.reset);
+      addTearDown(() => Session.instance.accessToken = null);
+      Session.instance.accessToken = 'signed-in';
+      final slow = Completer<http.Response>();
+      await pump(
+        tester,
+        Scaffold(
+          body: LanguageRow(
+            api: ApiClient(client: MockClient((_) => slow.future)),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('language-row')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tagalog'));
+      await tester.pumpAndSettle();
+      expect(LanguageChoice.tagalog, isTrue);
+      expect(find.byType(LanguageSheet), findsNothing);
+      slow.complete(http.Response('{}', 200));
+      await tester.pumpAndSettle();
     });
 
     // 12 Nov 2026: "remove the build number. it is just the version of app
