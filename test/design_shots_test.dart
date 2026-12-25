@@ -222,6 +222,17 @@ void main() {
       reports: 3,
       north: 80,
     ),
+    // The same ending with a unit's finding beside it: no fire found (v2.0.3).
+    'a11': {
+      ...area(
+        'a11',
+        'Near F. Victor Street',
+        'F. Victor Street',
+        status: 'rejected',
+        north: 80,
+      ),
+      'declined_at': ago(1),
+    },
   };
 
   // Figma CIT-10: a server that takes all three answers; 10B-D set one.
@@ -715,6 +726,14 @@ void main() {
         tester,
         '03b_sent',
         ReportStatusScreen.of(report('a5'), api: api()),
+        light: light,
+      );
+    });
+    testWidgets('03c no fire found ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '03c_no_fire',
+        ReportStatusScreen.of(report('a11'), api: api()),
         light: light,
       );
     });

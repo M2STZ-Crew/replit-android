@@ -8,6 +8,7 @@ import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 
 import '../diagnostics/report_timing.dart';
+import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
 import '../theme.dart';
@@ -216,10 +217,11 @@ class _CameraCaptureState extends State<_CameraCapture>
       final placemarks = await geo.placemarkFromCoordinates(lat, lng);
       if (placemarks.isEmpty) return;
       final p = placemarks.first;
+      final around = PlaceNames.around(p, lat, lng);
       final parts = [
         p.street,
-        p.subLocality,
-        p.locality,
+        around.district,
+        around.city,
       ].where((s) => s != null && s.trim().isNotEmpty).cast<String>().toList();
       if (mounted && parts.isNotEmpty) {
         setState(() => _address = parts.take(2).join(', '));

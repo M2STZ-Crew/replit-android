@@ -33,6 +33,11 @@ const List<String> _months = [
 DateTime? _createdAt(Map<String, dynamic> r) =>
     DateTime.tryParse('${r['created_at']}')?.toLocal();
 
+String _statusOf(Map<String, dynamic> r) => residentStatus(
+  r['area_status'] as String?,
+  declinedAt: r['area_declined_at'],
+);
+
 /// "17 My reports" from the REPLIT-OVERHAUL Figma — "Your reports".
 ///
 /// Three tiles — sent, active, resolved — then everything sent, by month,
@@ -232,9 +237,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           _createdAt(a) ?? DateTime(0),
         ),
       );
-    final statuses = [
-      for (final r in reports) residentStatus(r['area_status'] as String?),
-    ];
+    final statuses = [for (final r in reports) _statusOf(r)];
     final active = statuses.where((s) => !residentOver(s)).length;
     final resolved = statuses.where((s) => s == 'fire_out').length;
 
@@ -310,7 +313,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               Expanded(
                 child: Text(
                   t(
-                    'Other residents never see your name or your photos — '
+                    'Other citizens never see your name or your photos — '
                     'only the responders and barangay staff handling the '
                     'incident do.',
                   ),
@@ -350,7 +353,7 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = residentStatus(report['area_status'] as String?);
+    final status = _statusOf(report);
     final over = residentOver(status);
     final tone = residentTone(status, context.pal);
     final asked = [
@@ -370,6 +373,7 @@ class _ReportCard extends StatelessWidget {
     final footer = switch (status) {
       'fire_out' => [?designation, t('fire out')].join(' · '),
       'rejected' => t('Closed — it could not be confirmed'),
+      'declined' => t('Closed — responders checked and found no fire'),
       'merged' => t('Joined to a neighbouring incident'),
       _ when designation == null => t('Waiting to be grouped with others'),
       _ => [

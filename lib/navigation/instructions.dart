@@ -75,18 +75,41 @@ String spokenInstruction(
   return lanes == null ? said : '$said. Stay in $lanes';
 }
 
+/// A road's number in the national system ("1", "N170", "E2", "AH26"), which
+/// nobody here calls it by. C-5 and R-10 are what people say, and stay.
+final RegExp _routeNumber = RegExp(r'^(N|E|AH)?[ -]?\d+[A-Z]?$');
+
+bool _named(String road) => road.isNotEmpty && !_routeNumber.hasMatch(road);
+
+List<String> _summaryRoads(NavRoute route) => [
+  for (final road in route.summary.split(','))
+    if (_named(road.trim())) road.trim(),
+];
+
+/// The roads [route] mostly takes, for "via Tramo Street": its summary's, by
+/// name only — it read "1, Tramo Street" until v2.0.3 — else its longest named
+/// street. Empty when no road on it has a name.
+String mainRoads(NavRoute route) {
+  final roads = _summaryRoads(route);
+  if (roads.isNotEmpty) return roads.join(', ');
+  NavStep? longest;
+  for (final s in route.steps) {
+    if (_named(s.name) && s.distance > (longest?.distance ?? 0)) longest = s;
+  }
+  return longest?.name ?? '';
+}
+
 /// The road that sets [route] apart from [other], for "via Harrison
 /// Street": its first named step that [other] does not take, else the first
 /// road of its summary that [other]'s does not list. Null when nothing does.
 String? viaName(NavRoute route, NavRoute other) {
   final taken = {for (final s in other.steps) s.name};
   for (final s in route.steps) {
-    if (s.name.isNotEmpty && !taken.contains(s.name)) return s.name;
+    if (_named(s.name) && !taken.contains(s.name)) return s.name;
   }
-  final theirs = {for (final r in other.summary.split(',')) r.trim()};
-  for (final road in route.summary.split(',')) {
-    final r = road.trim();
-    if (r.isNotEmpty && !theirs.contains(r)) return r;
+  final theirs = _summaryRoads(other).toSet();
+  for (final road in _summaryRoads(route)) {
+    if (!theirs.contains(road)) return road;
   }
   return null;
 }

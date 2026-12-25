@@ -180,6 +180,9 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   // ------------------------------------------------------------- state ---
   AreaView? get _area => _incident == null ? null : AreaView(_incident!);
   String get _status => (_incident?['status'] as String?) ?? 'reported';
+
+  /// Closed without a fire: a coordinator rejected it, or a unit found none.
+  bool get _noFire => const {'rejected', 'declined'}.contains(_status);
   bool get _hasActiveDispatch => _myDispatch != null;
   bool get _streaming => _tracker.sharingFor.value == widget.incidentId;
   bool get _onGround => const {'en_route', 'arrived'}.contains(_status);
@@ -269,8 +272,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
 
   /// Who asked for help: only the units going are sent them, and only
   /// while the fire is live.
-  List<HelpRequest> get _help =>
-      kAfterFireOut.contains(_status) || _status == 'rejected'
+  List<HelpRequest> get _help => kAfterFireOut.contains(_status) || _noFire
       ? const []
       : _rollCall?.help ?? const [];
 
@@ -313,7 +315,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
                 context,
                 lat: at.latitude,
                 lng: at.longitude,
-                name: t('Resident needs help'),
+                name: t('Citizen needs help'),
                 kind: MapMarkerKind.help,
               );
             },
@@ -915,7 +917,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
     final photo = r['photo_url'] is String;
     return ListRow(
       leading: IconPlate(photo ? AppIcons.photo : AppIcons.person),
-      title: t('Resident · {pct}% verified', {'pct': pct}),
+      title: t('Citizen · {pct}% verified', {'pct': pct}),
       subtitle: [if (at != null) clockText(at), if (photo) 'photo'].join(' · '),
       chevron: true,
       onTap: () => Navigator.of(sheet).push(
@@ -1071,8 +1073,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             title: t('Reports'),
             trailing: RowValue(
               area.reports == 1
-                  ? t('1 resident')
-                  : t('{reports} residents', {'reports': area.reports}),
+                  ? t('1 citizen')
+                  : t('{reports} citizens', {'reports': area.reports}),
               color: pal.onBackground,
             ),
             chevron: true,
@@ -1228,7 +1230,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
             LifecycleRail(status: _status),
           // What residents near the fire answered (Figma C11c).
           if (_rollCall case final roll?
-              when roll.any && !over && _status != 'rejected') ...[
+              when roll.any && !over && !_noFire) ...[
             const SizedBox(height: 16),
             SafetyRollCallStrip(
               title: t('Safety roll call · 100 m'),
@@ -1309,7 +1311,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
           ] else if (!over)
             const SizedBox(height: 20),
           if (!over) _codesRow(area),
-          if (over || _status == 'rejected') ...[
+          if (over || _noFire) ...[
             const SizedBox(height: 20),
             AppButton.secondary(t('Back to duty'), onPressed: _backToDuty),
           ],
@@ -1319,7 +1321,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen> {
   }
 
   Widget _sharingAlert(bool over) {
-    if (over || _status == 'rejected') {
+    if (over || _noFire) {
       return InlineAlert(
         tone: AlertTone.success,
         title: t('Location sharing stopped'),

@@ -436,7 +436,7 @@ void main() {
   // stays still where the user is or was. and it has "LOCATING YOU""; "create
   // a skeleton loading on that map screen"). The map opens where the resident
   // last was, and says LOCATING YOU over a skeleton until the fix answers.
-  group('the map opens where the resident last was', () {
+  group('the map opens where the citizen last was', () {
     const lastSpot = LatLng(14.5520, 121.0050);
 
     MapOptions optionsOf(WidgetTester tester) =>

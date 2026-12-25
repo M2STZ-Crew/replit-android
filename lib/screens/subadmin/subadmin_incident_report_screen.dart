@@ -3,6 +3,7 @@ import 'package:geocoding/geocoding.dart' as geo;
 
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
+import '../../location/place_names.dart';
 import '../../theme.dart';
 import '../../theme_choice.dart';
 import '../../widgets/incident_map.dart';
@@ -145,10 +146,11 @@ class _SubAdminIncidentReportScreenState
       final placemarks = await geo.placemarkFromCoordinates(lat, lng);
       if (placemarks.isEmpty) return;
       final p = placemarks.first;
+      final around = PlaceNames.around(p, lat, lng);
       final parts = [
         p.street,
-        p.subLocality,
-        p.locality,
+        around.district,
+        around.city,
         p.administrativeArea,
       ].where((s) => s != null && s.isNotEmpty).cast<String>().toList();
       if (mounted && parts.isNotEmpty) {
@@ -593,6 +595,7 @@ class _SubAdminIncidentReportScreenState
             : t('This incident has been resolved.'),
       );
     }
+    if (s == 'declined') return _infoBanner(t('Closed — no fire found'));
     if (s == 'rejected') {
       return _infoBanner(
         (_rejectionReason?.isNotEmpty == true)

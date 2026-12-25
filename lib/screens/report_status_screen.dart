@@ -133,7 +133,8 @@ class ReportStatusScreen extends StatefulWidget {
     ),
   );
 
-  /// The report is over — the fire is out, or it was not confirmed — while
+  /// The report is over — the fire is out, there was none, or it was not
+  /// confirmed — while
   /// the resident is on another screen (Track It Live). Take them to this one
   /// next, which says so and has Done, instead of leaving them to back out to
   /// find it: back down to it if it is on the stack, or in place of the
@@ -358,19 +359,28 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
   }
 
   /// Where the report is, as a resident would say it.
-  String get _stage => residentStatus(_area?['status'] as String?);
+  String get _stage => residentStatus(
+    _area?['status'] as String?,
+    declinedAt: _area?['declined_at'],
+  );
 
   bool get _fireOut => _stage == 'fire_out';
 
+  /// A unit went, checked the place and found no fire (v1.12.71; words of its
+  /// own here since v2.0.3).
+  bool get _noFire => _stage == 'declined';
+
   bool get _refused => _stage == 'rejected';
 
-  /// Nothing more is coming: out, or not confirmed.
-  bool get _over => _fireOut || _refused;
+  /// Nothing more is coming: out, no fire found, or not confirmed.
+  bool get _over => _fireOut || _noFire || _refused;
 
   bool get _accepted =>
+      _noFire ||
       const {'verified', 'en_route', 'arrived', 'fire_out'}.contains(_stage);
 
-  bool get _onScene => const {'arrived', 'fire_out'}.contains(_stage);
+  bool get _onScene =>
+      _noFire || const {'arrived', 'fire_out'}.contains(_stage);
 
   int? get _reports => (_area?['report_count'] as num?)?.toInt();
 
@@ -426,7 +436,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
 
     final (String phase, double fraction) = switch (_stage) {
       'fire_out' => (t('Fire out'), 1.0),
-      'rejected' => (t('Closed'), 1.0),
+      'rejected' || 'declined' => (t('Closed'), 1.0),
       'arrived' => (t('On scene'), 0.9),
       'en_route' => (t('On the way'), 0.8),
       'verified' => (t('Acknowledged'), 0.7),
@@ -442,12 +452,14 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         ? (t('Practice report'), context.pal.warn)
         : _fireOut
         ? (t('Report done'), context.pal.ok)
-        : _refused
+        : _over
         ? (t('Report closed'), context.pal.muted)
         : (t('Report sent'), context.pal.accentInk);
 
     final heading = _fireOut
         ? t('FIRE OUT')
+        : _noFire
+        ? t('No emergency found').toUpperCase()
         : _refused
         ? t('NOT CONFIRMED')
         : t('GETTING YOU HELP');
@@ -466,6 +478,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         ? t(
             'Responders have put the fire out. Thank you for reporting — your '
             'report is done.',
+          )
+        : _noFire
+        ? t(
+            'Responders checked the place and found no fire. Thank you for '
+            'reporting. If you see fire here again, report it again.',
           )
         : _refused
         ? t(
@@ -518,13 +535,13 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
       ),
       if (!_refused)
         (
-          state: _fireOut
+          state: _over
               ? _Step.done
               : _onScene
               ? _Step.now
               : _Step.later,
-          title: t('Fire out'),
-          line: _fireOut
+          title: _noFire ? t('No fire found') : t('Fire out'),
+          line: _over
               ? t('Your report is done')
               : _onScene
               ? t('Responders are working on it')

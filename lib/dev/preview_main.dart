@@ -125,7 +125,7 @@ class _GalleryState extends State<_Gallery> {
             const SizedBox(height: 12),
             WaterLevelBar(pct: _water),
             gap,
-            const SectionHeader('A resident nearby (Citizen 11)'),
+            const SectionHeader('A citizen nearby (Citizen 11)'),
             const SizedBox(height: 12),
             SafetyPromptCard(
               eyebrow: 'Example Barangay alert',

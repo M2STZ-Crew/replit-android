@@ -27,7 +27,7 @@ void main() {
   });
 
   tearDown(() {
-    MapLocationSource.positions = () => const Stream.empty();
+    MapLocationSource.positions = dotPositions;
     MapLocationSource.headings = () => const Stream.empty();
   });
 

@@ -172,7 +172,7 @@ void main() {
   ) async {
     await pump(tester, api(sample));
     await tester.scrollUntilVisible(
-      find.textContaining('Other residents never see'),
+      find.textContaining('Other citizens never see'),
       200,
       scrollable: list(),
     );

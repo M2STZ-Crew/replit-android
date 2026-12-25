@@ -77,7 +77,7 @@ void main() {
       },
     );
 
-    test('a fire nearby asks a resident, and takes staff to the incident', () {
+    test('a fire nearby asks a citizen, and takes staff to the incident', () {
       expect(
         targetFor('neighborhood_alert', citizen),
         NotificationTarget.nearbyFire,
@@ -89,7 +89,7 @@ void main() {
       );
     });
 
-    test('news about a resident\'s own report opens its live tracker', () {
+    test('news about a citizen\'s own report opens its live tracker', () {
       expect(
         targetFor('incident_update', citizen),
         NotificationTarget.myReport,
@@ -245,7 +245,7 @@ void main() {
           'type': 'incident_new',
           'title': 'Fire reported: Area 12',
           'body':
-              'A resident reported a fire. Tap to open it, verify it and '
+              'A citizen reported a fire. Tap to open it, verify it and '
               'respond.',
           'data': {'area_id': 'a12', 'event': 'incident_new'},
           'is_read': false,

@@ -21,10 +21,17 @@ const List<String> kResidentRail = [
   'fire_out',
 ];
 
-String residentStatus(String? status) =>
-    const {'post_incident_report', 'closed'}.contains(status)
-    ? 'fire_out'
-    : (status ?? 'reported');
+///
+/// A report a unit closed at the scene, having found no fire, is 'declined'
+/// here. Live tracking says so; an Area and Your reports say 'rejected', an
+/// ending every version of the app knows, with [declinedAt] beside it (server
+/// v1.12.59). Until v2.0.3 the app took 'declined' for a report still waiting,
+/// so SOS led back to it and no new report could be sent.
+String residentStatus(String? status, {Object? declinedAt}) => switch (status) {
+  'post_incident_report' || 'closed' => 'fire_out',
+  'rejected' when declinedAt != null => 'declined',
+  _ => status ?? 'reported',
+};
 
 /// The status in a word or two, sentence case.
 ///
@@ -36,7 +43,7 @@ String residentWord(String status) => switch (status) {
   'fire_out' => t('Fire out'),
   'rejected' => t('Not confirmed'),
   'verified' => t('Verified'),
-  'declined' => t('Declined'),
+  'declined' => t('No fire found'),
   'merged' => t('Merged'),
   'reported' || '' => t('Reported'),
   _ => '${status[0].toUpperCase()}${status.substring(1)}',
@@ -45,7 +52,7 @@ String residentWord(String status) => switch (status) {
 Color residentTone(String status, AppPalette pal) => switch (status) {
   'reported' => pal.warn,
   'fire_out' => pal.ok,
-  'rejected' || 'merged' => pal.muted,
+  'rejected' || 'declined' || 'merged' => pal.muted,
   _ => pal.live,
 };
 
@@ -53,7 +60,7 @@ Color residentTone(String status, AppPalette pal) => switch (status) {
 bool residentOver(String status) =>
     const {'fire_out', 'rejected', 'declined', 'merged'}.contains(status);
 
-/// Closed with no fire: not confirmed, or declined on scene (Figma CIT-09B,
+/// Closed with no fire: not confirmed, or none found on scene (Figma CIT-09B,
 /// "Report closed · no emergency found").
 bool residentNoFire(String status) =>
     const {'rejected', 'declined'}.contains(status);

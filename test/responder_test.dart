@@ -12,6 +12,8 @@ import 'package:replit/location/live_position.dart';
 import 'package:replit/location/responder_tracker.dart';
 import 'package:replit/screens/responder/responder_status.dart';
 
+import 'caching_geo.dart';
+
 /// The Response Team side after v10: location shared "5 s while dispatched"
 /// (§6) whichever screen is open, only the controls the server honours for
 /// the responder's agency (§2.7.1), and Admin's routing shown (§2.6.2).
@@ -36,68 +38,6 @@ class StreamGeo extends GeolocatorPlatform {
     return c.stream;
   }
 }
-
-/// Like geolocator on Android: while a stream is open, asking for another
-/// hands back the open one and ignores the new settings — the reason the
-/// responder's foreground service never started before v1.12.69.
-class CachingGeo extends GeolocatorPlatform {
-  /// The settings of every stream actually opened.
-  final List<LocationSettings?> opened = [];
-
-  /// How often a caller was handed the open stream instead of a new one.
-  int reused = 0;
-
-  StreamController<Position>? _open;
-  Stream<Position>? _stream;
-
-  bool get isOpen => _open != null;
-
-  @override
-  Future<bool> isLocationServiceEnabled() async => true;
-
-  @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
-
-  @override
-  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
-    final open = _stream;
-    if (open != null) {
-      reused++;
-      return open;
-    }
-    opened.add(locationSettings);
-    late final StreamController<Position> c;
-    c = StreamController<Position>.broadcast(
-      onCancel: () {
-        if (identical(_open, c)) {
-          _open = null;
-          _stream = null;
-        }
-      },
-    );
-    _open = c;
-    return _stream = c.stream;
-  }
-
-  void add(Position p) => _open!.add(p);
-}
-
-ForegroundNotificationConfig? service(LocationSettings? s) =>
-    s is AndroidSettings ? s.foregroundNotificationConfig : null;
-
-Position at(double lat) => Position(
-  latitude: lat,
-  longitude: 121.0,
-  timestamp: DateTime.now(),
-  accuracy: 6,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 90,
-  headingAccuracy: 0,
-  speed: 8,
-  speedAccuracy: 0,
-);
 
 void main() {
   group('who is offered what', () {

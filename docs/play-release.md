@@ -52,13 +52,13 @@ to upload by hand.
 - **Create the app**: name, default language, App, Free.
 - **App signing**: keep Play App Signing (the default) and upload the `.aab`.
 - **Privacy policy**: `https://reportwhatslit-app.vercel.app/privacy` (the
-  residents' site, not the console).
+  citizens' site, not the console).
 - **Account deletion**: in the app, Profile → Delete my account; on the web,
   `https://reportwhatslit-app.vercel.app/delete-account`. The account is
   frozen for 30 days (restorable), then deleted; say so in the Data safety
   form's deletion answers.
 - **App access**: give the reviewers the practice accounts (backend v1.12.54):
-  a resident, a Coordinator and a Responder of the "RepLiT Practice"
+  a citizen, a Coordinator and a Responder of the "RepLiT Practice"
   organization. Practice accounts see only practice fires, and real accounts
   never see theirs, so a reviewer's report reaches no real responder. Since
   v1.12.67 Coordinators and Responders sign in on the Play copy too;
@@ -68,7 +68,7 @@ to upload by hand.
 - **Ads**: none. **Target audience**: 18 and over. **Content rating**: answer
   the questionnaire (emergency reporting, no user-to-user chat).
 - **Data safety**: location (precise, optional; in the background too, since
-  v1.12.67, for fire alerts near the resident and a dispatched responder's
+  v1.12.67, for fire alerts near the citizen and a dispatched responder's
   tracking), name,
   email, phone number, date of birth and gender (optional), photos (reports, and
   National ID photos deleted after review), app interactions (answers to
@@ -76,7 +76,7 @@ to upload by hand.
   providers only; encrypted in transit; people can ask for deletion.
 - **Sensitive permissions** (both back since v1.12.67):
   - *Background location*: "Do you see it too?" alerts the people within
-    100 m of a new fire, which needs to know where residents are with the
+    100 m of a new fire, which needs to know where citizens are with the
     app closed. The declaration needs a short video: RepLiT's own notice on
     the map, Android's "Allow all the time", and an alert reaching a closed
     app.

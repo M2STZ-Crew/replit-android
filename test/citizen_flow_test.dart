@@ -456,7 +456,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      testWidgets('is there for a resident the alert reached', (tester) async {
+      testWidgets('is there for a citizen the alert reached', (tester) async {
         await open(tester);
         expect(find.text('Are you safe?'), findsOneWidget);
         expect(find.text('I am safe'), findsOneWidget);

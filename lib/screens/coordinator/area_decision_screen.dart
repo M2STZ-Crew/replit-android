@@ -452,7 +452,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen> {
     );
     return ListRow(
       leading: IconPlate(photo ? AppIcons.photo : AppIcons.person),
-      title: t('Resident · {pct}% verified', {'pct': pct}),
+      title: t('Citizen · {pct}% verified', {'pct': pct}),
       subtitle: [
         if (at != null) clockText(at),
         if (photo) t('photo'),
@@ -929,7 +929,7 @@ class _RejectSheetState extends State<RejectSheet> {
           const SizedBox(height: 16),
           InlineAlert(
             tone: AlertTone.warning,
-            title: t('The first resident who reported it gets a strike'),
+            title: t('The first citizen who reported it gets a strike'),
             body: t(
               'Their reporting pauses: 24 hours the first time, longer each '
               'time after. Neighbours who answered “Do you see it too?” are '

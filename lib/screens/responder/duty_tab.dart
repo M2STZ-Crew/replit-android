@@ -171,11 +171,13 @@ class DutyTab extends StatelessWidget {
     );
   }
 
-  /// Which incidents come here, and when they may go (Figma RES-01).
+  /// Which incidents come here, and when they may go (Figma RES-01). The frame
+  /// says "once your Coordinator or Admin has acknowledged the incident", but a
+  /// responder may go at once, and going acknowledges it (v2.0.3).
   Widget _rule(BuildContext context) => Text(
     t(
       'Only incidents whose reporters asked for {agency} appear here. You can '
-      'go once your Coordinator or Admin has acknowledged the incident.',
+      'go at once: I am going also acknowledges an incident nobody has yet.',
       {'agency': agencyLabel(feed.agency)},
     ),
     style: context.type.detail.copyWith(color: context.pal.label),

@@ -32,7 +32,7 @@ void main() {
     expect(find.text('Waiting for the first team on scene'), findsOneWidget);
   });
 
-  test('the Terms are on the residents\' site', () {
+  test('the Terms are on the citizens\' site', () {
     expect(PolicyLinks.terms.path, '/terms');
     expect(PolicyLinks.terms.host, PolicyLinks.privacy.host);
   });

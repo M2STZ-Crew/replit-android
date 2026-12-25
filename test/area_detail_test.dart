@@ -249,7 +249,7 @@ void main() {
       expect(find.text('Sent ${clock(votedAt)} — thank you'), findsOneWidget);
       expect(
         find.text(
-          '3 residents nearby say the fire looks out. The Captain marks fire '
+          '3 citizens nearby say the fire looks out. The Captain marks fire '
           'out once it is confirmed on scene.',
         ),
         findsOneWidget,
@@ -272,7 +272,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('fire-out-vote-sent')), findsOneWidget);
       expect(
-        find.textContaining('1 resident nearby says the fire looks out.'),
+        find.textContaining('1 citizen nearby says the fire looks out.'),
         findsOneWidget,
       );
     });

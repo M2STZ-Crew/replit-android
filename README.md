@@ -1,6 +1,6 @@
 # RepLiT — Mobile
 
-**Report Location and Incident In Time** — the resident and responder app for
+**Report Location and Incident In Time** — the citizen and responder app for
 the Fire Volunteer emergency-response system in Metro Manila.
 
 One codebase serves four roles, chosen after sign-in from `GET /auth/me`:
@@ -150,7 +150,7 @@ logs one line saying where the time went:
 [report-timing] origin=sos outcome=sent total=12.4s hold_complete=3.0s camera_ready=3.6s location_fix=5.2s photo_taken=6.9s send_pressed=9.8s upload_started=9.8s server_ack=12.4s
 ```
 
-Each figure is seconds since the resident first touched SOS (`origin=map` for
+Each figure is seconds since the citizen first touched SOS (`origin=map` for
 the map's SOS button, `neighbour_alert` for a Report from a nearby-fire alert).
 `upload_started − send_pressed` is time spent still waiting for GPS, and
 `server_ack − upload_started` is the network plus the server. Only durations
@@ -167,6 +167,16 @@ opens, and the shutter no longer waits for it, so a cold fix overlaps the hold,
 the photo and the agency choice instead of adding to them. If the fresh fix
 times out indoors, the report falls back to the phone's last known position
 (up to 10 minutes old) rather than failing; the accuracy is sent with it.
+
+---
+
+## City borders
+
+`lib/location/city_outlines.dart` holds the outlines of Metro Manila's 17
+cities, so the app names the right city without data. They are PSA/NAMRIA's
+barangay boundaries (UN OCHA COD-AB v03, CC BY-IGO 3.0), joined by city and
+simplified to 5 m by `tool/cities/city_outlines.py` from the backend's
+`docs/barangays/`.
 
 ---
 

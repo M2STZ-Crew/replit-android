@@ -1197,9 +1197,10 @@ class _DirectionsScreenState extends State<DirectionsScreen> {
     final chosen = i == _nav.active;
     final p = chosen ? _nav.progress : null;
     final alone = _nav.routes.length == 1;
+    final roads = mainRoads(route);
     final hint = [
       if (!_driving) t('On foot'),
-      if (route.summary.isNotEmpty) t('via {road}', {'road': route.summary}),
+      if (roads.isNotEmpty) t('via {road}', {'road': roads}),
     ].join(' · ');
     return _RouteOption(
       key: ValueKey('route-$i'),

@@ -43,7 +43,7 @@ Questions or feedback: m2stz.replit@gmail.com or barangay76.pasay@gmail.com
 - App icon: `play-icon-512.png` (512 x 512): the app's flame-and-pin mark on
   its #171717 ground, full-bleed (Play rounds the corners itself).
 - Feature graphic: `feature-graphic-1024x500.png` (1024 x 500).
-- Phone screenshots: 2 to 8, taken on a phone with the reviewer's resident
+- Phone screenshots: 2 to 8, taken on a phone with the reviewer's citizen
   account (no one's real name or number on screen). Play allows a long side
   at most twice the short side, so a 1080 x 2400 screenshot is padded to
   1200 x 2400 with the #171717 ground at the sides before upload.

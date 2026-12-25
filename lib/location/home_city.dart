@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/hotline.dart' show MetroCity;
+import 'city_borders.dart';
 import 'last_place.dart';
 import 'place_names.dart';
 
@@ -37,13 +38,20 @@ abstract final class HomeCity {
   }
 
   /// The city the phone was last in, from where it last was ([LastPlace]),
-  /// and kept for next time. Null without a last place, without the
-  /// geocoder (no data), or outside Metro Manila.
+  /// and kept for next time. Null without a last place, or outside Metro
+  /// Manila.
+  ///
+  /// By the cities' borders (v2.0.3), which need no data. The geocoder's word
+  /// went across them: P. Zamora Street, Pasay, listed Manila's lines. It is
+  /// asked only where no border reaches, as on land new to the bay.
   static Future<MetroCity?> find() async {
     final here = LastPlace.value;
     if (here == null) return null;
-    final name = await PlaceNames.of(here.latitude, here.longitude);
-    final city = MetroCity.fromLocality(name.city);
+    final city =
+        CityBorders.at(here.latitude, here.longitude) ??
+        MetroCity.fromLocality(
+          (await PlaceNames.of(here.latitude, here.longitude)).city,
+        );
     if (city == null) return null;
     try {
       final prefs = await SharedPreferences.getInstance();

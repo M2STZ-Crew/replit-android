@@ -78,7 +78,8 @@ class LiveFix {
 /// geolocator hands a second caller the stream that is already open and drops
 /// that caller's settings, so the responder tracker's own stream never became
 /// a foreground service while the map or directions were open — which is
-/// always, after "I am going".
+/// always, after "I am going". Every map's blue dot reads this one too
+/// (v2.0.3); the marker package's own source opened a second.
 class LivePosition with WidgetsBindingObserver {
   LivePosition._();
 
@@ -122,11 +123,16 @@ class LivePosition with WidgetsBindingObserver {
   bool _observing = false;
   bool _background = false;
   bool _starting = false;
+  bool _heard = false;
   _Mode? _running;
   StreamSubscription<Position>? _sub;
 
   /// Whether a responder is sharing their location right now.
   bool get isSharing => _sharing;
+
+  /// Whether [fix] is where the phone is now: the open stream has reported,
+  /// and says so when that changes. Otherwise it is where it was last seen.
+  bool get isCurrent => _sub != null && _heard;
 
   bool get _wanted => _sharing || _holders > 0;
 
@@ -197,6 +203,10 @@ class LivePosition with WidgetsBindingObserver {
     );
     if (_wanted) unawaited(_start());
   }
+
+  /// Location was allowed, or switched back on, while a screen that needs it
+  /// is open: open the stream now instead of at the next resume.
+  void retry() => unawaited(_start());
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -270,6 +280,7 @@ class LivePosition with WidgetsBindingObserver {
       if (_sub != null || _background || !_wanted) return;
       final mode = _wantedMode;
       _running = mode;
+      _heard = false;
       _sub = Geolocator.getPositionStream(locationSettings: _settings(mode))
           .listen(
             _onPosition,
@@ -285,6 +296,7 @@ class LivePosition with WidgetsBindingObserver {
   }
 
   void _onPosition(Position p) {
+    _heard = true;
     accuracy = p.accuracy;
     final point = LatLng(p.latitude, p.longitude);
     here.value = point;

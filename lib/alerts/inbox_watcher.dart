@@ -184,7 +184,7 @@ class InboxWatcher with WidgetsBindingObserver {
         'incident_en_route' => 'on_route',
         'incident_arrived' => 'on_scene',
         'incident_resolved' => 'fire_out',
-        'incident_rejected' => 'rejected',
+        'incident_rejected' || 'incident_declined' => 'rejected',
         _ => 'citizen',
       },
       // "New Update!": its own recording, in the app's language.

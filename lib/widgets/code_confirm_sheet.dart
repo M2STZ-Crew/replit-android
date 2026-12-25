@@ -37,7 +37,7 @@ Future<bool> confirmFireCode(
 String codeAudience(String number, {bool declares = false}) => switch (number) {
   // v1.12.60: a coordinator's FC-2 is seen by everyone.
   'FC-2' when declares => t(
-    'This declares the fire under control: everyone, residents too, will see it.',
+    'This declares the fire under control: everyone, citizens too, will see it.',
   ),
   'FC-2' => t(
     'It tells command. A Fire Volunteer or BFP coordinator declares the fire under control.',

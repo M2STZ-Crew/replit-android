@@ -47,7 +47,7 @@ class ReportDetailScreen extends StatelessWidget {
           children: [
             DetailHeader(
               eyebrow: t('Report {number}', {'number': number}),
-              title: name == null || name.isEmpty ? t('Resident') : name,
+              title: name == null || name.isEmpty ? t('Citizen') : name,
               subtitle: t('{pct}% verified{value}', {
                 'pct': pct,
                 'value': at == null ? '' : ' · ${whenText(at)}',
