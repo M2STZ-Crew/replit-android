@@ -283,10 +283,10 @@ const Map<String, String> kTagalog = {
   'Status': 'Status',
   'What happens next': 'Ano ang susunod',
   'No neighbours have confirmed yet': 'Wala pang kapitbahay na kumumpirma',
-  'No nearby residents have confirmed yet':
-      'Wala pang kalapit na residenteng kumumpirma',
-  'Seen by 1 nearby resident': 'Nakita ng 1 kalapit na residente',
-  'Seen by {n} nearby residents': 'Nakita ng {n} kalapit na residente',
+  'No nearby citizens have confirmed yet':
+      'Wala pang kalapit na mamamayang kumumpirma',
+  'Seen by 1 nearby citizen': 'Nakita ng 1 kalapit na mamamayan',
+  'Seen by {n} nearby citizens': 'Nakita ng {n} kalapit na mamamayan',
   'Location locked · Geotagged, {place}':
       'Nakuha na ang lokasyon · Naka-geotag, {place}',
   'Finding your location…': 'Hinahanap ang iyong lokasyon…',
@@ -429,11 +429,13 @@ const Map<String, String> kTagalog = {
   'Nothing sent yet': 'Wala ka pang naipadala',
   'Reports you send appear here with what came of them — who was sent, and when it was resolved.':
       'Lalabas dito ang mga report na ipinadala mo at kung ano ang nangyari — sino ang ipinadala, at kailan ito naayos.',
-  'Other residents never see your name or your photos — only the responders and barangay staff handling the incident do.':
-      'Hindi kailanman makikita ng ibang residente ang pangalan o litrato mo — ang mga responder at staff ng barangay lang na humahawak sa insidente.',
+  'Other citizens never see your name or your photos — only the responders and barangay staff handling the incident do.':
+      'Hindi kailanman makikita ng ibang mamamayan ang pangalan o litrato mo — ang mga responder at staff ng barangay lang na humahawak sa insidente.',
   'Date unknown': 'Hindi alam ang petsa',
   'Today at {time}': 'Ngayong araw, {time}',
   'Closed — it could not be confirmed': 'Sarado na — hindi ito nakumpirma',
+  'Closed — responders checked and found no fire':
+      'Sarado na — sinuri ng mga responder at walang nakitang sunog',
   'Joined to a neighbouring incident': 'Isinama sa katabing insidente',
   'Waiting to be grouped with others': 'Naghihintay na maipangkat sa iba',
   'Being double-checked — the photo and your phone disagreed on where it was taken.':
@@ -748,6 +750,8 @@ const Map<String, String> kTagalog = {
       'Napatay na ng mga responder ang sunog. Salamat sa pag-report — tapos na ang report mo.',
   'A coordinator could not confirm this one. If it is still happening, send another report or call a hotline.':
       'Hindi ito nakumpirma ng coordinator. Kung nangyayari pa, magpadala ng isa pang report o tumawag sa hotline.',
+  'Responders checked the place and found no fire. Thank you for reporting. If you see fire here again, report it again.':
+      'Sinuri ng mga responder ang lugar at walang nakitang sunog. Salamat sa report mo. Kung may makita ka ulit na sunog dito, i-report ulit.',
   'You do not need to do anything else. This screen follows your report until the fire is out — SOS brings you back here.':
       'Wala ka nang ibang kailangang gawin. Sinusundan ng screen na ito ang report mo hanggang mapatay ang sunog — ibabalik ka rito ng SOS.',
   'Report received': 'Natanggap ang report',
@@ -1358,7 +1362,7 @@ const Map<String, String> kTagalog = {
   'Reason: {value}. It has left the live feed for everyone.':
       'Dahilan: {value}. Wala na ito sa live feed para sa lahat.',
   'none given': 'walang ibinigay',
-  'Resident · {pct}% verified': 'Residente · {pct}% verified',
+  'Citizen · {pct}% verified': 'Mamamayan · {pct}% verified',
   'asked {asked}': 'hiningan ang {asked}',
   'Accept': 'Tanggapin',
   'Reject this area': 'Tanggihan ang Area na ito',
@@ -1678,7 +1682,7 @@ const Map<String, String> kTagalog = {
   'ready to file': 'handa nang i-file',
   'Area {s}': 'Area {s}',
   'Report {number}': 'Report {number}',
-  'Resident': 'Residente',
+  'Citizen': 'Mamamayan',
   '{pct}% verified{value}': '{pct}% verified{value}',
   'What they sent': 'Ang ipinadala nila',
   'No description': 'Walang paglalarawan',
@@ -1692,8 +1696,8 @@ const Map<String, String> kTagalog = {
       'Walang sariling lokasyon ang litrato, kaya ang phone lang ang nagsasabi kung saan ito kinunan.',
   'Duty': 'Duty',
   'Loading your incidents…': 'Nilo-load ang mga insidente mo…',
-  'Only incidents whose reporters asked for {agency} appear here. You can go once your Coordinator or Admin has acknowledged the incident.':
-      'Mga insidente lang na humingi ng {agency} ang lalabas dito. Puwede kang pumunta kapag na-acknowledge na ng Coordinator o Admin mo ang insidente.',
+  'Only incidents whose reporters asked for {agency} appear here. You can go at once: I am going also acknowledges an incident nobody has yet.':
+      'Mga insidente lang na humingi ng {agency} ang lalabas dito. Puwede kang pumunta agad: sa Papunta na ako, naa-acknowledge na rin ang insidenteng wala pang nakaka-acknowledge.',
   'Your run': 'Ang run mo',
   'Open run': 'Buksan ang run',
   'Needs a unit': 'Kailangan ng unit',
@@ -1753,8 +1757,8 @@ const Map<String, String> kTagalog = {
   'Could not load this incident': 'Hindi ma-load ang insidenteng ito',
   'Check your signal and try again.': 'Tingnan ang signal mo at subukan ulit.',
   '{formatDistance} from you': '{formatDistance} mula sa iyo',
-  '1 resident': '1 residente',
-  '{reports} residents': '{reports} residente',
+  '1 citizen': '1 mamamayan',
+  '{reports} citizens': '{reports} mamamayan',
   'First reported': 'Unang na-report',
   'Agencies asked': 'Mga hiningang ahensiya',
   'Acknowledged by': 'Na-acknowledge ng',
@@ -2020,7 +2024,7 @@ const Map<String, String> kTagalog = {
       'Hindi ma-verify. Tingnan ang connection mo.',
   'Could not respond. Check your connection.':
       'Hindi makaresponde. Tingnan ang connection mo.',
-  'Citizen report': 'Report ng residente',
+  'Citizen report': 'Report ng mamamayan',
   'DESCRIPTION': 'PAGLALARAWAN',
   'REPORTED BY': 'NAG-REPORT',
   'REPORTED': 'NA-REPORT',
@@ -2153,17 +2157,17 @@ const Map<String, String> kTagalog = {
   'Not in area': 'Wala sa lugar',
   'Need help · {raisedAt}': 'Kailangan ng tulong · {raisedAt}',
   'Seen {seenAt}': 'Nakita {seenAt}',
-  'Resident needs help': 'Kailangan ng tulong ng residente',
+  'Citizen needs help': 'Kailangan ng tulong ng mamamayan',
   'Call': 'Tumawag',
   'Show on map': 'Sa mapa',
-  'Visible to the responding Captain only — never to other residents.':
-      'Nakikita lang ng rumerespondeng Captain — hindi kailanman ng ibang residente.',
-  '{votes} residents': '{votes} residente',
-  'Citizens report fire out': 'Iniulat ng mga residente na patay na ang sunog',
-  '{residents} said the fire looks out':
-      'Sinabi ng {residents} na mukhang patay na ang sunog',
-  '{residents} {window}. Only you can mark fire out.':
-      '{residents} {window}. Ikaw lang ang puwedeng magmarka ng fire out.',
+  'Visible to the responding Captain only — never to other citizens.':
+      'Nakikita lang ng rumerespondeng Captain — hindi kailanman ng ibang mamamayan.',
+  '{votes} citizens': '{votes} mamamayan',
+  'Citizens report fire out': 'Iniulat ng mga mamamayan na patay na ang sunog',
+  '{citizens} said the fire looks out':
+      'Sinabi ng {citizens} na mukhang patay na ang sunog',
+  '{citizens} {window}. Only you can mark fire out.':
+      '{citizens} {window}. Ikaw lang ang puwedeng magmarka ng fire out.',
   'Seen {seenAt}. Mark fire out once you have confirmed it on scene.':
       'Nakita {seenAt}. Markahang fire out kapag nakumpirma mo na ito sa lugar.',
   'Writing the CIAR': 'Isinusulat ang CIAR',
@@ -2268,8 +2272,8 @@ const Map<String, String> kTagalog = {
   'Back to map': 'Bumalik sa mapa',
   'You are here': 'Nandito ka',
   // The roll call on the team's screens (Figma C11c, C11d; v1.12.55).
-  'Visible to the responding Coordinator and units only — never to other residents.':
-      'Nakikita lang ng rumerespondeng Coordinator at mga unit — hindi kailanman ng ibang residente.',
+  'Visible to the responding Coordinator and units only — never to other citizens.':
+      'Nakikita lang ng rumerespondeng Coordinator at mga unit — hindi kailanman ng ibang mamamayan.',
   'Show number': 'Ipakita ang numero',
   'Hide number': 'Itago ang numero',
   'Number ending in {last}': 'Numerong nagtatapos sa {last}',
@@ -2306,10 +2310,10 @@ const Map<String, String> kTagalog = {
   'Fire looks out': 'Mukhang patay na',
   'Sent {time} — thank you': 'Naipadala {time} — salamat',
   'Sent — thank you': 'Naipadala — salamat',
-  '1 resident nearby says the fire looks out.':
-      '1 residente sa malapit ang nagsabing mukhang patay na ang sunog.',
-  '{n} residents nearby say the fire looks out.':
-      '{n} residente sa malapit ang nagsabing mukhang patay na ang sunog.',
+  '1 citizen nearby says the fire looks out.':
+      '1 mamamayan sa malapit ang nagsabing mukhang patay na ang sunog.',
+  '{n} citizens nearby say the fire looks out.':
+      '{n} mamamayan sa malapit ang nagsabing mukhang patay na ang sunog.',
   'The Captain marks fire out once it is confirmed on scene.':
       'Mamarkahan ng Captain na fire out kapag nakumpirma ito sa lugar.',
   'Turn on location so RepLiT can check you are near the fire.':
@@ -2631,8 +2635,8 @@ const Map<String, String> kTagalog = {
   // v1.12.52: a coordinator rejects a fire as a prank.
   'Only “Prank or misuse” gives the reporter a strike. An honest mistake never does.':
       '“Biro o maling paggamit” lang ang nagbibigay ng strike sa nag-report. Hindi kailanman ang tapat na pagkakamali.',
-  'The first resident who reported it gets a strike':
-      'Magkaka-strike ang unang residenteng nag-report nito',
+  'The first citizen who reported it gets a strike':
+      'Magkaka-strike ang unang mamamayang nag-report nito',
   'Their reporting pauses: 24 hours the first time, longer each time after. Neighbours who answered “Do you see it too?” are not affected, and 911 is never blocked.':
       'Mapo-pause ang pag-report nila: 24 oras sa unang beses, mas matagal sa bawat kasunod. Hindi apektado ang mga kapitbahay na sumagot sa “Nakikita mo rin ba?”, at hindi kailanman hinaharangan ang 911.',
   'What showed it was a prank? They read this':
@@ -2831,8 +2835,8 @@ const Map<String, String> kTagalog = {
   "Everyone sees the fire's alarm level again, and its crews and coordinators are told without a sound.":
       'Makikita ulit ng lahat ang antas ng alarma ng sunog, at sasabihan nang walang tunog ang mga crew at coordinator nito.',
   'Under control withdrawn.': 'Binawi ang Under control.',
-  'This declares the fire under control: everyone, residents too, will see it.':
-      'Idedeklara nitong under control ang sunog: makikita ito ng lahat, pati ng mga residente.',
+  'This declares the fire under control: everyone, citizens too, will see it.':
+      'Idedeklara nitong under control ang sunog: makikita ito ng lahat, pati ng mga mamamayan.',
   'It tells command. A Fire Volunteer or BFP coordinator declares the fire under control.':
       'Sasabihan nito ang command. Ang coordinator ng Fire Volunteer o BFP ang nagdedeklarang under control ang sunog.',
 
@@ -2965,7 +2969,7 @@ const Map<String, String> kTagalog = {
   'Category': 'Kategorya',
   'Added': 'Naidagdag',
   'None added': 'Walang idinagdag',
-  'Residents told': 'Sinabihan ang mga residente',
+  'Citizens told': 'Sinabihan ang mga mamamayan',
   'Prank': 'Biro',
   'Already extinguished': 'Napatay na',
   'Wrong address': 'Maling address',
@@ -2977,8 +2981,8 @@ const Map<String, String> kTagalog = {
   'Declined — no fire found': 'Declined — walang nakitang sunog',
   '{where} — can’t be undone': '{where} — hindi na ito mababawi',
   'Close {where} as declined?': 'Isara ang {where} bilang declined?',
-  'Every organisation sees it end as Declined. Units stand down and stop sharing their location. Residents who reported are told no emergency was found.':
-      'Makikita ng bawat organisasyon na natapos ito bilang Declined. Titigil ang mga unit at hindi na ibabahagi ang lokasyon nila. Sasabihan ang mga residenteng nag-report na walang nakitang emergency.',
+  'Every organisation sees it end as Declined. Units stand down and stop sharing their location. Citizens who reported are told no emergency was found.':
+      'Makikita ng bawat organisasyon na natapos ito bilang Declined. Titigil ang mga unit at hindi na ibabahagi ang lokasyon nila. Sasabihan ang mga mamamayang nag-report na walang nakitang emergency.',
   'Yes, close as declined': 'Oo, isara bilang declined',
   'Go back': 'Bumalik',
   'Declined': 'Declined',
@@ -3223,7 +3227,7 @@ const Map<String, String> kTagalog = {
   'Scene profile — Coordinator observations':
       'Lagay ng lugar — mga obserbasyon ng Coordinator',
   'Evidence trail': 'Mga ebidensiya',
-  'Crowdsourced evidence trail': 'Mga ebidensiya mula sa mga residente',
+  'Crowdsourced evidence trail': 'Mga ebidensiya mula sa mga mamamayan',
   'Command audit log': 'Audit log ng command',
   'Resources and logistics': 'Mga gamit at logistics',
   'Date': 'Petsa',
@@ -3238,7 +3242,8 @@ const Map<String, String> kTagalog = {
   'Agencies requested': 'Mga hininging ahensiya',
   'Narrative': 'Salaysay',
   'Reporters’ badges': 'Mga badge ng nag-report',
-  'Residents asked nearby': 'Mga tinanong na residente sa malapit',
+  'Citizens asked nearby': 'Mga tinanong na mamamayan sa malapit',
+  'Residents asked nearby': 'Mga tinanong na mamamayan sa malapit',
   'Safety roll call': 'Roll call ng kaligtasan',
   'Said the fire looked out': 'Nagsabing mukhang patay na ang sunog',
   'Reports in the order they came in': 'Mga report ayon sa pagdating',

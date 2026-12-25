@@ -373,7 +373,7 @@ void main() {
     expect(find.text('Hercules Fire Brigade · On scene'), findsOneWidget);
   });
 
-  testWidgets('the resident sees which team acknowledged it (pass 6)', (
+  testWidgets('the citizen sees which team acknowledged it (pass 6)', (
     tester,
   ) async {
     final feed = FakeFeed()..liveNow.value = true;

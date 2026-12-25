@@ -44,33 +44,6 @@ class Art {
   /// LIGHT MODE)", 700×127).
   static const String wordmarkOnLight = '$_d/wordmark-on-light.png';
   static const String avatar = '$_d/avatar.png';
-
-  // White agency glyphs from the REPLIT-OVERHAUL report frame, drawn on the
-  // agency's own tinted well.
-  static const String agFire = '$_d/ag-fire.png';
-  static const String agMedical = '$_d/ag-medical.png';
-  static const String agPolice = '$_d/ag-police.png';
-  static const String agBarangay = '$_d/ag-barangay.png';
-
-  static const String agency911 = '$_d/agency-911.png';
-  static const String agencyBfp = '$_d/agency-bfp.png';
-  static const String agencyPnp = '$_d/agency-pnp.png';
-  static const String agencyMmda = '$_d/agency-mmda.png';
-
-  static const String evac = '$_d/mk-evac.png';
-  static const String hospital = '$_d/mk-hospital.png';
-  static const String hydrant = '$_d/mk-hydrant.png';
-  static const String incident = '$_d/mk-incident.png';
-  static const String truck = '$_d/mk-truck.png';
-
-  /// Lit, the firefly who walks a new resident through the tour, and the
-  /// map plate his examples are drawn on (ONBOARDING T1-T7).
-  static const String lit = '$_d/lit.png';
-  static const String tourMap = '$_d/tour-map.jpg';
-
-  /// Responder bar glyphs (COMPONENTS: NavBar (Responder)).
-  static const String navDuty = '$_d/nav-duty.png';
-  static const String navUnit = '$_d/nav-unit.png';
 }
 
 /// The 10px uppercase section label used above every group in the design.

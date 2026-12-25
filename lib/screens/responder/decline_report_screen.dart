@@ -413,7 +413,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
               ),
               const SizedBox(height: 16),
               ListRow(
-                title: t('Residents told'),
+                title: t('Citizens told'),
                 trailing: RowValue(t('No emergency found')),
               ),
             ],

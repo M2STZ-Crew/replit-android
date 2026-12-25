@@ -142,7 +142,7 @@ void main() {
   });
 
   group('the banner', () {
-    testWidgets('residents: the meaning, and never a name', (tester) async {
+    testWidgets('citizens: the meaning, and never a name', (tester) async {
       await _pump(tester, AlarmStatusBanner(AlarmStatus.of(_fire())));
       expect(find.text('3RD ALARM'), findsOneWidget);
       expect(find.text('Raised 9:42 AM by BFP Pasay'), findsOneWidget);
@@ -227,7 +227,7 @@ void main() {
   test(
     "a coordinator's FC-2 says everyone will see it; a responder's, not",
     () {
-      expect(codeAudience('FC-2', declares: true), contains('residents too'));
+      expect(codeAudience('FC-2', declares: true), contains('citizens too'));
       expect(codeAudience('FC-2'), contains('tells command'));
     },
   );

@@ -372,7 +372,7 @@ void main() {
       expect(prefs.getString('access_token'), isNull);
     });
 
-    testWidgets('a resident signs in as before', (tester) async {
+    testWidgets('a citizen signs in as before', (tester) async {
       final api = ApiClient(
         client: MockClient((req) async {
           final path = req.url.path;
@@ -501,7 +501,7 @@ void main() {
       }
     });
 
-    test('a push for a channel this phone lacks plays the residents\' '
+    test('a push for a channel this phone lacks plays the citizens\' '
         'recording, never the phone\'s tone', () {
       final manifest = File(
         'android/app/src/main/AndroidManifest.xml',

@@ -29,7 +29,7 @@ void main() {
     expect(AccountFreeze.notice(goes), contains('Restore my account'));
   });
 
-  test('the policy pages are on the residents\' site, not the console', () {
+  test('the policy pages are on the citizens\' site, not the console', () {
     expect(PolicyLinks.privacy.host, 'reportwhatslit-app.vercel.app');
     expect(PolicyLinks.deleteAccount.host, 'reportwhatslit-app.vercel.app');
     expect(PolicyLinks.deleteAccount.path, '/delete-account');

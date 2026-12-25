@@ -17,11 +17,11 @@ import 'package:replit/widgets/you_are_here.dart';
 /// (live_hub_test.dart) build their own [LiveHub], and screen tests that need
 /// live messages hand the screen a fake feed.
 ///
-/// Likewise there is no GPS or compass under test: every map's blue dot gets
-/// streams that say nothing, and you_are_here_test.dart feeds its own.
+/// Likewise there is no compass under test: every map's blue dot gets one that
+/// says nothing, and you_are_here_test.dart feeds its own. Its position is the
+/// app's own (v2.0.3): with none here, two streams open at once went unseen.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   LiveHub.instance = LiveHub(connect: (_, _) async => _SilentWire());
-  MapLocationSource.positions = () => const Stream.empty();
   MapLocationSource.headings = () => const Stream.empty();
   // The splash hands over by the test's clock, however slow the machine is.
   SplashScreen.stopwatch = _StoppedWatch.new;

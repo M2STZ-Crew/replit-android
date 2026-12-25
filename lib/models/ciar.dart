@@ -266,6 +266,8 @@ const List<String> kCiarWords = [
   // Part III.
   'Reports',
   'Reporters’ badges',
+  'Citizens asked nearby',
+  // As records written before server v1.12.59 have it.
   'Residents asked nearby',
   'Safety roll call',
   'Said the fire looked out',

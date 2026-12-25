@@ -11,6 +11,7 @@ import '../api/api_client.dart';
 import '../widgets/app_icons.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/live_position.dart';
+import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/area_view.dart';
 import '../models/field_ops.dart';
@@ -242,9 +243,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       }
 
       final street = clean(m.thoroughfare) ?? clean(m.street);
+      final around = PlaceNames.around(m, c.latitude, c.longitude);
       final place = [
-        clean(m.subLocality),
-        clean(m.locality),
+        around.district,
+        around.city,
       ].whereType<String>().join(', ');
       if (mounted) {
         setState(() {
@@ -290,7 +292,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     return const Distance().as(LengthUnit.Meter, me, c);
   }
 
-  String get _status => residentStatus(_area?['status'] as String?);
+  String get _status => residentStatus(
+    _area?['status'] as String?,
+    declinedAt: _area?['declined_at'],
+  );
 
   bool get _over => residentOver(_status);
 
@@ -603,9 +608,9 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
     );
     final body = switch (n) {
       <= 0 => captain,
-      1 => '${t('1 resident nearby says the fire looks out.')} $captain',
+      1 => '${t('1 citizen nearby says the fire looks out.')} $captain',
       _ =>
-        '${t('{n} residents nearby say the fire looks out.', {'n': n})} $captain',
+        '${t('{n} citizens nearby say the fire looks out.', {'n': n})} $captain',
     };
     return InlineAlert(
       key: const ValueKey('fire-out-vote-sent'),

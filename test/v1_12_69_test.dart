@@ -16,16 +16,34 @@ import 'package:replit/location/live_position.dart';
 /// foreground-service settings were dropped. The behaviour is tested in
 /// responder_test.dart against a fake that caches the same way; this file
 /// pins what keeps it from coming back.
+///
+/// v2.0.3 (25 Dec 2026): it did come back, through a package. The blue dot
+/// drew from the map package's own source, which opens a stream by itself, so
+/// a run begun after a look at the map was not a foreground service. The dot
+/// draws from LivePosition now (v2_0_3_test.dart).
 void main() {
+  /// The files of lib/ that say [words].
+  List<String> saying(Pattern words) => [
+    for (final f in Directory('lib').listSync(recursive: true))
+      if (f is File &&
+          f.path.endsWith('.dart') &&
+          f.readAsStringSync().contains(words))
+        f.path.replaceAll(r'\', '/'),
+  ];
+
   test('only LivePosition opens a position stream', () {
-    final callers = <String>[];
-    for (final f in Directory('lib').listSync(recursive: true)) {
-      if (f is! File || !f.path.endsWith('.dart')) continue;
-      if (f.readAsStringSync().contains('getPositionStream(')) {
-        callers.add(f.path.replaceAll(r'\', '/'));
-      }
-    }
-    expect(callers, ['lib/location/live_position.dart']);
+    expect(saying('getPositionStream('), ['lib/location/live_position.dart']);
+  });
+
+  test('no map draws its dot from the package\'s own position stream', () {
+    expect(saying('fromGeolocatorPositionStream('), isEmpty);
+    expect(saying('defaultPositionStreamSource('), isEmpty);
+    // Without a positionStream, the layer falls back on that source.
+    expect(saying('CurrentLocationLayer('), ['lib/widgets/you_are_here.dart']);
+    expect(
+      File('lib/widgets/you_are_here.dart').readAsStringSync(),
+      contains('positionStream: follow.positions'),
+    );
   });
 
   test('the sharing notification says what it is, with the app icon', () {

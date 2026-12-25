@@ -11,6 +11,45 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.3 — 25 December 2026 — SOS is free after "no fire found"; steady location sharing; the right city; "citizen"
+
+What trying 2.0.2 turned up, from the report to the CIAR, with the practice
+accounts on two phones. Goes with backend v1.12.59, live before it, which
+also frees the SOS of phones that still have an older app.
+
+- **SOS works again after a report is closed as "no fire found".** The page
+  after SOS did not know that ending: it stayed on "Getting you help, 60 %",
+  with no Done, and SOS led back to it for up to 12 hours. It now says "No
+  emergency found", that responders checked the place, and has Done. Track it
+  live hands over to it at once, Your reports says "No fire found", and the
+  fire's own page says the same. The server sends such a report as `rejected`
+  with `declined_at` beside it; `residentStatus` reads the two together.
+- **A responder's location sharing keeps running in the background, whatever
+  was opened before.** Every map's blue dot opened a position stream of its
+  own, and the phone hands every later caller the stream already open: with
+  Map opened before "I am going" there was no foreground service, so sharing
+  stopped when the app was left; with Map opened during a run, the notice
+  "Sharing your location with command" stayed after it. The dot now reads the
+  app's one stream (`LivePosition`), and lets go of it with the map. This
+  completes the fix of 1.12.69.
+- **The right city.** The phone's address lookup names the nearest address it
+  knows, which near a border can be across it: P. Zamora Street, Pasay, listed
+  Manila's hotlines. "My city", and every "street, city" the app writes, now go
+  by the 17 cities' own borders, bundled with the app (30 KB), so they work
+  without data too. All 1,712 barangays fall in their own city, the ten EMBO
+  barangays in Taguig. Outside Metro Manila the lookup's word stays.
+- **"File the report" opens right after fire out.** Fire out takes the
+  incident off LIVE, and the page that asked went with it, so the button did
+  nothing; the report could only be opened from the Queue.
+- **"Citizen" instead of "resident"** in every line, English and Tagalog
+  ("mamamayan"), as asked on 25 December. Records already locked keep their
+  words, and the code keeps its names.
+- Also: Duty said a responder must wait for a Coordinator or Admin to
+  acknowledge first, but they may go at once; a route is "via Tramo Street",
+  no longer "via 1, Tramo Street"; a responder still on the way when another
+  unit finds no fire reads that sharing has stopped.
+- 27 pictures nothing used are gone.
+
 ## v2.0.2 — 24 December 2026 — Coordinator screens, maps and directions follow the new design; the six-part CIAR
 
 Stage 4 of the Figma overhaul (REPLIT – MAIN), in dark and light, English

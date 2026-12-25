@@ -471,7 +471,7 @@ void main() {
     // Figma C11d (backend v1.12.55; 16 Dec 2026: "Coordinator and units on
     // scene"): a resident near the fire who answered "I need help" comes
     // first, their number masked until its eye is tapped.
-    testWidgets('a resident who needs help comes first (Figma C11d)', (
+    testWidgets('a citizen who needs help comes first (Figma C11d)', (
       tester,
     ) async {
       final dialed = <Uri>[];
@@ -506,14 +506,14 @@ void main() {
       await openLive(tester);
 
       expect(find.textContaining('NEED HELP ·'), findsOneWidget);
-      expect(find.text('Resident needs help'), findsOneWidget);
+      expect(find.text('Citizen needs help'), findsOneWidget);
       expect(
         find.textContaining('north-east of the fire · F. Victor Street'),
         findsOneWidget,
       );
       // Above "N units responding", as Figma has it.
       expect(
-        tester.getTopLeft(find.text('Resident needs help')).dy,
+        tester.getTopLeft(find.text('Citizen needs help')).dy,
         lessThan(tester.getTopLeft(find.text('1 UNIT RESPONDING')).dy),
       );
       // Masked until the eye is tapped; one tap hides it again.
@@ -557,7 +557,7 @@ void main() {
       await done(tester);
     });
 
-    testWidgets('residents saying it looks out: a signal above Mark fire out '
+    testWidgets('citizens saying it looks out: a signal above Mark fire out '
         '(Figma C11c)', (tester) async {
       incidents['a3'] = area('a3', 'Area 3.1', 'arrived');
       dispatches = [
@@ -579,7 +579,7 @@ void main() {
       expect(find.text('Citizens report fire out'), findsOneWidget);
       expect(
         find.text(
-          '3 residents within 100 m in the last 10 min. Only you can mark '
+          '3 citizens within 100 m in the last 10 min. Only you can mark '
           'fire out.',
         ),
         findsOneWidget,
@@ -599,7 +599,7 @@ void main() {
       ];
       await openLive(tester);
       expect(find.text('1 UNIT RESPONDING'), findsOneWidget);
-      expect(find.text('Resident needs help'), findsNothing);
+      expect(find.text('Citizen needs help'), findsNothing);
       expect(find.text('SAFETY ROLL CALL · 100 M'), findsNothing);
       await done(tester);
     });

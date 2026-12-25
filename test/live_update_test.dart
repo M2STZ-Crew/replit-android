@@ -141,14 +141,14 @@ void main() {
       );
       expect(find.text('What happens next'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Seen by 2 nearby residents'),
+        find.text('Seen by 2 nearby citizens'),
         80,
         scrollable: find.descendant(
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         ),
       );
-      expect(find.text('Seen by 2 nearby residents'), findsOneWidget);
+      expect(find.text('Seen by 2 nearby citizens'), findsOneWidget);
       // Below the fold at a large font scale; the sheet scrolls to it.
       await tester.scrollUntilVisible(
         find.text('Pasay Sports Complex'),

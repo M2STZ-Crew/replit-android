@@ -23,7 +23,7 @@ void main() {
     });
   });
 
-  group('where a resident who needs help is', () {
+  group('where a citizen who needs help is', () {
     const fire = LatLng(14.5378, 121.0014);
 
     test('how far and which way from the fire, then their street', () {
@@ -138,7 +138,7 @@ void main() {
     });
   });
 
-  test('"I need help" opens the incident for staff, nothing for residents', () {
+  test('"I need help" opens the incident for staff, nothing for citizens', () {
     const responder = {'role': 'response_team'};
     const coordinator = {'role': 'sub_admin', 'agency_type': 'fire_volunteer'};
     const resident = {'role': 'general_user'};

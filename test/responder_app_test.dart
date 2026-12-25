@@ -304,7 +304,7 @@ void main() {
       expect(find.text('AREA 1.2'), findsOneWidget);
       // Figma RES-03: the brief is the "Fire report".
       expect(find.text('FIRE REPORT'), findsOneWidget);
-      expect(find.text('3 residents'), findsOneWidget);
+      expect(find.text('3 citizens'), findsOneWidget);
       expect(find.text('Fire, Medical', skipOffstage: false), findsOneWidget);
       expect(find.text('I AM GOING'), findsOneWidget);
       expect(find.text('VERIFY, WITHOUT GOING'), findsOneWidget);
@@ -346,7 +346,7 @@ void main() {
       await tester.tap(find.text('Reports'));
       await settle(tester);
       expect(find.text('1 report'), findsOneWidget);
-      expect(find.text('Resident · 100% verified'), findsOneWidget);
+      expect(find.text('Citizen · 100% verified'), findsOneWidget);
       await done(tester);
     });
   });
@@ -376,7 +376,7 @@ void main() {
 
     // 16 Dec 2026 ("Coordinator and units on scene"): the units going see
     // who needs help, as the Coordinator does, and the roll call.
-    testWidgets('a resident who needs help, and the roll call', (tester) async {
+    testWidgets('a citizen who needs help, and the roll call', (tester) async {
       rollCall = {
         'safe': 5,
         'need_help': 1,
@@ -398,7 +398,7 @@ void main() {
       };
       await run(tester, 'en_route');
       expect(find.textContaining('NEED HELP ·'), findsOneWidget);
-      expect(find.text('Resident needs help'), findsOneWidget);
+      expect(find.text('Citizen needs help'), findsOneWidget);
       expect(find.text('•••• ••• 0142'), findsOneWidget);
       expect(find.textContaining('north-east of the fire'), findsOneWidget);
       expect(find.text('SAFETY ROLL CALL · 100 M'), findsOneWidget);

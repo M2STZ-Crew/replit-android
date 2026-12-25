@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
+import '../../location/place_names.dart';
 import '../../location/responder_tracker.dart';
 import '../../models/fleet_unit.dart';
 import '../../navigation/routing_service.dart';
@@ -183,10 +184,11 @@ class _SubAdminIncidentCommandScreenState
       final marks = await geo.placemarkFromCoordinates(p.latitude, p.longitude);
       if (marks.isEmpty) return;
       final m = marks.first;
+      final around = PlaceNames.around(m, p.latitude, p.longitude);
       final parts = [
         m.street,
-        m.subLocality,
-        m.locality,
+        around.district,
+        around.city,
       ].where((s) => s != null && s.isNotEmpty).cast<String>().toList();
       if (mounted && parts.isNotEmpty) {
         setState(() => _address = parts.take(2).join(', '));
@@ -1185,8 +1187,12 @@ class _SubAdminIncidentCommandScreenState
         onPressed: _openReport,
       );
     }
-    final ended =
-        _status == 'fire_out' || _status == 'closed' || _status == 'rejected';
+    final ended = const {
+      'fire_out',
+      'closed',
+      'rejected',
+      'declined',
+    }.contains(_status);
     if (ended) {
       return Container(
         height: 56,
@@ -1200,6 +1206,8 @@ class _SubAdminIncidentCommandScreenState
               ? t('INCIDENT CLOSED')
               : _status == 'rejected'
               ? t('INCIDENT REJECTED')
+              : _status == 'declined'
+              ? t('Closed — no fire found').toUpperCase()
               : t('INCIDENT RESOLVED'),
           style: TextStyle(
             color: context.pal.muted,

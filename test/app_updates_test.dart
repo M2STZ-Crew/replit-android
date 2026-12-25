@@ -418,7 +418,7 @@ void main() {
     });
   });
 
-  test('every failure has words for the resident', () {
+  test('every failure has words for the citizen', () {
     for (final code in [
       'NETWORK_FAILURE',
       'DOWNLOAD_FAILURE',

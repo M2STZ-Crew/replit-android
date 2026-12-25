@@ -455,7 +455,7 @@ void main() {
       expect(s.refusalReason(VerifyChannel.nationalId), isNull);
     });
 
-    testWidgets('the resident reads why it came back', (tester) async {
+    testWidgets('the citizen reads why it came back', (tester) async {
       tester.view.physicalSize = const Size(402, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

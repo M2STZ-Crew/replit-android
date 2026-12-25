@@ -138,7 +138,7 @@ void main() {
 
   // "even outside of 100m everyone get notified": a verified fire, told to
   // every resident, opens its details; staff go to the incident.
-  test('a verified fire opens its details for a resident', () {
+  test('a verified fire opens its details for a citizen', () {
     expect(fireAlertTypes, contains('fire_verified'));
     expect(
       targetFor('fire_verified', const {'role': 'general_user'}),
@@ -192,7 +192,7 @@ void main() {
   });
 
   // "make all of the user aware in the details of the incident".
-  testWidgets('a resident reads the fire type and the team that said it', (
+  testWidgets('a citizen reads the fire type and the team that said it', (
     tester,
   ) async {
     await show(

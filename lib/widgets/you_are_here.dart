@@ -7,8 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
+import '../location/live_position.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'map_glass.dart';
@@ -34,16 +36,102 @@ enum FollowMode {
   compass,
 }
 
-/// Where the blue dot's position and heading come from: the GPS and the
-/// phone's rotation sensor. Replaceable in tests, which have neither.
+/// Where the blue dot's position and heading come from: the app's one
+/// position stream ([dotPositions]) and the phone's rotation sensor.
+/// Replaceable in tests, which have neither.
 class MapLocationSource {
   MapLocationSource._();
 
-  static Stream<LocationMarkerPosition?> Function() positions = () =>
-      const LocationMarkerDataStreamFactory().fromGeolocatorPositionStream();
+  static Stream<LocationMarkerPosition?> Function() positions = dotPositions;
 
   static Stream<LocationMarkerHeading?> Function() headings = () =>
       const LocationMarkerDataStreamFactory().fromRotationSensorHeadingStream();
+}
+
+/// The blue dot's positions: [LivePosition]'s, held for as long as the dot is
+/// on a map, and the phone's last known one until the first arrives.
+///
+/// Never the marker package's own source (v2.0.3). That one opened a stream
+/// of its own, and geolocator hands every later caller the stream that is
+/// already open, whatever they ask for. A responder who had looked at a map
+/// before "I am going" shared their location without the foreground service,
+/// so Android stopped it once the app was left; and the dot kept the
+/// service's notice up after the run.
+Stream<LocationMarkerPosition?> dotPositions() {
+  final live = LivePosition.instance;
+  StreamSubscription<ServiceStatus>? service;
+  late final StreamController<LocationMarkerPosition?> out;
+  var shown = false;
+
+  void show(double lat, double lng, double? accuracy) {
+    if (!out.hasListener) return;
+    shown = true;
+    out.add(
+      LocationMarkerPosition(
+        latitude: lat,
+        longitude: lng,
+        accuracy: accuracy == null || accuracy <= 0 ? double.nan : accuracy,
+      ),
+    );
+  }
+
+  void onFix() {
+    final fix = live.fix.value;
+    if (fix == null) return;
+    show(fix.point.latitude, fix.point.longitude, fix.accuracy);
+  }
+
+  /// The permission, asked for when nobody has yet; the location switch,
+  /// watched so that a dot never stays where the phone no longer looks; and
+  /// something to show at once.
+  Future<void> begin() async {
+    try {
+      var allowed = await Geolocator.checkPermission();
+      if (allowed == LocationPermission.denied) {
+        allowed = await Geolocator.requestPermission();
+        live.retry();
+      }
+      if (!out.hasListener ||
+          allowed == LocationPermission.denied ||
+          allowed == LocationPermission.deniedForever) {
+        return;
+      }
+      service ??= Geolocator.getServiceStatusStream().listen((status) {
+        if (!out.hasListener) return;
+        if (status == ServiceStatus.enabled) {
+          out.add(null);
+          live.retry();
+        } else {
+          out.addError(const ServiceDisabledException());
+        }
+      }, onError: (Object _) {});
+      if (shown) return;
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && !shown) {
+        show(last.latitude, last.longitude, last.accuracy);
+      }
+    } catch (_) {
+      // No location on this device, or another screen is asking for the
+      // permission this moment: the dot appears with the first fix.
+    }
+  }
+
+  out = StreamController<LocationMarkerPosition?>.broadcast(
+    onListen: () {
+      shown = false;
+      live.fix.addListener(onFix);
+      live.acquire();
+      if (live.isCurrent) onFix();
+      unawaited(begin());
+    },
+    onCancel: () {
+      live.fix.removeListener(onFix);
+      live.release();
+      unawaited(service?.cancel());
+      service = null;
+    },
+  );
+  return out.stream;
 }
 
 /// Hybrid map rotation (PRD v12 §4.9.4): while the phone moves, the

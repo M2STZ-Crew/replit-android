@@ -38,6 +38,11 @@ Future<bool> offerPostIncidentReport(
   String? designation,
   ApiClient? api,
 }) async {
+  // Taken now: fire out takes the incident off LIVE, so by the time the sheet
+  // is answered the page it was asked from can be gone. "File the report" did
+  // nothing there until v2.0.3.
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
   final fileNow = await showFrameSheet<bool>(
     context,
     builder: (sheet) => SheetFrame(
@@ -66,9 +71,9 @@ Future<bool> offerPostIncidentReport(
       ],
     ),
   );
-  if (!context.mounted) return false;
   if (fileNow == true) {
-    final filed = await Navigator.of(context).push<bool>(
+    if (!navigator.mounted) return false;
+    final filed = await navigator.push<bool>(
       MaterialPageRoute(
         builder: (_) => PostIncidentReportScreen(
           areaId: areaId,
@@ -79,10 +84,12 @@ Future<bool> offerPostIncidentReport(
     );
     return filed == true;
   }
-  ScaffoldMessenger.of(context).toast(
-    t('Fire out. The report waits in the queue, under To file.'),
-    ToastTone.success,
-  );
+  if (messenger.mounted) {
+    messenger.toast(
+      t('Fire out. The report waits in the queue, under To file.'),
+      ToastTone.success,
+    );
+  }
   return false;
 }
 

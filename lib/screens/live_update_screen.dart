@@ -297,15 +297,16 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   /// Whether this screen has handed the resident to the finished screen.
   bool _handedOver = false;
 
-  /// The fire is out (or the report was not confirmed) on the resident's own
-  /// report in progress: take them straight to the report's finished screen,
+  /// The fire is out (or there was none, or the report was not confirmed) on
+  /// the resident's own report in progress: take them straight to the report's
+  /// finished screen,
   /// with its Done, rather than leave them to back out to find it
   /// ([ReportStatusScreen.showFinished]). A report already finished with —
   /// opened again from Your reports — just shows here as it ended.
   void _finishIfOver() {
     if (_handedOver || !mounted) return;
     final status = _status;
-    if (status != 'fire_out' && status != 'rejected') return;
+    if (status != 'fire_out' && !residentNoFire(status)) return;
     final report = ActiveReportStore.mine;
     if (report == null || report.areaId != widget.areaId) return;
     _handedOver = true;
@@ -422,7 +423,12 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       if (!mounted) return;
       setState(() {
         _area = area;
-        _adopt(area['status'] as String?);
+        _adopt(
+          residentStatus(
+            area['status'] as String?,
+            declinedAt: area['declined_at'],
+          ),
+        );
       });
       _finishIfOver();
     } catch (_) {
@@ -916,9 +922,9 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       tint: context.pal.accent,
       icon: AppIcons.groups,
       title: switch (others) {
-        0 => t('No nearby residents have confirmed yet'),
-        1 => t('Seen by 1 nearby resident'),
-        _ => t('Seen by {n} nearby residents', {'n': '$others'}),
+        0 => t('No nearby citizens have confirmed yet'),
+        1 => t('Seen by 1 nearby citizen'),
+        _ => t('Seen by {n} nearby citizens', {'n': '$others'}),
       },
       line: t('Asked within 100 m of the fire'),
     );
@@ -1203,7 +1209,9 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       t('Reported'),
       t('Acknowledged'),
       t('On route'),
-      residentWord(status),
+      // The frame's own word for a unit's finding; elsewhere a resident reads
+      // "No fire found".
+      went ? t('Declined') : residentWord(status),
     ];
     final end = labels.last;
     return Semantics(

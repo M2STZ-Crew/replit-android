@@ -1145,7 +1145,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView> {
                   height: MapMarker.target,
                   child: MapMarker(
                     kind: MapMarkerKind.help,
-                    label: t('Resident needs help'),
+                    label: t('Citizen needs help'),
                   ),
                 ),
             // Last, so a truck parked at the fire never hides it.

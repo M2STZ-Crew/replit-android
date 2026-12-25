@@ -279,7 +279,7 @@ void main() {
         await tester.tap(prank);
         await tester.pump();
         expect(
-          find.text('The first resident who reported it gets a strike'),
+          find.text('The first citizen who reported it gets a strike'),
           findsOneWidget,
         );
         // Not without what showed it was a prank.

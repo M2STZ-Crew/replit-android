@@ -1025,7 +1025,7 @@ class _HelpAlertCardState extends State<HelpAlertCard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        t('Resident needs help'),
+                        t('Citizen needs help'),
                         style: context.type.listTitle,
                       ),
                       const SizedBox(height: 2),
@@ -1129,7 +1129,7 @@ class _HelpAlertCardState extends State<HelpAlertCard> {
             Text(
               t(
                 'Visible to the responding Coordinator and units only — '
-                'never to other residents.',
+                'never to other citizens.',
               ),
               style: context.type.caption.copyWith(color: pal.label),
             ),
@@ -1264,8 +1264,8 @@ class FireOutSignalCard extends StatelessWidget {
     final pal = context.pal;
     final fresh = seenAt == null;
     final residents = votes == 1
-        ? t('1 resident')
-        : t('{votes} residents', {'votes': votes});
+        ? t('1 citizen')
+        : t('{votes} citizens', {'votes': votes});
     return Semantics(
       container: true,
       liveRegion: fresh,
@@ -1289,8 +1289,8 @@ class FireOutSignalCard extends StatelessWidget {
                   Text(
                     fresh
                         ? t('Citizens report fire out')
-                        : t('{residents} said the fire looks out', {
-                            'residents': residents,
+                        : t('{citizens} said the fire looks out', {
+                            'citizens': residents,
                           }),
                     style: context.type.listTitle,
                   ),
@@ -1298,8 +1298,8 @@ class FireOutSignalCard extends StatelessWidget {
                   Text(
                     fresh
                         ? t(
-                            '{residents} {window}. Only you can mark fire out.',
-                            {'residents': residents, 'window': window},
+                            '{citizens} {window}. Only you can mark fire out.',
+                            {'citizens': residents, 'window': window},
                           )
                         : t(
                             'Seen {seenAt}. Mark fire out once you have confirmed it on scene.',
@@ -2516,7 +2516,7 @@ class DeclineConfirmSheet extends StatelessWidget {
         title: t('Close {where} as declined?', {'where': where}),
         body: t(
           'Every organisation sees it end as Declined. Units stand down and '
-          'stop sharing their location. Residents who reported are told no '
+          'stop sharing their location. Citizens who reported are told no '
           'emergency was found.',
         ),
       ),

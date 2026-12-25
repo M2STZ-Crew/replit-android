@@ -423,7 +423,7 @@ void main() {
             for (final (i, percent) in [90, 50, 100].indexed)
               {
                 'id': 'r$i',
-                'reporter_name': 'Resident ${i + 1}',
+                'reporter_name': 'Citizen ${i + 1}',
                 'photo_url': i == 1 ? null : 'https://example.com/$i.jpg',
                 'device_lat': 14.5378,
                 'device_lng': 121.0014,
