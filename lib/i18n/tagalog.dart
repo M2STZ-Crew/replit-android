@@ -2131,8 +2131,6 @@ const Map<String, String> kTagalog = {
   'Your Post-Incident Report is saved. Give your Admin the reference above.':
       'Naka-save ang Post-Incident Report mo. Ibigay sa Admin mo ang reference sa itaas.',
   'CIAR attached': 'Nakalakip ang CIAR',
-  'Locked {value}. Every agency on this incident can read it.':
-      'Naka-lock {value}. Mababasa ito ng bawat ahensiya sa insidenteng ito.',
   'CIAR · {reference}': 'CIAR · {reference}',
   'View': 'Tingnan',
   'Urgency': 'Gaano kaapurahan',

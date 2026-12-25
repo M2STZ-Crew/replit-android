@@ -23,7 +23,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # The +1 here is only a placeholder: CI passes --build-number=<github run
 # number>, which is what becomes the Android versionCode. That has to rise on
 # every build or Android refuses the install, and a run number always does.
-version: 2.0.6+1
+version: 2.0.7+1
 
 environment:
   sdk: ^3.11.1
@@ -44,6 +44,10 @@ dependencies:
   http: ^1.6.0
   shared_preferences: ^2.5.5
   geolocator: ^14.0.3
+  # Already in the lock through geolocator; declared because the ones before
+  # 5.2.1 can freeze the app: they wait for the GPS chip's raw messages on the
+  # thread that draws it.
+  geolocator_android: ^5.3.0
   http_parser: ^4.1.2
   flutter_map: ^8.3.0
   latlong2: ^0.9.1

@@ -11,6 +11,22 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.7 — 25 December 2026 — The app no longer waits for the GPS chip, which could freeze it
+
+- **A rare freeze is gone.** While 2.0.6 was checked, the coordinator's app
+  stopped for good some seconds after it was opened ("RepLiT isn't responding").
+  With every position the location plugin also asked Android for the GPS chip's
+  raw messages, on the thread that draws the app; when the phone's location
+  service got stuck, that thread waited for it. Every version before this one can
+  do that. geolocator_android 5.3.0 asks for those messages only for the altitude
+  above the sea, which RepLiT never wants (geolocator issue 1795). It also no
+  longer crashes when Android answers a permission twice.
+- 5.3.1 is left out: it raises androidx.core as well, and nothing here needs that.
+- **After "Accept and go" the page leaves with its buttons busy.** For half a
+  second they looked ready to press again.
+- **A closed incident says once who can read its CIAR.** The card under it says
+  when the CIAR was locked, in the words of the record it opens.
+
 ## v2.0.6 — 25 December 2026 — An escalation and a fire code say what they are; news of a fire no longer covers its page
 
 Goes with backend v1.12.62, which must be live first.
