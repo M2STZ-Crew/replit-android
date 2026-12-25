@@ -6,8 +6,8 @@
 ///
 /// Only the narrative is typed; the rest is picked. The form offers the
 /// organisation's own units, members and equipment, and starts from what the
-/// system already knows — the times, the water levels recorded at the fire,
-/// who came and who joined — so the captain confirms and corrects rather than
+/// system already knows — the times, the water sources used at the fire, who
+/// came and who joined — so the captain confirms and corrects rather than
 /// writes.
 library;
 
@@ -139,21 +139,20 @@ enum SceneSign {
   };
 }
 
-/// One water source the team drew from, with how full it was before and after,
-/// in percent. Either level may be unknown. It starts as the readings the
-/// units recorded at the fire, and the captain can change it.
+/// One water source the team drew from, and whether it worked: null while
+/// nobody has said. It starts as what the units answered at the fire, and the
+/// captain can change it.
 class WaterUsed {
   const WaterUsed({
     required this.sourceType,
     required this.name,
     this.sourceId,
-    this.beforePct,
-    this.afterPct,
+    this.worked,
     this.recordedBy,
     this.recordedAt,
   });
 
-  /// A source nobody recorded a level for, which the captain adds.
+  /// A source nobody recorded at the fire, which the captain adds.
   factory WaterUsed.fromSource(WaterSource source) => WaterUsed(
     sourceType: source.kind.readingType,
     sourceId: source.id,
@@ -174,8 +173,7 @@ class WaterUsed {
       sourceType: type,
       sourceId: raw['source_id'] as String?,
       name: name.trim(),
-      beforePct: (raw['before_pct'] as num?)?.toInt(),
-      afterPct: (raw['after_pct'] as num?)?.toInt(),
+      worked: raw['worked'] as bool?,
       recordedBy: raw['recorded_by'] as String?,
       recordedAt: parseTime(raw['recorded_at']),
     );
@@ -187,33 +185,29 @@ class WaterUsed {
 
   /// "H-074 · Taft Avenue".
   final String name;
-  final int? beforePct;
-  final int? afterPct;
+  final bool? worked;
   final String? recordedBy;
   final DateTime? recordedAt;
 
   WaterKind get kind => WaterKind.ofReading(sourceType);
 
-  /// "80% → 20%", or what is known of it: "20% left".
-  String? get levels => switch ((beforePct, afterPct)) {
-    (final int before, final int after) => '$before% → $after%',
-    (null, final int after) => t('{pct}% left', {'pct': after}),
-    (final int before, null) => t('{pct}% before', {'pct': before}),
-    _ => null,
+  /// Whether one worked, in words.
+  static String said(bool? worked) => switch (worked) {
+    true => t('Worked'),
+    false => t('Did not work'),
+    null => t('Not known'),
   };
 
-  /// These levels, said by [by] at [at].
-  WaterUsed withLevels({
-    required int? before,
-    required int? after,
+  /// This answer, given by [by] at [at].
+  WaterUsed answered(
+    bool? worked, {
     required String? by,
     required DateTime at,
   }) => WaterUsed(
     sourceType: sourceType,
     sourceId: sourceId,
     name: name,
-    beforePct: before,
-    afterPct: after,
+    worked: worked,
     recordedBy: by,
     recordedAt: at,
   );
@@ -222,8 +216,7 @@ class WaterUsed {
     'source_type': sourceType,
     'source_id': ?sourceId,
     'name': name,
-    'before_pct': ?beforePct,
-    'after_pct': ?afterPct,
+    'worked': ?worked,
     'recorded_by': ?recordedBy,
     'recorded_at': ?recordedAt?.toUtc().toIso8601String(),
   };

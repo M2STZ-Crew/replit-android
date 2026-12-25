@@ -119,9 +119,8 @@ class _PendingReportsScreenState extends State<PendingReportsScreen> {
                   Expanded(
                     child: Text(
                       t(
-                        'Fire out, and your team has not filed yet. Each team '
-                        'that responded files its own report, for everyone on '
-                        'it who went.',
+                        'Each team that responded files one report, for '
+                        'everyone on it who went.',
                       ),
                       style: context.type.body.copyWith(fontSize: 13),
                     ),

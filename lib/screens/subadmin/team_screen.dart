@@ -532,7 +532,7 @@ class _SignInSheet extends StatelessWidget {
             tone: AlertTone.warning,
             body: t(
               'Hand these over in person. The password is shown only this '
-              'once. You can give them a new one from this screen.',
+              'once.',
             ),
           ),
         ] else if (problem case final why?) ...[

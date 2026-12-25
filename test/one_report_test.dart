@@ -148,7 +148,7 @@ void main() {
     expect(find.byType(ReportStatusScreen), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
     expect(
-      find.textContaining('already have a report in progress'),
+      find.textContaining('You have a report open until the fire is out'),
       findsOneWidget,
     );
   });
@@ -170,7 +170,7 @@ void main() {
 
     expect(find.byType(MapScreen), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
-    expect(find.textContaining('saved on this phone'), findsWidgets);
+    expect(find.textContaining('Saved on this phone'), findsWidgets);
   });
 
   testWidgets('a form left open does not send a second report', (tester) async {

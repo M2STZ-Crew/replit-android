@@ -213,10 +213,7 @@ class _RoleGateState extends State<RoleGate> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    t(
-                      'Still connecting. RepLiT can take up to a minute to wake '
-                      'after a quiet spell.',
-                    ),
+                    t('Still connecting. This can take up to a minute.'),
                     textAlign: TextAlign.center,
                     style: context.type.caption.copyWith(
                       color: context.pal.label,

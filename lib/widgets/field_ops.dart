@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:latlong2/latlong.dart';
@@ -462,11 +461,7 @@ class FieldActions extends StatelessWidget {
         if (locked) ...[
           const SizedBox(height: 12),
           Text(
-            lockedNote ??
-                t(
-                  'Pick the fire type to unlock requests. Arrived is recorded '
-                  'already.',
-                ),
+            lockedNote ?? t('Pick the fire type to unlock requests.'),
             style: context.type.detail.copyWith(color: pal.label),
           ),
         ],
@@ -1127,10 +1122,7 @@ class _HelpAlertCardState extends State<HelpAlertCard> {
             ),
             const SizedBox(height: 12),
             Text(
-              t(
-                'Visible to the responding Coordinator and units only — '
-                'never to other citizens.',
-              ),
+              t('Only the responding Coordinator and units see this.'),
               style: context.type.caption.copyWith(color: pal.label),
             ),
           ],
@@ -1377,8 +1369,8 @@ class CiarStatusCard extends StatelessWidget {
         },
         [
           t(
-            'The CIAR is written once every team that joined has sent its '
-            'Post-Incident Report.',
+            'The CIAR is written once every team has sent its Post-Incident '
+            'Report.',
           ),
           if (waitingOn.isNotEmpty)
             t('Still to send: {teams}.', {'teams': waitingOn.join(', ')}),
@@ -1387,30 +1379,29 @@ class CiarStatusCard extends StatelessWidget {
       CiarState.generating => (
         t('Writing the CIAR'),
         t(
-          'Lit is composing the formal report from your Post-Incident Report. '
-          'Usually under a minute.',
+          'Lit is writing it from your Post-Incident Report. Usually under a '
+          'minute.',
         ),
       ),
       CiarState.failed when noAiKey => (
         t('No CIAR for this incident'),
         t(
-          'This server isn’t set up to write one. The reports and the audit '
-          'log are on record, and the PDF has them.',
+          'This server isn’t set up to write one. The PDF has the reports and '
+          'the audit log.',
         ),
       ),
       CiarState.failed => (
         t('The CIAR couldn’t be generated'),
         t(
-          'Your Post-Incident Report is saved. Tell your Admin and quote the '
-          'reference above.',
+          'Your Post-Incident Report is saved. Give your Admin the reference '
+          'above.',
         ),
       ),
       CiarState.ready => (
         t('CIAR attached'),
-        t(
-          'Locked {value}. Every agency on this incident can read it. It is never edited — corrections go on record.',
-          {'value': lockedAt ?? ''},
-        ),
+        t('Locked {value}. Every agency on this incident can read it.', {
+          'value': lockedAt ?? '',
+        }),
       ),
     };
     return Semantics(
@@ -1472,253 +1463,6 @@ class CiarStatusCard extends StatelessWidget {
 String ciarName(String? reference) => reference == null
     ? t('CIAR')
     : t('CIAR · {reference}', {'reference': reference});
-
-/// The fill colour a water level is drawn in: none at 0 %, amber while low
-/// (5–25 %), water blue above.
-Color _waterFill(AppPalette pal, int pct) =>
-    WaterLevel.low(pct) ? pal.statusMark(pal.warn) : pal.water;
-
-/// The level's header: what is measured, and the percentage — red "0 % — not
-/// usable" when it is empty.
-class _WaterHeader extends StatelessWidget {
-  const _WaterHeader({required this.label, required this.pct});
-
-  final String label;
-  final int pct;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final empty = !WaterLevel.usable(pct);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            t(label),
-            style: context.type.label.copyWith(color: pal.textSoft),
-          ),
-        ),
-        Text(
-          empty ? t('0% · not usable') : '$pct%',
-          style: context.type.rowValue.copyWith(
-            color: empty ? pal.live : pal.onBackground,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A water source's level, for reading (04 · Water level, Style=Bar; PRD v13
-/// §4.9.6): 0 % is not usable, 5–25 % low, 30–100 % in water blue.
-class WaterLevelBar extends StatelessWidget {
-  const WaterLevelBar({
-    super.key,
-    required this.pct,
-    this.label = 'Water level',
-  }) : assert(pct >= 0 && pct <= 100);
-
-  final int pct;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Semantics(
-      label: t(label),
-      value: WaterLevel.usable(pct)
-          ? t('{pct} percent', {'pct': pct})
-          : t('0 percent, not usable'),
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _WaterHeader(label: label, pct: pct),
-          const SizedBox(height: 6),
-          Container(
-            height: 8,
-            decoration: BoxDecoration(
-              color: pal.background,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: pal.lineStrong),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: pct / 100,
-              child: pct == 0
-                  ? null
-                  : DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: _waterFill(pal, pct),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The level for updating (04 · Water level, Style=Slider): the thumb snaps
-/// to 5 % steps; the steps and the rule are spelt out underneath.
-class WaterLevelSlider extends StatelessWidget {
-  const WaterLevelSlider({
-    super.key,
-    required this.pct,
-    required this.onChanged,
-    this.label = 'Water level',
-    this.rule = true,
-  }) : assert(pct >= 0 && pct <= 100);
-
-  final int pct;
-
-  /// Null draws it read-only.
-  final ValueChanged<int>? onChanged;
-  final String label;
-
-  /// The rule under the steps. A sheet with two sliders says it once.
-  final bool rule;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final steps = context.type.caption.copyWith(color: pal.label);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ExcludeSemantics(
-          child: _WaterHeader(label: label, pct: pct),
-        ),
-        const SizedBox(height: 10),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 10,
-            trackShape: _WaterTrack(
-              inset: pal.background,
-              edge: pal.lineStrong,
-              fill: _waterFill(pal, pct),
-            ),
-            thumbShape: const RoundSliderThumbShape(
-              enabledThumbRadius: 13,
-              disabledThumbRadius: 13,
-              elevation: 0,
-              pressedElevation: 0,
-            ),
-            thumbColor: pal.onBackground,
-            disabledThumbColor: pal.muted,
-            overlayColor: pal.accent.withValues(alpha: 0.16),
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-            showValueIndicator: ShowValueIndicator.never,
-            padding: EdgeInsets.zero,
-          ),
-          child: SizedBox(
-            height: 44,
-            child: Slider(
-              value: pct.toDouble(),
-              min: 0,
-              max: 100,
-              divisions: 100 ~/ WaterLevel.step,
-              label: '$pct%',
-              semanticFormatterCallback: (v) {
-                final p = WaterLevel.snap(v);
-                return p == 0
-                    ? t('0 percent, not usable')
-                    : t('{p} percent', {'p': p});
-              },
-              onChanged: onChanged == null
-                  ? null
-                  : (v) {
-                      final p = WaterLevel.snap(v);
-                      if (p != pct) HapticFeedback.selectionClick();
-                      onChanged!(p);
-                    },
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        ExcludeSemantics(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final s in const ['0%', '25%', '50%', '75%', '100%'])
-                Text(s, style: steps),
-            ],
-          ),
-        ),
-        if (rule) ...[
-          const SizedBox(height: 10),
-          Text(
-            t('Moves in 5% steps. 0% marks the source as not usable.'),
-            style: steps,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// The slider's track: the inset ground with the control edge, filled from
-/// the left in the level's colour.
-class _WaterTrack extends SliderTrackShape with BaseSliderTrackShape {
-  const _WaterTrack({
-    required this.inset,
-    required this.edge,
-    required this.fill,
-  });
-
-  final Color inset;
-  final Color edge;
-  final Color fill;
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required TextDirection textDirection,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isDiscrete = false,
-    bool isEnabled = false,
-  }) {
-    final rect = getPreferredRect(
-      parentBox: parentBox,
-      offset: offset,
-      sliderTheme: sliderTheme,
-      isEnabled: isEnabled,
-      isDiscrete: isDiscrete,
-    );
-    final r = RRect.fromRectAndRadius(rect, const Radius.circular(6));
-    final canvas = context.canvas;
-    canvas.drawRRect(r, Paint()..color = inset);
-    final filled = Rect.fromLTRB(
-      rect.left,
-      rect.top,
-      thumbCenter.dx,
-      rect.bottom,
-    );
-    if (filled.width > 0) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(filled, const Radius.circular(6)),
-        Paint()..color = fill,
-      );
-    }
-    canvas.drawRRect(
-      r,
-      Paint()
-        ..color = edge
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-  }
-}
 
 /// The urgency chips every request but escalation asks for.
 class _UrgencyChips extends StatelessWidget {
@@ -1874,20 +1618,17 @@ class _RequestSheetState extends State<RequestSheet> {
     final (String title, String body, String send) = switch (widget.type) {
       FieldRequestType.water => (
         t('Need water'),
-        t(
-          'Your Admin sees this at once and can ask other organizations for '
-          'water.',
-        ),
+        t('Your Admin can ask other organizations for water.'),
         t('Send request'),
       ),
       FieldRequestType.equipment => (
         t('Need equipment'),
-        t('Say exactly what you need. Your Admin passes it on.'),
+        t('Say exactly what you need.'),
         t('Send request'),
       ),
       FieldRequestType.backup => (
         t('Need backup'),
-        t('Pick the agency. Your Admin asks that agency’s Admins.'),
+        t('Pick the agency. Your Admin asks its Admins.'),
         t('Send request'),
       ),
       FieldRequestType.escalation => (
@@ -1918,7 +1659,6 @@ class _RequestSheetState extends State<RequestSheet> {
           ),
           FieldRequestType.equipment => _field(
             label: t('What do you need?'),
-            helper: t('Free text for now. A picker may replace it later.'),
             hint: t('e.g. Extension ladder, 10 m. Two SCBA sets.'),
             multiline: true,
             editable: editable,
@@ -2026,7 +1766,7 @@ class _RequestSheetState extends State<RequestSheet> {
 
   Widget _field({
     required String label,
-    required String helper,
+    String? helper,
     required String hint,
     required bool multiline,
     required bool editable,
@@ -2051,8 +1791,10 @@ class _RequestSheetState extends State<RequestSheet> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(hintText: hint),
           ),
-          const SizedBox(height: 8),
-          Text(helper, style: context.type.detail.copyWith(color: pal.label)),
+          if (helper != null) ...[
+            const SizedBox(height: 8),
+            Text(helper, style: context.type.detail.copyWith(color: pal.label)),
+          ],
         ],
       ),
     );
@@ -2120,16 +1862,15 @@ List<Widget> waterSourceChoices(
   ];
 }
 
-/// "Used a hydrant?" (Figma RES-18; backend v1.12.56): which water source the
-/// unit drew from, then how much is left in 5 % steps, for the CIAR's water
-/// record. One sheet, two steps: the sources near the fire, nearest first,
-/// then the level, laid out as "How is this hydrant?" (COO-19c).
+/// "Used a hydrant?" (Figma RES-18; backend v1.12.60): which water source the
+/// unit drew from, then whether it worked, for the CIAR's water record and, a
+/// hydrant or cistern, for every map. One sheet, two steps: the sources near
+/// the fire, nearest first, then the question.
 ///
-/// [onSave] owns the reading: the sheet shows Saving while it runs, closes
-/// with the source when it completes, and keeps the level and says what went
-/// wrong when it throws.
-class WaterReadingSheet extends StatefulWidget {
-  const WaterReadingSheet({
+/// [onSave] owns the answer: the sheet shows Saving while it runs, closes
+/// with the source when it completes, and says what went wrong when it throws.
+class UsedWaterSheet extends StatefulWidget {
+  const UsedWaterSheet({
     super.key,
     required this.sources,
     required this.fire,
@@ -2142,51 +1883,39 @@ class WaterReadingSheet extends StatefulWidget {
 
   /// Where the fire is, for "120 m from the fire"; null leaves it out.
   final LatLng? fire;
-  final Future<void> Function(WaterSource source, int pct, String? note) onSave;
+  final Future<void> Function(WaterSource source, {required bool worked})
+  onSave;
   final String? Function(Object error)? describeError;
 
   @override
-  State<WaterReadingSheet> createState() => _WaterReadingSheetState();
+  State<UsedWaterSheet> createState() => _UsedWaterSheetState();
 }
 
-class _WaterReadingSheetState extends State<WaterReadingSheet> {
-  final _note = TextEditingController();
-  WaterSource? _source;
-  int _pct = 50;
-  bool _saving = false;
+class _UsedWaterSheetState extends State<UsedWaterSheet> {
+  /// The one drawn from; one alone near the fire is it.
+  late WaterSource? _source = widget.sources.length == 1
+      ? widget.sources.single
+      : null;
+
+  /// The answer being saved.
+  bool? _saving;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    // One source near the fire: straight to its level.
-    if (widget.sources.length == 1) _source = widget.sources.single;
-  }
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final source = _source;
-    if (source == null || _saving) return;
+  Future<void> _save(WaterSource source, {required bool worked}) async {
     setState(() {
-      _saving = true;
+      _saving = worked;
       _error = null;
     });
-    final note = _note.text.trim();
     try {
-      await widget.onSave(source, _pct, note.isEmpty ? null : note);
+      await widget.onSave(source, worked: worked);
       if (mounted) Navigator.of(context).pop(source);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _saving = false;
+        _saving = null;
         _error =
             widget.describeError?.call(e) ??
-            t('The level was not saved. Check your connection and try again.');
+            t('Could not save. Check your connection and try again.');
       });
     }
   }
@@ -2218,57 +1947,52 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
         ],
       );
     }
-    final editable = !_saving;
+    final river = source.kind == WaterKind.water;
+    final idle = _saving == null;
     return _PassSixSheet(
       children: [
         SheetTitles(
           compact: true,
           eyebrow: {?source.code, _sourceName(source)}.join(' · '),
-          title: t('How much water is left?'),
-          body: t(
-            'Set what was left after you drew from it. It goes into the CIAR.',
-          ),
+          title: river ? t('Did you get water from it?') : t('Did it work?'),
+          body: river
+              ? t('Your answer goes into the CIAR.')
+              : t('Your answer goes into the CIAR and on every map.'),
         ),
         const SizedBox(height: 16),
-        WaterLevelSlider(
-          pct: _pct,
-          onChanged: editable ? (v) => setState(() => _pct = v) : null,
-        ),
-        const SizedBox(height: 16),
-        LabeledField(
-          label: t('What you saw (optional)'),
-          builder: (focus) => TextField(
-            inputFormatters: const [NoEmojiFormatter()],
-            controller: _note,
-            focusNode: focus,
-            enabled: editable,
-            maxLength: 300,
-            minLines: 1,
-            maxLines: 3,
-            style: context.type.input,
-            decoration: InputDecoration(
-              hintText: t('e.g. Pressure dropped after 20 minutes'),
-              counterText: '',
-            ),
-          ),
-        ),
         if (_error != null) ...[
-          const SizedBox(height: 16),
           InlineAlert(body: _error!, tone: AlertTone.danger),
+          const SizedBox(height: 16),
         ],
-        const SizedBox(height: 16),
-        AppButton(
-          t('Save'),
-          key: const ValueKey('water-level-save'),
-          run: true,
-          busy: _saving,
-          busyLabel: t('Saving…'),
-          onPressed: _save,
+        Row(
+          children: [
+            Expanded(
+              child: AppButton(
+                t('Yes'),
+                key: const ValueKey('water-worked'),
+                run: true,
+                busy: _saving == true,
+                busyLabel: t('Saving…'),
+                onPressed: idle ? () => _save(source, worked: true) : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AppButton.secondary(
+                t('No'),
+                key: const ValueKey('water-did-not-work'),
+                run: true,
+                busy: _saving == false,
+                busyLabel: t('Saving…'),
+                onPressed: idle ? () => _save(source, worked: false) : null,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         AppButton.secondary(
           widget.sources.length > 1 ? t('Back') : t('Cancel'),
-          onPressed: !editable
+          onPressed: !idle
               ? null
               : widget.sources.length > 1
               ? () => setState(() {
@@ -2282,18 +2006,18 @@ class _WaterReadingSheetState extends State<WaterReadingSheet> {
   }
 }
 
-/// Opens [WaterReadingSheet] over the scrim; completes with the source once
+/// Opens [UsedWaterSheet] over the scrim; completes with the source once
 /// [onSave] has, or null when the sheet is put away.
-Future<WaterSource?> showWaterReadingSheet(
+Future<WaterSource?> showUsedWaterSheet(
   BuildContext context, {
   required List<WaterSource> sources,
   required LatLng? fire,
-  required Future<void> Function(WaterSource source, int pct, String? note)
+  required Future<void> Function(WaterSource source, {required bool worked})
   onSave,
   String? Function(Object error)? describeError,
 }) => showFrameSheet<WaterSource>(
   context,
-  builder: (_) => WaterReadingSheet(
+  builder: (_) => UsedWaterSheet(
     sources: sources,
     fire: fire,
     onSave: onSave,
@@ -2365,8 +2089,7 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
               }),
               title: t('{label} — which kind?', {'label': t(type.label)}),
               body: t(
-                'Pick the closest match. The Captain can correct it in '
-                'the post-incident report.',
+                'Pick the closest match. The Captain can correct it later.',
               ),
             ),
             const SizedBox(height: 14),
@@ -2407,10 +2130,7 @@ class _FireTypeSheetState extends State<FireTypeSheet> {
             'arrived': arrived,
           }),
           title: t('What’s burning?'),
-          body: t(
-            'Pick the fire type. Requests for water, equipment, backup '
-            'and escalation unlock once it is set.',
-          ),
+          body: t('Pick the fire type to unlock requests.'),
         ),
         const SizedBox(height: 14),
         for (final (i, type) in FireType.values.indexed) ...[
@@ -2470,9 +2190,8 @@ class ArrivalSheet extends StatelessWidget {
         eyebrow: eyebrow,
         title: t('Is there a fire?'),
         body: t(
-          'Arrived starts on-scene work and asks what is burning. Declined '
-          'closes the incident as no emergency, with a short decline report '
-          'and no post-incident report.',
+          'Arrived asks what is burning. Declined closes the incident as no '
+          'emergency, with a short report.',
         ),
       ),
       const SizedBox(height: 16),
@@ -2515,8 +2234,7 @@ class DeclineConfirmSheet extends StatelessWidget {
         eyebrowColour: context.pal.live,
         title: t('Close {where} as declined?', {'where': where}),
         body: t(
-          'Every organisation sees it end as Declined. Units stand down and '
-          'stop sharing their location. Citizens who reported are told no '
+          'Units stand down, and the citizens who reported are told no '
           'emergency was found.',
         ),
       ),

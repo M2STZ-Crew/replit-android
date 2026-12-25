@@ -105,9 +105,7 @@ List<Hotline> kHotlines = [
   Hotline(
     name: 'National emergency',
     summary: 'Fire, medical or police — anywhere',
-    description:
-        'The centralized, all-purpose emergency number in the '
-        'Philippines. Call this for immediate police, fire, or medical response.',
+    description: 'For any emergency: police, fire or medical.',
     displayNumber: '911',
     dialNumber: '911',
     icon: AppIcons.call,
@@ -119,8 +117,8 @@ List<Hotline> kHotlines = [
     name: 'Bureau of Fire · NCR',
     summary: 'Direct line to the fire bureau',
     description:
-        'Direct line for the National Capital Region fire bureau. '
-        'While 911 works for fires, the BFP direct line can speed up response.',
+        "BFP's direct line for Metro Manila. It can be faster than 911 for a "
+        "fire.",
     displayNumber: '(02) 8426-0219',
     dialNumber: '0284260219',
     icon: AppIcons.localFireDepartment,
@@ -131,8 +129,7 @@ List<Hotline> kHotlines = [
     name: 'Philippine National Police',
     summary: 'Crimes in progress, public safety',
     description:
-        'For crimes in progress, public-safety threats, and police '
-        'assistance. The PNP Patrol hotline connects you to the nearest unit.',
+        'For crimes in progress and police help, from the nearest unit.',
     displayNumber: '117',
     dialNumber: '117',
     icon: AppIcons.localPolice,
@@ -142,9 +139,7 @@ List<Hotline> kHotlines = [
   Hotline(
     name: 'Philippine Red Cross',
     summary: 'Ambulance, blood, disaster response',
-    description:
-        'Ambulance, blood services, and disaster response. Call 143 '
-        'for emergency assistance from the Red Cross.',
+    description: 'Ambulance, blood services and disaster response.',
     displayNumber: '143',
     dialNumber: '143',
     icon: AppIcons.medicalServices,
@@ -154,9 +149,7 @@ List<Hotline> kHotlines = [
   Hotline(
     name: 'MMDA',
     summary: 'Road crashes, flooding, clearing',
-    description:
-        'Call this for major traffic accidents, road emergencies, '
-        'clearing operations, and flood-control assistance across Metro Manila.',
+    description: 'Road accidents, clearing and flood help across Metro Manila.',
     displayNumber: '136',
     dialNumber: '136',
     icon: AppIcons.traffic,
@@ -167,8 +160,7 @@ List<Hotline> kHotlines = [
     name: 'Philippine Coast Guard',
     summary: 'Sea rescue, Manila Bay incidents',
     description:
-        'For maritime emergencies, ferry accidents, or coastal search '
-        'and rescue operations.',
+        'Emergencies at sea, ferry accidents, and coastal search and rescue.',
     displayNumber: '(02) 8527-8481',
     dialNumber: '0285278481',
     icon: AppIcons.directionsBoat,
@@ -178,9 +170,7 @@ List<Hotline> kHotlines = [
   Hotline(
     name: 'NDRRMC',
     summary: 'National disaster operations center',
-    description:
-        'National disaster operations center for typhoons, floods, '
-        'earthquakes, and large-scale emergencies.',
+    description: 'Typhoons, floods, earthquakes and other large emergencies.',
     displayNumber: '(02) 8911-1406',
     dialNumber: '0289111406',
     icon: AppIcons.flood,

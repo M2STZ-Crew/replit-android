@@ -175,6 +175,9 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      // All of it, not only its top edge: the taps below need its middle.
+      await tester.ensureVisible(row);
+      await tester.pump();
       expect(find.text('Language'), findsOneWidget);
       expect(
         find.descendant(of: row, matching: find.text('English')),

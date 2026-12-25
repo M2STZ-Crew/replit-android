@@ -10,9 +10,11 @@ import 'package:replit/navigation/nav_route.dart';
 import 'package:replit/navigation/routing_service.dart';
 import 'package:replit/navigation/voice_guide.dart';
 import 'package:replit/screens/directions_screen.dart';
+import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/design.dart';
+import 'package:replit/widgets/rate_replit.dart';
 import 'package:replit/widgets/whole_words.dart';
 
 import 'navigation_test.dart' as nt;
@@ -202,7 +204,7 @@ void main() {
             ListRow(
               leading: SizedBox.square(dimension: 40),
               title: corner,
-              trailing: SizedBox(width: 96, child: RowValue('Low pressure')),
+              trailing: SizedBox(width: 96, child: RowValue('Non-functional')),
             ),
           ],
         ),
@@ -211,6 +213,42 @@ void main() {
       expectWhole(tester, mail);
       expectWhole(tester, corner);
     });
+
+    for (final lang in AppLanguage.values) {
+      testWidgets('the review row and sheet fit (${lang.name})', (
+        tester,
+      ) async {
+        LanguageChoice.current.value = lang;
+        StoreBuild.playOverride = true;
+        addTearDown(() => StoreBuild.playOverride = null);
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await show(
+          tester,
+          Column(
+            children: [
+              const RateRow(),
+              Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => RateRepLiT.ask(context),
+                  child: const Text('ask'),
+                ),
+              ),
+            ],
+          ),
+          width: 360 - 2 * 20,
+        );
+        expectWhole(tester, t('Rate RepLiT'));
+        expectWhole(tester, t('Opens Google Play'));
+        await tester.tap(find.text('ask'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expectWhole(tester, t('Your review helps others find it.'));
+        expectWhole(tester, t('Open Google Play').toUpperCase());
+        expectWhole(tester, t('Not now').toUpperCase());
+      });
+    }
 
     testWidgets('the turn names its street', (tester) async {
       GeolocatorPlatform.instance = _StartGeo();

@@ -27,7 +27,7 @@ WHAT YOU CAN DO
 • Use it in English or Filipino
 
 WHERE IT WORKS
-RepLiT serves Pasay City, Metro Manila, Philippines.
+RepLiT serves Metro Manila, Philippines.
 
 YOUR PRIVACY
 RepLiT uses your location to place your report and to alert you about fires nearby. Your data travels over a secure connection and is never sold or used for ads. You can delete your account at any time: in the app (Profile → Delete my account) or at https://reportwhatslit-app.vercel.app/delete-account

@@ -82,13 +82,9 @@ void main() {
     await pump(tester);
     expect(warning, findsOneWidget);
     expect(find.text('Developer options are on'), findsOneWidget);
-    expect(
-      find.text(
-        'Our system found settings on this phone that are not secure: '
-        'Developer options are on.',
-      ),
-      findsOneWidget,
-    );
+    // The title says it; no second sentence repeats it.
+    expect(find.textContaining('fake your location'), findsOneWidget);
+    expect(find.text('USB debugging is on too.'), findsNothing);
     expect(find.text('Ref 02'), findsOneWidget);
     expect(find.text('EXIT'), findsOneWidget);
     expect(find.text('In an emergency, call 911'), findsOneWidget);
@@ -105,13 +101,7 @@ void main() {
   ) async {
     risk = DeviceRisk.usbDebugging;
     await pump(tester);
-    expect(
-      find.text(
-        'Our system found settings on this phone that are not secure: '
-        'Developer options and USB debugging are on.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('USB debugging is on too.'), findsOneWidget);
     expect(find.text('Ref 03'), findsOneWidget);
   });
 

@@ -14,7 +14,8 @@
 ///   (app/services/incident.py: `is_coordinator`, `can_respond`,
 ///   `assert_team_captain`; fire_codes.py) and ask BFP to raise the alarm
 ///   (alarm_requests.py `_may_request`).
-/// - **BFP** sets the alarm level; **Fire Volunteer** updates water levels.
+///   Both check hydrants and cisterns.
+/// - **BFP** sets the alarm level.
 ///
 /// Widening what Police, Medical and Barangay coordinators may do is a
 /// server change first; this follows it.

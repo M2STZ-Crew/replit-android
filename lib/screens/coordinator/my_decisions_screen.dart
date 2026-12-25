@@ -233,10 +233,7 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
             SectionHeader(t('This month')),
             const SizedBox(height: 12),
             Text(
-              t(
-                'Nothing here yet. Each accept, reject, merge and fire out you '
-                'make is listed as it happens.',
-              ),
+              t('Your accepts, rejects, merges and fire outs show here.'),
               style: context.type.bodySm,
             ),
             const SizedBox(height: 12),
@@ -263,8 +260,7 @@ class _MyDecisionsScreenState extends State<MyDecisionsScreen> {
           ],
           InlineAlert(
             body: t(
-              'Every decision is kept in the audit log with your role and '
-              'agency at the time. It cannot be edited.',
+              'Every decision stays in the audit log. It cannot be edited.',
             ),
           ),
         ],

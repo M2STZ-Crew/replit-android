@@ -334,11 +334,11 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
 
   static String _meaning(String status) => switch (status) {
     'reported' => t('Waiting for a responding agency to accept it.'),
-    'verified' => t('Acknowledged. A responding organization is checking it.'),
-    'declined' => t('No emergency found. Responders checked and closed it.'),
+    'verified' => t('A responding organization is checking it.'),
+    'declined' => t('Responders checked it and found no emergency.'),
     'en_route' => t('Responders are on the way.'),
     'arrived' => t('Responders are on scene.'),
-    'fire_out' => t('Fire out. Responders have finished here.'),
+    'fire_out' => t('Responders have finished here.'),
     'rejected' => t('Closed — it could not be confirmed as an incident.'),
     'merged' => t('Joined to a neighbouring incident.'),
     _ => '',
@@ -822,7 +822,8 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> {
       // would open a new incident where the reporter stands — not this one.
       return Text(
         t(
-          'You\'re {distance} away. A report joins this fire only from within 50 m — if you can see something where you are, use SOS.',
+          "You're {distance} away. Reports join this fire only from within 50 "
+          "m. For another fire, use SOS.",
           {'distance': _distance(away)},
         ),
         textAlign: TextAlign.center,

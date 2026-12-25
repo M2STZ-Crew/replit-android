@@ -227,17 +227,15 @@ class _QueueTabState extends State<QueueTab> {
       ],
       if (_powers.rejects)
         InlineAlert(
-          body: t(
-            'Any responding agency can accept. Only a Fire Volunteer or BFP '
-            'coordinator can reject.',
-          ),
+          body: t('Only Fire Volunteer and BFP coordinators can reject.'),
         )
       else
         // 06 · C01P: a PNP Coordinator's queue.
         InlineAlert(
           body: t(
-            'These incidents asked for {_askedWord}. Accepting acknowledges them for {_team}. Only a Fire Volunteer or BFP Coordinator can reject.',
-            {'_askedWord': _askedWord, '_team': _team},
+            'These incidents asked for {_askedWord}. Only Fire Volunteer and '
+            'BFP coordinators can reject.',
+            {'_askedWord': _askedWord},
           ),
         ),
     ];
@@ -280,7 +278,7 @@ class _QueueTabState extends State<QueueTab> {
     return InlineAlert(
       tone: AlertTone.warning,
       title: t('{a} and {b} overlap', {'a': a, 'b': b}),
-      body: t('{value}. Merge them into one incident or keep them separate.', {
+      body: t('{value}. Merge them or keep them separate.', {
         'value': metres == null
             ? t('They are close')
             : t('They are {metres} m apart', {'metres': metres}),
@@ -304,9 +302,7 @@ class _QueueTabState extends State<QueueTab> {
         EmptyState(
           card: true,
           title: t('Nothing under way'),
-          body: t(
-            'An incident you or another agency accepts shows here until the fire is out.',
-          ),
+          body: t('Accepted incidents show here until the fire is out.'),
         ),
       if (ground.isNotEmpty) ...[
         SectionHeader(t('On the ground'), meta: _areas(ground.length)),
@@ -333,12 +329,7 @@ class _QueueTabState extends State<QueueTab> {
             note: _acceptedNote(a),
           ),
       ],
-      InlineAlert(
-        body: t(
-          'Only staff see who accepted. The public map shows status, '
-          'confidence and report count — never who is responding.',
-        ),
-      ),
+      InlineAlert(body: t('Only staff see who accepted.')),
     ];
   }
 
@@ -376,9 +367,7 @@ class _QueueTabState extends State<QueueTab> {
         EmptyState(
           card: true,
           title: t('Nothing to file'),
-          body: t(
-            'When a fire your team went to is out, its report waits here.',
-          ),
+          body: t('Reports your team still has to file show here.'),
         )
       else ...[
         SectionHeader(t('Reports to file'), meta: _areas(owed.length)),
@@ -395,7 +384,8 @@ class _QueueTabState extends State<QueueTab> {
       ],
       InlineAlert(
         body: t(
-          'An incident closes once its CIAR is written from every team’s report. There is no draft — the form saves once, when it is complete.',
+          'An incident closes once its CIAR is written from every team’s '
+          'report. The form has no draft.',
         ),
       ),
     ];

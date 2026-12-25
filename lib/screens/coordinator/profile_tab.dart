@@ -9,6 +9,7 @@ import '../../widgets/affiliate_registration_row.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/rate_replit.dart';
 import '../../widgets/staff_account_section.dart';
 import '../../widgets/staff_shell.dart';
 import '../bfp/bfp_alarm_requests_screen.dart';
@@ -78,9 +79,8 @@ class _ProfileTabState extends State<ProfileTab> {
               eyebrow: t('Alerts'),
               title: t('Alert volume'),
               body: t(
-                'How loud the alarm rings in the app, on top of your '
-                "phone's notification volume. At 0% it stays quiet here "
-                'only; the notification still shows.',
+                'How loud the alarm rings in the app. At 0% only the '
+                'notification shows.',
               ),
             ),
             const SizedBox(height: 16),
@@ -196,7 +196,8 @@ class _ProfileTabState extends State<ProfileTab> {
                             'can reject.',
                           )
                         : t(
-                            'Accepting acknowledges the incidents that ask for {asked}. Only Fire Volunteer and BFP can reject.',
+                            'You can accept incidents that ask for {asked}. '
+                            'Only Fire Volunteer and BFP can reject.',
                             {'asked': asked},
                           ),
                     chevron: true,
@@ -208,10 +209,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   ListRow(
                     leading: const IconPlate(AppIcons.volumeUp),
                     title: t('Fire alert sound'),
-                    subtitle: t(
-                      'Rings in the app when a new incident asks for {asked}. With the app closed, Android\'s {asked2} alerts channel rings it.',
-                      {'asked': asked, 'asked2': asked},
-                    ),
+                    subtitle: t('Rings when a new incident asks for {asked}.', {
+                      'asked': asked,
+                    }),
                     trailing: AppSwitch(
                       value: _alarmOn ?? true,
                       onChanged: _alarmOn == null ? null : _setAlarm,
@@ -224,7 +224,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   ListRow(
                     leading: const IconPlate(AppIcons.volumeUp),
                     title: t('Alert volume'),
-                    subtitle: t('In the app only. At 0% it is quiet here.'),
+                    subtitle: t('In the app only.'),
                     trailing: RowValue('${((_volume ?? 1) * 100).round()}%'),
                     onTap: _pickVolume,
                   ),
@@ -287,6 +287,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     chevron: true,
                     onTap: () => _push(const NotificationsScreen()),
                   ),
+                  if (RateRepLiT.available) ...[gap, const RateRow()],
                   gap,
                   const AffiliateRegistrationRow(),
                   if (AppUpdates.supported) ...[
@@ -433,12 +434,8 @@ class PermissionsScreen extends StatelessWidget {
           ),
         ),
       (
-        t('Update water levels'),
-        t('In 5% steps, at a fire you went to, after drawing water'),
-      ),
-      (
-        t('Set a hydrant’s status'),
-        t('On every map at once, after you check it'),
+        t('Check hydrants and cisterns'),
+        t('Functional or non-functional, on every map at once'),
       ),
       accounts,
     ];

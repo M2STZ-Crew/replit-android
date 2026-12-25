@@ -16,9 +16,7 @@ Future<bool> confirmWithdrawUnderControl(
         SheetTitles(
           eyebrow: fire,
           title: t('Withdraw Under control?'),
-          body: t(
-            "Everyone sees the fire's alarm level again, and its crews and coordinators are told without a sound.",
-          ),
+          body: t("Everyone sees the fire's alarm level again."),
         ),
         const SizedBox(height: 20),
         AppButton.danger(

@@ -534,10 +534,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       });
       _refreshStatus();
       final names = extras.map(_titleFor).join(', ');
-      _toast(
-        t('Added: {names}. Dispatch has been told.', {'names': names}),
-        ToastTone.success,
-      );
+      _toast(t('Added: {names}.', {'names': names}), ToastTone.success);
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
     } catch (_) {
@@ -558,37 +555,23 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
 
   String _next(String status) => switch (status) {
     'reported' => t(
-      'Responders have your location and photo. A Fire Volunteer coordinator '
-      'confirms it next. Stay somewhere safe — this screen updates as the '
-      'incident moves.',
+      'Responders have your location and photo. Stay somewhere safe.',
     ),
     'verified' => t(
-      'Acknowledged. A responding organization has seen it and is checking. '
-      'Stay somewhere safe and keep this screen open — it updates as the '
-      'incident moves.',
+      'A responding organization is checking it. Stay somewhere safe.',
     ),
     'declined' => t(
-      'No emergency found. Responders checked the place and closed it. If you '
-      'still see a fire, report it again.',
+      'Responders found no fire. Still see one? Report it again.',
     ),
-    'en_route' =>
-      _units.isEmpty
-          ? t(
-              'Responders are on the way. Keep the street clear and stay '
-              'somewhere safe.',
-            )
-          : t(
-              'Responders are on the way. Keep the street clear and stay '
-              'somewhere safe. The map shows where they are.',
-            ),
+    'en_route' => t(
+      'Responders are on the way. Keep the street clear and stay somewhere '
+      'safe.',
+    ),
     'arrived' => t('Responders are at the fire. Follow their instructions.'),
-    'fire_out' => t(
-      'Resolved. Thank you for reporting — it is how help found '
-      'the place.',
-    ),
+    'fire_out' => t('Resolved. Thank you for reporting.'),
     'rejected' => t(
-      'Closed — a coordinator could not confirm it. If it is still happening, '
-      'report again or call a hotline.',
+      'A coordinator could not confirm it. Still happening? Report again or '
+      'call a hotline.',
     ),
     'merged' => t(
       'Joined to a neighbouring incident — the same responders have it.',
@@ -765,7 +748,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                 width: MapMarker.target,
                 height: MapMarker.target,
                 child: MapMarker(
-                  kind: MapMarkerKind.shelter,
+                  kind: MapMarkerKind.ofShelter(s),
                   label: (s['name'] as String?) ?? t('Evacuation site'),
                 ),
               ),
@@ -1011,8 +994,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                               ? _next(status)
                               : t(
                                   'Thank you for reporting. If you see fire '
-                                  'here again, report it again — it starts a '
-                                  'new incident.',
+                                  'here again, report it again.',
                                 ),
                         ),
                       ],
@@ -1040,15 +1022,19 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                         const SizedBox(height: 10),
                         _Row(
                           tint: context.pal.ok,
-                          icon: MapMarkerKind.shelter.glyph,
+                          icon: MapMarkerKind.ofShelter(_shelter!).glyph,
                           title:
                               (_shelter!['name'] as String?) ??
                               t('Evacuation site'),
-                          line: _shelterMetres == null
-                              ? t('Nearest open shelter')
-                              : t('Nearest open shelter · {distance}', {
-                                  'distance': formatDistance(_shelterMetres!),
-                                }),
+                          line: [
+                            if (_shelterMetres case final metres?)
+                              t('Nearest open shelter · {distance}', {
+                                'distance': formatDistance(metres),
+                              })
+                            else
+                              t('Nearest open shelter'),
+                            if (_shelter!['has_roof'] == false) t('No roof'),
+                          ].join(' · '),
                           trailing: t('WAY'),
                           onTap: _showMeTheWay,
                         ),
@@ -1180,8 +1166,8 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     final at = DateTime.tryParse(
       '${_area?['resolved_at'] ?? _area?['closed_at'] ?? _area?['updated_at']}',
     )?.toLocal();
-    if (at == null) return t('No fire found. Resolved.');
-    return t('Checked {time} — no fire found. Resolved.', {
+    if (at == null) return t('No fire found');
+    return t('Checked {time} — no fire found', {
       'time': TimeOfDay.fromDateTime(at).format(context),
     });
   }
@@ -1350,10 +1336,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       Eyebrow(t('Need more help?'), color: context.pal.accent),
       const SizedBox(height: 8),
       Text(
-        t(
-          'Add another kind of responder. They are told where it is straight '
-          'away — no new photo.',
-        ),
+        t('Add another kind of responder. No new photo needed.'),
         style: context.type.bodySm,
       ),
       const SizedBox(height: 12),

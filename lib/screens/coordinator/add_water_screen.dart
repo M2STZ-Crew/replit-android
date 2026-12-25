@@ -16,7 +16,7 @@ import '../../widgets/design.dart';
 import '../../widgets/field_ops.dart' show ChoiceRow;
 import '../../widgets/map_layer_gate.dart';
 import '../../widgets/map_layers.dart';
-import '../../widgets/map_marker.dart';
+import '../../widgets/ops_layers.dart' show waterMarker;
 import '../../widgets/map_tiles.dart';
 import '../../widgets/no_emoji.dart';
 import '../../widgets/toast.dart';
@@ -42,18 +42,17 @@ Future<void> addWaterSource(
     ),
   );
   if (sent != true || !context.mounted) return;
-  ScaffoldMessenger.of(context).toast(
-    t('Sent to an Admin to approve. You will be told the answer.'),
-    ToastTone.success,
-  );
+  ScaffoldMessenger.of(
+    context,
+  ).toast(t('Sent to an Admin to approve.'), ToastTone.success);
 }
 
 /// A new water resource from a Fire Volunteer or BFP coordinator (Figma
 /// COO-19e): what it is, its name or code, and where it stands, pinned on a
 /// map. An Admin approves it before it is on any map.
 ///
-/// Figma also asks for a starting level. Levels are recorded only by a unit
-/// drawing water at a fire, so there is none to set here.
+/// It starts Unverified: only a check on site gives a hydrant or cistern a
+/// status.
 ///
 /// Pops true once it was sent.
 class AddWaterScreen extends StatefulWidget {
@@ -460,19 +459,7 @@ class _PinScreenState extends State<_PinScreen> {
               children: [
                 MapTiles.layer(light: pal.isLight),
                 ZoomGatedMarkers(
-                  markers: [
-                    for (final s in widget.existing)
-                      Marker(
-                        point: s.point,
-                        width: MapMarker.target,
-                        height: MapMarker.target,
-                        child: MapMarker(
-                          kind: s.kind.marker,
-                          label: s.listTitle,
-                          muted: s.kind == WaterKind.hydrant && !s.verified,
-                        ),
-                      ),
-                  ],
+                  places: [for (final s in widget.existing) waterMarker(s)],
                 ),
                 YouAreHereLayer(follow: _follow),
                 MapLocationButtons(

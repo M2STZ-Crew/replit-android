@@ -97,6 +97,10 @@ void main() {
   /// What GET /areas answers with, and (when set) what it waits for first.
   late List<Map<String, dynamic>> served;
   late int areasStatus;
+
+  /// What the layers' endpoints answer with, by path, and what was asked.
+  late Map<String, List<Map<String, dynamic>>> places;
+  late List<String> asked;
   Completer<void>? areasGate;
 
   // One area ~350 m away, one ~5 km away: only the first is "near you".
@@ -125,6 +129,10 @@ void main() {
     client: MockClient((req) async {
       if (!reachable) throw http.ClientException('no route to host');
       final path = req.url.path;
+      asked.add(path);
+      if (places[path] case final rows?) {
+        return http.Response(jsonEncode(rows), 200);
+      }
       if (path.endsWith('/areas')) {
         await areasGate?.future;
         return http.Response(jsonEncode(served), areasStatus);
@@ -159,6 +167,8 @@ void main() {
     LivePosition.instance.here.value = null;
     reachable = true;
     served = areas;
+    places = {};
+    asked = [];
     areasStatus = 200;
     areasGate = null;
     dir = Directory.systemTemp.createTempSync('map_screen_test');
@@ -332,6 +342,156 @@ void main() {
   // v1.12.23: signing in showed "Area 50.4" and "Area 50.3" under "Active
   // areas near you" — the newest two Areas anywhere, standing in until the
   // GPS answered. The sheet now names an Area only once it has measured it.
+  // v2.0.4: every layer covers Metro Manila, in one row of chips.
+  group('the layers of the citizen map', () {
+    Map<String, dynamic> at(double north, Map<String, dynamic> more) => {
+      'id': 'p$north',
+      'latitude': 14.5378 + north / 111195,
+      'longitude': 121.0014,
+      ...more,
+    };
+
+    Future<void> tapChip(WidgetTester tester, String label) async {
+      final chip = find.byWidgetPredicate(
+        (w) => w is MapLayerChip && w.label == label,
+        skipOffstage: false,
+      );
+      for (var i = 0; i < 12 && chip.evaluate().isEmpty; i++) {
+        await tester.drag(
+          find.ancestor(
+            of: find.byType(MapLayerChip).first,
+            matching: find.byType(ListView),
+          ),
+          const Offset(-200, 0),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      tester.widget<MapLayerChip>(chip).onTap();
+      await settle(tester);
+    }
+
+    MapMarker marker(WidgetTester tester, MapMarkerKind kind) =>
+        tester.widget<MapMarker>(
+          find.byWidgetPredicate(
+            (w) => w is MapMarker && w.kind == kind,
+            skipOffstage: false,
+          ),
+        );
+
+    testWidgets('stations and hospitals: three chips over one answer, each '
+        'with car directions', (tester) async {
+      places['/map/facilities'] = [
+        at(60, {
+          'kind': 'fire_station',
+          'name': 'Pasay Central Fire Station',
+          'city': 'Pasay City',
+        }),
+        at(120, {
+          'kind': 'police_station',
+          'name': 'Sub-Station 5',
+          'city': 'Pasay City',
+        }),
+        at(180, {
+          'kind': 'hospital',
+          'name': 'Pasay City General Hospital',
+          'address': 'P. Burgos Street, Barangay 71',
+          'city': 'Pasay City',
+        }),
+      ];
+      await pump(tester);
+      for (final (chip, kind, name, tag) in [
+        (
+          'Hospitals',
+          MapMarkerKind.hospital,
+          'Pasay City General Hospital',
+          'HOSPITAL',
+        ),
+        (
+          'Fire stations',
+          MapMarkerKind.fireStation,
+          'Pasay Central Fire Station',
+          'FIRE STATION',
+        ),
+        (
+          'Police stations',
+          MapMarkerKind.police,
+          'Sub-Station 5',
+          'POLICE STATION',
+        ),
+      ]) {
+        await tapChip(tester, chip);
+        marker(tester, kind).onTap!();
+        await settle(tester);
+        expect(find.text(name.toUpperCase()), findsOneWidget);
+        expect(find.text(tag), findsOneWidget);
+        expect(find.text('DIRECTIONS'), findsOneWidget);
+        await tester.tapAt(const Offset(200, 40));
+        await settle(tester);
+      }
+      expect(asked.where((p) => p == '/map/facilities'), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a court without a roof says so', (tester) async {
+      places['/map/evacuation-sites'] = [
+        at(100, {
+          'name': 'Basketball court',
+          'city': 'Pasay City',
+          'is_active': true,
+          'has_roof': false,
+        }),
+      ];
+      await pump(tester);
+      expect(
+        find.text(
+          'Basketball court · Pasay City · No roof',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      marker(tester, MapMarkerKind.openCourt).onTap!();
+      await settle(tester);
+      expect(find.text('ROOF'), findsOneWidget);
+      expect(find.text('No roof'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a hydrant is blue once a check found it working, else gray, '
+        'and never says more', (tester) async {
+      places['/map/hydrants'] = [
+        at(80, {
+          'code': 'H-1',
+          'effective_status': 'unknown',
+          'verified': true,
+        }),
+        at(160, {
+          'code': 'H-2',
+          'effective_status': 'unknown',
+          'verified': false,
+        }),
+      ];
+      await pump(tester);
+      await tapChip(tester, 'Hydrants');
+      final drawn = tester
+          .widgetList<MapMarker>(
+            find.byWidgetPredicate(
+              (w) => w is MapMarker && w.kind == MapMarkerKind.hydrant,
+              skipOffstage: false,
+            ),
+          )
+          .toList();
+      expect([for (final m in drawn) m.muted], [false, true]);
+      expect([for (final m in drawn) m.works], [null, null]);
+      drawn.last.onTap!();
+      await settle(tester);
+      expect(find.text('H-2'), findsOneWidget);
+      for (final word in ['Unverified', 'Functional', 'Non-functional']) {
+        expect(find.text(word), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   group('active areas near you, while the sheet cannot know yet', () {
     final incidentMarkers = find.byWidgetPredicate(
       (w) => w is MapMarker && w.kind == MapMarkerKind.incident,
@@ -393,7 +553,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(
-        find.text('Location is off. Turn it on to see active areas near you.'),
+        find.text('Location is off. Turn it on to see fires near you.'),
         findsOneWidget,
       );
       expect(find.text('Area 1.2'), findsNothing);
@@ -410,7 +570,7 @@ void main() {
 
       expect(
         find.text(
-          'Location permission is off. Allow it to see active areas near you.',
+          'Location permission is off. Allow it to see fires near you.',
         ),
         findsOneWidget,
       );

@@ -25,8 +25,9 @@ import 'package:replit/widgets/sheet_grip.dart';
 import 'package:replit/widgets/water_source_sheet.dart';
 
 /// v2.0.2, Figma COO-19: a coordinator's map lists the water within 1 km
-/// with the levels units recorded at it, "Map layers" has a switch for every
-/// layer, and a new source is added on a screen of its own, at a pin.
+/// with what the last check of each found (v2.0.4), "Map layers" has a switch
+/// for every layer, and a new source is added on a screen of its own, at a
+/// pin.
 void main() {
   const here = LatLng(14.5378, 121.0014);
 
@@ -35,12 +36,6 @@ void main() {
 
   String ago(Duration d) =>
       DateTime.now().toUtc().subtract(d).toIso8601String();
-
-  Map<String, dynamic> level(int pct, int days, String by) => {
-    'level_pct': pct,
-    'recorded_at': ago(Duration(days: days)),
-    'organization_name': by,
-  };
 
   Map<String, dynamic> row(
     String id,
@@ -59,7 +54,7 @@ void main() {
   final named = row('h1', 120, {
     'code': 'H-074',
     'address': 'Taft Avenue, Barangay 76',
-    'effective_status': 'low_pressure',
+    'effective_status': 'operational',
     'verified': true,
     'ground_truth_at': ago(const Duration(days: 3)),
     'checked_by_org': 'Malibay Volunteer Fire Brigade',
@@ -74,15 +69,15 @@ void main() {
     'code': 'C-03',
     'name': 'Barangay 76 cistern',
     'address': 'Taft Avenue, Barangay 76',
-    'status': 'operational',
-    'levels': [
-      level(80, 3, 'Malibay Volunteer Fire Brigade'),
-      level(85, 14, 'Pasay Fire Volunteers'),
-    ],
+    'status': 'non_operational',
+    'verified': true,
+    'ground_truth_at': ago(const Duration(days: 14)),
+    'ground_truth_notes': 'Drained for repairs.',
+    'checked_by_org': 'Pasay Fire Volunteers',
   });
-  final dry = row('w1', 400, {
+  final canal = row('w1', 400, {
     'name': 'Libertad canal',
-    'levels': [level(0, 14, 'Pasay Fire Volunteers')],
+    'is_accessible': false,
   });
   final far = row('w2', 1200, {'name': 'Tripa de Gallina'});
 
@@ -156,35 +151,23 @@ void main() {
   }
 
   group('the record', () {
-    test('the newer of a check and a recorded level is the last check', () {
-      final hydrant = of(WaterKind.hydrant, {
-        ...named,
-        'levels': [level(45, 1, 'BFP Pasay')],
-      });
-      expect(hydrant.lastCheck!.by, 'BFP Pasay');
+    test('who checked it: their organisation, else their name', () {
+      final hydrant = of(WaterKind.hydrant, named);
+      expect(hydrant.checkedBy, 'Malibay Volunteer Fire Brigade');
       expect(
         of(WaterKind.hydrant, {
           ...named,
-          'levels': [level(45, 9, 'BFP Pasay')],
-        }).lastCheck!.by,
-        'Malibay Volunteer Fire Brigade',
+          'checked_by_org': null,
+          'checked_by_name': 'Ana Cruz',
+        }).checkedBy,
+        'Ana Cruz',
       );
-      expect(of(WaterKind.hydrant, named).levels, isEmpty);
-      expect(of(WaterKind.hydrant, unnamed).lastCheck, isNull);
-    });
-
-    test('a level it cannot read is left out', () {
-      final source = of(WaterKind.cistern, {
-        ...cistern,
-        'levels': [
-          level(80, 3, 'BFP Pasay'),
-          {'level_pct': null, 'recorded_at': ago(Duration.zero)},
-          {'level_pct': 40, 'recorded_at': 'soon'},
-          'nonsense',
-        ],
-      });
-      expect([for (final l in source.levels) l.pct], [80]);
-      expect(of(WaterKind.cistern, {...cistern, 'levels': 3}).levels, isEmpty);
+      final never = of(WaterKind.hydrant, unnamed);
+      expect((never.checkedAt, never.checkedBy), (null, null));
+      expect(
+        of(WaterKind.hydrant, {...named, 'ground_truth_at': 'soon'}).checkedAt,
+        isNull,
+      );
     });
 
     test('a list calls it by its code, its name and its street', () {
@@ -194,7 +177,7 @@ void main() {
         of(WaterKind.cistern, cistern).listTitle,
         'C-03 · Barangay 76 cistern',
       );
-      expect(of(WaterKind.water, dry).listTitle, 'Libertad canal');
+      expect(of(WaterKind.water, canal).listTitle, 'Libertad canal');
     });
   });
 
@@ -231,7 +214,7 @@ void main() {
         tester,
         sources: [
           of(WaterKind.water, far),
-          of(WaterKind.water, dry),
+          of(WaterKind.water, canal),
           of(WaterKind.cistern, cistern),
           of(WaterKind.hydrant, named),
           of(WaterKind.hydrant, unnamed),
@@ -253,7 +236,7 @@ void main() {
       expect(tops, [...tops]..sort());
       expect(find.text('Tripa de Gallina'), findsNothing, reason: '1.2 km');
 
-      expect(find.text('50 m away · Not checked yet'), findsOneWidget);
+      expect(find.text('50 m away'), findsOneWidget);
       expect(
         find.textContaining(
           RegExp(
@@ -263,9 +246,15 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Low pressure'), findsOneWidget);
-      expect(find.text('80%'), findsOneWidget);
-      expect(find.text('0% · not usable'), findsOneWidget);
+      for (final state in [
+        'Unverified',
+        'Functional',
+        'Non-functional',
+        'Restricted',
+      ]) {
+        expect(find.text(state), findsOneWidget);
+      }
+      expect(find.textContaining('%'), findsNothing);
 
       await tester.tap(find.text('H-074 · Taft Avenue'));
       await tester.tap(find.text('ADD'));
@@ -315,7 +304,7 @@ void main() {
   });
 
   group('its sheet', () {
-    testWidgets('the levels units recorded, for a coordinator who may only '
+    testWidgets('what the last check found, for a coordinator who may only '
         'look', (tester) async {
       await open(
         tester,
@@ -328,15 +317,12 @@ void main() {
       );
       expect(find.text('UNDERGROUND CISTERN · C-03'), findsOneWidget);
       expect(find.text('BARANGAY 76 CISTERN'), findsOneWidget);
-      expect(find.text('Water level'), findsOneWidget);
-      expect(find.text('80%'), findsOneWidget);
-      expect(find.text('Last checked'), findsOneWidget);
+      expect(find.text('Non-functional'), findsOneWidget);
       expect(
-        find.text('3 days ago · Malibay Volunteer Fire Brigade'),
+        find.text('Checked 14 days ago by Pasay Fire Volunteers'),
         findsOneWidget,
       );
-      expect(find.text('History'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'80% · .* 85%$')), findsOneWidget);
+      expect(find.text('Drained for repairs.'), findsOneWidget);
       expect(find.text('DIRECTIONS'), findsOneWidget);
       expect(find.text('EDIT DETAILS'), findsNothing);
       expect(find.textContaining('View only.'), findsOneWidget);
@@ -350,7 +336,7 @@ void main() {
         (context) => openWaterSource(
           context,
           source: of(WaterKind.hydrant, unnamed),
-          powers: const WaterPowers(setStatus: true),
+          powers: const WaterPowers(check: true),
           api: server().api,
         ),
       );
@@ -361,9 +347,8 @@ void main() {
         find.text('F. Victor Street, Barangay 76, Pasay City'),
         findsOneWidget,
       );
-      expect(find.text('Not verified'), findsOneWidget);
-      expect(find.text('Not checked on the ground yet'), findsOneWidget);
-      expect(find.text('Not checked'), findsNothing);
+      expect(find.text('Unverified'), findsOneWidget);
+      expect(find.text('Nobody has checked it yet'), findsOneWidget);
       expect(find.textContaining('View only.'), findsNothing);
     });
   });
@@ -416,10 +401,7 @@ void main() {
         'address': 'F. Victor Street, Barangay 76, Pasay City',
       });
       expect(find.byType(AddWaterScreen), findsNothing);
-      expect(
-        find.text('Sent to an Admin to approve. You will be told the answer.'),
-        findsOneWidget,
-      );
+      expect(find.text('Sent to an Admin to approve.'), findsOneWidget);
     });
 
     testWidgets('a body of water needs its name before its pin', (

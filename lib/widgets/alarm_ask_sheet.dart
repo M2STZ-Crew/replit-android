@@ -98,13 +98,12 @@ class _AlarmAskSheetState extends State<AlarmAskSheet> {
                 : t('Request alarm escalation'),
             body: widget.bfp
                 ? t(
-                    'Only BFP sets the alarm level. Everyone on this fire sees '
-                    'the new level at once, and Fire Volunteer requests it '
-                    'meets are answered with it.',
+                    'Everyone on this fire sees the new level at once. '
+                    'Requests it meets are answered.',
                   )
                 : t(
-                    'Every BFP Coordinator gets this at once, and you are told '
-                    'when they answer. Only BFP sets the alarm level.',
+                    'Every BFP Coordinator gets this at once. Only BFP sets '
+                    'the alarm level.',
                   ),
           ),
           if (widget.bfp && widget.requestsWaiting > 0) ...[

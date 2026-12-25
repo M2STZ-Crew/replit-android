@@ -39,6 +39,53 @@ void main() {
     expect((box.border! as Border).top.width, 1.5);
   });
 
+  // v2.0.4: "unverified, functional, and non-functional only".
+  for (final (works, muted, surface, sign) in [
+    (null, true, MapMarker.mutedSurface, null),
+    (true, false, AppColors.markerWaterSurface, AppIcons.checkCircle),
+    (false, false, AppColors.markerRisk, AppIcons.block),
+  ]) {
+    testWidgets('a hydrant that works: $works, by a colour and a sign', (
+      tester,
+    ) async {
+      final marker = MapMarker(
+        kind: MapMarkerKind.hydrant,
+        label: 'H-17',
+        muted: muted,
+        works: works,
+      );
+      await pump(tester, marker);
+      expect(marker.surface, surface);
+      expect(find.byIcon(AppIcons.fireHydrant), findsOneWidget);
+      for (final other in [AppIcons.checkCircle, AppIcons.block]) {
+        expect(
+          find.byIcon(other),
+          other == sign ? findsOneWidget : findsNothing,
+        );
+      }
+      if (sign == null) return;
+      // The sign is the marker's colour on white, inside the tap target.
+      expect(tester.widget<Icon>(find.byIcon(sign)).color, surface);
+      expect(
+        tester
+            .getRect(find.byType(MapMarker))
+            .expandToInclude(tester.getRect(find.byIcon(sign))),
+        tester.getRect(find.byType(MapMarker)),
+      );
+    });
+  }
+
+  test('a shelter with no roof has a marker of its own', () {
+    expect(
+      MapMarkerKind.ofShelter({'has_roof': false}),
+      MapMarkerKind.openCourt,
+    );
+    expect(MapMarkerKind.ofShelter({'has_roof': true}), MapMarkerKind.shelter);
+    // From a server that does not say.
+    expect(MapMarkerKind.ofShelter(const {}), MapMarkerKind.shelter);
+    expect(MapMarkerKind.openCourt.surface, MapMarkerKind.shelter.surface);
+  });
+
   testWidgets('selected grows to 40 px with a 24 px glyph', (tester) async {
     await pump(
       tester,

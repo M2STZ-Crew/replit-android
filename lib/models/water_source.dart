@@ -6,11 +6,11 @@ import '../widgets/map_marker.dart';
 /// Water sources on a staff map (v1.12.55, backend v1.12.43): a hydrant, a
 /// body of water or an underground cistern, as GET /map/... sends it.
 ///
-/// 19 Nov 2026: Fire Volunteer and BFP coordinators and responders set a
-/// hydrant's status after checking it, and it is on every map at once;
-/// coordinators add, change and switch off sources for an Admin to approve;
-/// every staff member gets directions to any of them. Residents see where
-/// water is, never its status: the server sends them none.
+/// 19 Nov 2026: Fire Volunteer and BFP coordinators and responders check a
+/// hydrant (a cistern too since v2.0.4), and what they found is on every map
+/// at once; coordinators add, change and switch off sources for an Admin to
+/// approve; every staff member gets directions to any of them. Citizens see
+/// where water is, never its status: the server sends them none.
 enum WaterKind {
   hydrant('hydrants', 'hydrant', MapMarkerKind.hydrant),
   water('water', 'bodies_of_water', MapMarkerKind.water),
@@ -55,73 +55,42 @@ enum WaterKind {
   };
 }
 
-/// A hydrant's or cistern's status, in the words of 19 Nov 2026: working,
-/// low pressure, broken, no access.
+/// A hydrant's or cistern's status (backend v1.12.60; 25 Dec 2026:
+/// "unverified (… because they need to verify it), functional, and
+/// non-functional only"). Only a check on site gives one, and it counts for
+/// six months.
 enum WaterStatus {
-  operational('operational'),
-  lowPressure('low_pressure'),
-  nonOperational('non_operational'),
-  noAccess('no_access'),
-  underMaintenance('under_maintenance'),
-  unknown('unknown');
+  unverified('unknown'),
+  functional('operational'),
+  nonFunctional('non_operational');
 
   const WaterStatus(this.wire);
 
   /// The server's hydrant_status.
   final String wire;
 
-  /// What someone can say after checking one: every status but Not checked.
-  static const reportable = [
-    operational,
-    lowPressure,
-    nonOperational,
-    noAccess,
-    underMaintenance,
-  ];
+  /// What someone can say after checking one.
+  static const found = [functional, nonFunctional];
 
   static WaterStatus parse(Object? value) {
     for (final s in values) {
       if (s.wire == value) return s;
     }
-    return unknown;
+    return unverified;
   }
 
   String get word => switch (this) {
-    operational => t('Working'),
-    lowPressure => t('Low pressure'),
-    nonOperational => t('Broken'),
-    noAccess => t('No access'),
-    underMaintenance => t('Under maintenance'),
-    unknown => t('Not checked'),
+    unverified => t('Unverified'),
+    functional => t('Functional'),
+    nonFunctional => t('Non-functional'),
   };
 
-  /// Whether a crew can count on it: only Working.
-  bool get usable => this == operational;
-}
-
-/// How much water a source had left when a unit last drew from it at a fire,
-/// in 5 % steps (backend v1.12.57).
-class RecordedLevel {
-  const RecordedLevel({required this.pct, required this.at, this.by});
-
-  /// Null when the row has no level or no time.
-  static RecordedLevel? from(Object? row) {
-    if (row is! Map) return null;
-    final pct = row['level_pct'];
-    final at = DateTime.tryParse('${row['recorded_at']}');
-    if (pct is! num || at == null) return null;
-    return RecordedLevel(
-      pct: pct.toInt().clamp(0, 100),
-      at: at.toLocal(),
-      by: WaterSource._text(row['organization_name']),
-    );
-  }
-
-  final int pct;
-  final DateTime at;
-
-  /// The organisation whose unit recorded it.
-  final String? by;
+  /// What it means on site.
+  String get meaning => switch (this) {
+    unverified => t('Nobody has checked it yet'),
+    functional => t('Water comes out'),
+    nonFunctional => t('Dry, broken or blocked'),
+  };
 }
 
 /// One water source, with its record as the server sent it.
@@ -160,16 +129,30 @@ class WaterSource {
   bool get accessible => row['is_accessible'] != false;
   int? get capacityLitres => (row['capacity_liters'] as num?)?.toInt();
 
-  /// A hydrant's status (the field's, else BFP's), a cistern's own; a body
-  /// of water has none.
+  /// What the last check of a hydrant or cistern found, while it counts; a
+  /// body of water has none.
   WaterStatus? get status => switch (kind) {
+    WaterKind.water => null,
+    _ when !verified => WaterStatus.unverified,
     WaterKind.hydrant => WaterStatus.parse(row['effective_status']),
     WaterKind.cistern => WaterStatus.parse(row['status']),
-    WaterKind.water => null,
   };
 
-  /// When someone last checked a hydrant on the ground, and who: their
-  /// organisation, else their name.
+  /// Whether its last check found that it works; null for one nobody has
+  /// checked, and for a body of water.
+  bool? get works => switch (status) {
+    WaterStatus.functional => true,
+    WaterStatus.nonFunctional => false,
+    _ => null,
+  };
+
+  /// Its state in a word, whatever it is: a body of water is only accessible
+  /// or restricted.
+  String get stateWord =>
+      status?.word ?? (accessible ? t('Accessible') : t('Restricted'));
+
+  /// When someone last checked it on site, and who: their organisation, else
+  /// their name.
   DateTime? get checkedAt {
     final at = row['ground_truth_at'];
     return at is String ? DateTime.tryParse(at)?.toLocal() : null;
@@ -178,26 +161,11 @@ class WaterSource {
   String? get checkedBy =>
       _text(row['checked_by_org']) ?? _text(row['checked_by_name']);
 
-  /// The last three levels recorded here, newest first; none on a server
-  /// before v1.12.57, or where no unit has drawn water yet.
-  List<RecordedLevel> get levels => [
-    if (row['levels'] case final List<dynamic> rows)
-      for (final r in rows) ?RecordedLevel.from(r),
-  ];
+  /// What whoever checked it wrote: "Weak flow at 8 PM".
+  String? get note => _text(row['ground_truth_notes']);
 
-  /// The newest of the two ways a source is checked: its status set on the
-  /// ground, or a level recorded at a fire.
-  ({DateTime at, String? by})? get lastCheck {
-    final level = levels.firstOrNull;
-    final set = checkedAt;
-    if (level != null && (set == null || level.at.isAfter(set))) {
-      return (at: level.at, by: level.by);
-    }
-    return set == null ? null : (at: set, by: checkedBy);
-  }
-
-  /// Checked on the ground in the last 6 months (backend v1.12.46); gray on
-  /// every map until then.
+  /// Checked on site in the last 6 months (backend v1.12.46). A citizen's
+  /// copy says so only of one that works.
   bool get verified => row['verified'] == true;
 
   /// What the sheet and a screen reader call it: "H-17", "Tripa de
@@ -227,20 +195,20 @@ class WaterSource {
 
 /// What this account may do with water (backend v1.12.43). Every staff
 /// member gets directions; Fire Volunteer and BFP coordinators and
-/// responders set a hydrant's status; their coordinators propose new
+/// responders check hydrants and cisterns; their coordinators propose new
 /// sources, changes and switch-offs, which an Admin approves.
 class WaterPowers {
-  const WaterPowers({this.setStatus = false, this.propose = false});
+  const WaterPowers({this.check = false, this.propose = false});
 
   factory WaterPowers.of(Map<String, dynamic>? me) {
     final role = me?['role'];
     final fire = const {'fire_volunteer', 'bfp'}.contains(me?['agency_type']);
     return WaterPowers(
-      setStatus: fire && (role == 'sub_admin' || role == 'response_team'),
+      check: fire && (role == 'sub_admin' || role == 'response_team'),
       propose: fire && role == 'sub_admin',
     );
   }
 
-  final bool setStatus;
+  final bool check;
   final bool propose;
 }

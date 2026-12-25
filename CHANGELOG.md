@@ -11,6 +11,38 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.4 — 25 December 2026 — Hydrants are Unverified, Functional or Non-functional; map layers for all of Metro Manila; shorter texts; Rate RepLiT
+
+From the four things asked on 25 December 2026. Goes with backend v1.12.60,
+which must be live first.
+
+- **Hydrants and fire tanks have three statuses, no percentage.** Gray is
+  Unverified, as all of them are at first; blue with a check is Functional; red
+  with a slash is Non-functional. A Fire Volunteer or BFP coordinator or
+  responder checks one on site with "Check this hydrant", and the check counts
+  for six months. At a fire, "Used a hydrant?" asks "Did it work?": the answer
+  goes in the report and the CIAR, and on every map. A river or pond is
+  Accessible or Restricted. Citizens still see where water is, never whether it
+  works; "Nearest water" leaves out a Non-functional one.
+- **The map's layers cover all of Metro Manila.** Hospitals, fire stations and
+  police stations are layers of their own, off at first. Risk zones now also
+  draws the barangays outside Pasay at high fire risk by an estimate, lighter
+  than Pasay's own list and with a dashed edge. While one is in view the map
+  says "High fire risk (estimate, not from BFP)" under its card, and so does a
+  tap on it. Open basketball courts join the shelters, marked "No roof"
+  wherever a shelter is named.
+- **Places are dots until zoom 15**, and nothing below 14, so a map of some
+  4,500 places stays readable and quick.
+- **Rate RepLiT** opens RepLiT's page on Google Play: a row in every Profile, and
+  a sheet after a citizen's report has ended and after a fire is out for the
+  crews. Only in Google Play's copy of the app, never while a fire waits or is
+  under way, at most every 90 days, and never again once Google Play was opened.
+- **225 texts are about 40% shorter**, in English and Tagalog ("cut off filler
+  words"). The location notice Google requires, consents, the fire safety steps
+  and every warning before something is deleted stay as they were.
+- **"Back to queue" after a coordinator finds no fire** opens the Queue; it
+  opened LIVE.
+
 ## v2.0.3 — 25 December 2026 — SOS is free after "no fire found"; steady location sharing; the right city; "citizen"
 
 What trying 2.0.2 turned up, from the report to the CIAR, with the practice

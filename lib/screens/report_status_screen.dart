@@ -19,6 +19,7 @@ import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/rate_replit.dart';
 import '../widgets/toast.dart';
 
 /// "09 Submitting" from the REPLIT-OVERHAUL Figma — "Getting you help" — and
@@ -176,10 +177,7 @@ class ReportStatusScreen extends StatefulWidget {
     if (report != null) {
       showOverMap(context, report);
       messenger.toast(
-        t(
-          'You already have a report in progress. It stays open until the '
-          'fire is out.',
-        ),
+        t('You have a report open until the fire is out.'),
         ToastTone.info,
       );
       return true;
@@ -187,10 +185,7 @@ class ReportStatusScreen extends StatefulWidget {
     if (ReportQueue.instance.pending.value.isNotEmpty) {
       AppNavBar.switchTo(context, AppTab.map);
       messenger.toast(
-        t(
-          'Your report is saved on this phone. It sends itself when the '
-          'signal is back.',
-        ),
+        t('Saved on this phone. It sends itself when the signal is back.'),
         ToastTone.info,
       );
       return true;
@@ -405,7 +400,8 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
     );
   }
 
-  /// The report is finished with: stop following it and go to the map.
+  /// The report is finished with: stop following it, ask for a review now and
+  /// then, and go to the map.
   Future<void> _done() async {
     final active = ActiveReportStore.mine;
     if (active == null ||
@@ -413,6 +409,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         active.areaId == _areaId) {
       await ActiveReportStore.finish();
     }
+    if (mounted) await RateRepLiT.ask(context);
     if (!mounted) return;
     AppNavBar.switchTo(context, AppTab.map);
   }
@@ -466,33 +463,21 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
 
     final lead = widget.practice
         ? _fireOut
-              ? t(
-                  'Practice done. A real report ends here, when responders '
-                  'say the fire is out.',
-                )
+              ? t('Practice done. A real report ends when the fire is out.')
               : t(
-                  'A practice: nothing was sent. This is how a real report '
-                  'moves until the fire is out.',
+                  'A practice: nothing was sent. A real report moves like '
+                  'this.',
                 )
         : _fireOut
-        ? t(
-            'Responders have put the fire out. Thank you for reporting — your '
-            'report is done.',
-          )
+        ? t('Responders put the fire out. Thank you for reporting.')
         : _noFire
-        ? t(
-            'Responders checked the place and found no fire. Thank you for '
-            'reporting. If you see fire here again, report it again.',
-          )
+        ? t('Responders found no fire. Still see one? Report it again.')
         : _refused
         ? t(
-            'A coordinator could not confirm this one. If it is still '
-            'happening, send another report or call a hotline.',
+            'A coordinator could not confirm it. Still happening? Report '
+            'again or call a hotline.',
           )
-        : t(
-            'You do not need to do anything else. This screen follows your '
-            'report until the fire is out — SOS brings you back here.',
-          );
+        : t('This screen follows your report until the fire is out.');
 
     final steps = <_StepInfo>[
       (

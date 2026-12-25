@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ciar.dart';
 import '../models/field_ops.dart';
 import '../models/runs.dart';
+import '../models/water_source.dart';
 import 'account_freeze.dart';
 import 'api_cache.dart';
 import 'api_config.dart';
@@ -47,7 +48,7 @@ bool frozenOrganization(Object e) =>
 
 class SessionExpiredException extends ApiException {
   SessionExpiredException()
-    : super(401, t('Your session has ended. Please sign in again.'));
+    : super(401, t('Your session has ended. Sign in again.'));
 }
 
 class ApiClient {
@@ -1085,24 +1086,21 @@ class ApiClient {
     ];
   }
 
-  /// How much water a hydrant or cistern has left after the unit used it,
-  /// for the CIAR (Figma RES-18; server v1.12.56): POST
-  /// /incidents/{id}/water-readings. [levelPct] is 0 to 100 in steps of 5.
-  Future<Map<String, dynamic>> recordWaterLevel(
-    String incidentId, {
-    required String sourceType,
-    required String sourceId,
-    required int levelPct,
-    String? note,
+  /// Whether the water source a unit used worked (Figma RES-18; server
+  /// v1.12.60): POST /incidents/{id}/water-readings. It goes into the CIAR,
+  /// and a fire team's answer checks the hydrant or cistern on every map.
+  Future<Map<String, dynamic>> recordUsedWater(
+    String incidentId,
+    WaterSource source, {
+    required bool worked,
   }) async {
     final resp = await _client.post(
       Uri.parse('${ApiConfig.baseUrl}/incidents/$incidentId/water-readings'),
       headers: _jsonAuth,
       body: jsonEncode({
-        'source_type': sourceType,
-        'source_id': sourceId,
-        'level_pct': levelPct,
-        'note': ?note,
+        'source_type': source.kind.readingType,
+        'source_id': source.id,
+        'worked': worked,
       }),
     );
     return _decode(resp);
@@ -1627,7 +1625,10 @@ class ApiClient {
   Future<List<dynamic>> getUndergroundCisterns() =>
       _mapLayer('underground-cisterns');
 
-  /// Metro Manila's barangay outlines, with Pasay's High fire-risk zones
+  /// Fire stations, police stations and hospitals (backend v1.12.60).
+  Future<List<dynamic>> getFacilities() => _mapLayer('facilities');
+
+  /// Metro Manila's barangay outlines, with the ones at High fire risk
   /// (backend v1.12.45): about 1.3 MB, sent gzipped.
   Future<List<dynamic>> getBarangays() => _mapLayer('barangays');
 
@@ -1647,18 +1648,22 @@ class ApiClient {
     return rows;
   }
 
-  /// A hydrant's status from the field (backend v1.12.43): POST
-  /// /map/hydrants/{id}/ground-truth. Fire Volunteer and BFP coordinators
-  /// and responders; it is on every map at once. Answers the hydrant.
-  Future<Map<String, dynamic>> setHydrantStatus(
-    String id,
-    String status, {
+  /// What a check of a hydrant or cistern on site found (backend v1.12.43,
+  /// cisterns v1.12.60): POST /map/{layer}/{id}/ground-truth. Fire Volunteer
+  /// and BFP coordinators and responders; it is on every map at once. Answers
+  /// the source.
+  Future<Map<String, dynamic>> checkWaterSource(
+    WaterSource source,
+    WaterStatus found, {
     String? notes,
   }) async {
+    final layer = source.kind == WaterKind.cistern
+        ? 'underground-cisterns'
+        : 'hydrants';
     final resp = await _client.post(
-      Uri.parse('${ApiConfig.baseUrl}/map/hydrants/$id/ground-truth'),
+      Uri.parse('${ApiConfig.baseUrl}/map/$layer/${source.id}/ground-truth'),
       headers: _jsonAuth,
-      body: jsonEncode({'status': status, 'notes': ?notes}),
+      body: jsonEncode({'status': found.wire, 'notes': ?notes}),
     );
     return _decode(resp);
   }
@@ -1793,8 +1798,7 @@ class ApiClient {
       // English, so every screen says it in the app's own words instead.
       final message = switch (code) {
         'disposable_email' => t(
-          "Temporary email addresses can't be used. Use an email that will "
-          'last, like your Gmail.',
+          "Temporary email addresses can't be used. Use your own, like Gmail.",
         ),
         // 18 and over (v1.12.27, app/services/age.py).
         'underage' => t('You must be 18 or older to use RepLiT.'),
@@ -1817,8 +1821,8 @@ class ApiClient {
           'another one.',
         ),
         'invalid_name' => t(
-          'Use letters for your name. Spaces, periods, apostrophes and '
-          'hyphens are fine; numbers and emoji are not.',
+          'Use letters only. Spaces, periods, apostrophes and hyphens are '
+          'fine.',
         ),
         // An organisation the central hub suspended or revoked (backend
         // v1.12.28): nobody of it signs in until it is restored.
@@ -1834,11 +1838,9 @@ class ApiClient {
         ReportingStanding.errorCode => ReportingStanding.refusal(
           (body['details'] as Map?)?.cast<String, dynamic>(),
         ),
-        // The server is ahead of its database (backend v1.12.43): a hydrant's
-        // "Low pressure" or "No access" before the update is in.
+        // The server is ahead of its database (backend v1.12.43).
         'migration_pending' => t(
-          'The server is not ready to save this yet. Try again later, or '
-          'choose Working, Broken or Under maintenance.',
+          'The server is not ready to save this yet. Try again later.',
         ),
         _ =>
           (body['message'] as String?) ??
@@ -1896,7 +1898,7 @@ class _RenewingClient extends http.BaseClient {
   final http.Client _inner;
   final Future<bool> Function() _renew;
 
-  static const _ended = 'Your session has ended. Please sign in again.';
+  static const _ended = 'Your session has ended. Sign in again.';
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {

@@ -314,7 +314,7 @@ void main() {
       expect(find.byType(AlarmStatusBanner), findsNothing);
       expect(find.text('GETTING YOU HELP'), findsOneWidget);
       expect(find.text('REPORT SENT'), findsOneWidget);
-      expect(find.textContaining('You do not need to'), findsOneWidget);
+      expect(find.textContaining('follows your report until'), findsOneWidget);
     });
 
     testWidgets('under control is a title too', (tester) async {

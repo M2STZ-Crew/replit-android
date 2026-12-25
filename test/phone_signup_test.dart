@@ -151,13 +151,7 @@ void main() {
     testWidgets('the account is made with the email, and a link to confirm '
         'it is emailed in place of a texted code', (tester) async {
       await pump(tester, RegisterScreen(api: api()));
-      expect(
-        find.text(
-          'Just the basics for now. Your number and ID can wait — reports '
-          'work either way.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Your number and ID can wait.'), findsOneWidget);
       await fillSignup(tester, mobile: null);
       await tap(tester, find.text('CREATE ACCOUNT'));
       expect(paths(), ['/auth/signup', '/verification/email/request']);
@@ -228,8 +222,7 @@ void main() {
       await tap(tester, find.text('CREATE ACCOUNT'));
       expect(
         find.text(
-          "Temporary email addresses can't be used. Use an email that will "
-          'last, like your Gmail.',
+          "Temporary email addresses can't be used. Use your own, like Gmail.",
         ),
         findsOneWidget,
       );

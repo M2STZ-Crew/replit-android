@@ -165,8 +165,7 @@ class _NotificationSettingsScreenState
           Expanded(
             child: Text(
               t(
-                'Turning alerts off unregisters this device, so nearby-incident '
-                'notifications stop until you turn it back on. Alerts still '
+                'When off, this phone gets no notifications. Alerts still '
                 'appear in the inbox.',
               ),
               style: context.type.meta.copyWith(height: 16 / 11),

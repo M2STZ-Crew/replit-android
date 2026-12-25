@@ -294,7 +294,7 @@ void main() {
       await tester.tap(find.text('SEND REPORT'));
       await tester.pump();
       expect(
-        find.textContaining('sends the moment it is found'),
+        find.textContaining('Your report sends right after'),
         findsOneWidget,
       );
       expect(sent, isNull, reason: 'nothing may be sent without a location');
@@ -404,10 +404,7 @@ void main() {
         );
         expect(find.text('REPORT'), findsOneWidget);
         expect(find.text('IGNORE'), findsOneWidget);
-        expect(
-          find.textContaining('Report opens the camera'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Report opens the camera'), findsOneWidget);
       });
     }
 
@@ -550,9 +547,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      testWidgets('offers all three, and 911 is in the answer', (
-        tester,
-      ) async {
+      testWidgets('offers all three, and 911 is in the answer', (tester) async {
         await open(tester);
         expect(find.text('I am safe'), findsOneWidget);
         expect(find.text('I need help'), findsOneWidget);
@@ -639,7 +634,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.byType(NeighbourAlertScreen), findsOneWidget);
-      expect(find.textContaining('you may be asked again'), findsOneWidget);
+      expect(
+        find.textContaining('Your answer did not reach RepLiT'),
+        findsOneWidget,
+      );
       expect(
         find.text("You won't be asked about this one again."),
         findsNothing,

@@ -427,10 +427,7 @@ void main() {
         'requested_alarm_level': 'third_alarm',
         'justification': 'Spreading to the next house',
       });
-      expect(
-        find.text('Asked BFP for 3rd alarm. You are told when they answer.'),
-        findsOneWidget,
-      );
+      expect(find.text('Asked BFP for 3rd alarm.'), findsOneWidget);
       await done(tester);
     });
 

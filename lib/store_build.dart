@@ -33,16 +33,17 @@ abstract final class StoreBuild {
   );
   static final Uri _market = Uri.parse('market://details?id=$packageId');
 
-  /// RepLiT's page in the Play Store app, or on the web without it.
-  static Future<void> openPlayListing() async {
+  /// RepLiT's page in the Play Store app, or on the web without it. False
+  /// when neither opened.
+  static Future<bool> openPlayListing() async {
     try {
       if (await launchUrl(_market, mode: LaunchMode.externalApplication)) {
-        return;
+        return true;
       }
     } catch (_) {
       // No Play Store on this phone: the web page instead.
     }
-    await launchUrl(playListing, mode: LaunchMode.externalApplication);
+    return launchUrl(playListing, mode: LaunchMode.externalApplication);
   }
 
   /// The version the server is told ("1.12.44", or "1.12.44 play"), or null

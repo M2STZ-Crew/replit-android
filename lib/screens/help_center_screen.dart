@@ -15,43 +15,36 @@ class _Faq {
 const List<_Faq> _faqs = [
   _Faq(
     'How do I report an emergency?',
-    'On the ALERT tab, press and hold the SOS button for 2 seconds. Take a photo '
-        'of the scene, choose the responders you need (Fire, Police, Medical, '
-        'Barangay), add optional notes, then tap REQUEST HELP NOW.',
+    'Hold the SOS button for 2 seconds, take a photo, choose the help you '
+        'need, then tap SEND REPORT.',
   ),
   _Faq(
     'What happens after I report?',
-    'Your report is localized into an incident area and sent to command for '
-        'verification. Tap TRACK RESPONSE LIVE to follow the status — pending, '
-        'verified, dispatched, on route, arrived, or resolved.',
+    'Responders check it and go. Tap TRACK IT LIVE to follow them.',
   ),
   _Faq(
     'Can I add more responders later?',
-    "On the live tracking screen, tick the extra units under 'Do you need more "
-        "help?' and tap ADD MORE HELP. They're added to your existing incident — "
-        'no new report and no second photo.',
+    "Yes. On the live tracking screen, choose them under 'Need more help?' "
+        "and tap ADD MORE HELP.",
   ),
   _Faq(
     'What is my Trust Level?',
-    'Verifying your email (+10%), phone (+40%), and National ID (+50%) raises your '
-        'trust level, making your reports more credible to responders. Manage it in '
-        'Profile → Verification.',
+    'How far responders can trust your reports. Raise it in Profile: email '
+        '(+10%), phone (+40%) and National ID (+50%).',
   ),
   _Faq(
     "What are the 'fire near you' alerts?",
-    'If someone reports a fire within 100 m of you, you receive a push alert. Tap '
-        'it to confirm there is a fire (which files a corroborating report) or to '
-        'ignore it. Manage alerts in Profile → Notifications.',
+    'When someone reports a fire within 100 m of you, RepLiT asks if you see '
+        'it too. Turn these alerts on or off in Profile.',
   ),
   _Faq(
     'How do I find a safe area?',
-    'On the live tracking screen the nearest evacuation site is shown. Tap SHOW ME '
-        'THE WAY for in-app directions to it.',
+    'Tap a shelter on the map for directions to it.',
   ),
   _Faq(
     'Why do you need my camera and location?',
-    'A live photo and GPS confirm a real incident at your location and help '
-        'responders reach you quickly. Your photos are stored privately.',
+    'They show responders the fire is real and where it is. Your photos are '
+        'stored privately.',
   ),
 ];
 

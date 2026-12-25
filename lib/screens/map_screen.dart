@@ -13,6 +13,7 @@ import '../api/live_hub.dart';
 import '../api/map_cache.dart';
 import '../api/report_queue.dart';
 import '../location/live_position.dart';
+import '../models/facility.dart';
 import '../models/hotline.dart';
 import '../theme.dart';
 import '../widgets/app_nav_bar.dart';
@@ -24,6 +25,7 @@ import '../widgets/map_cards.dart';
 import '../widgets/map_glass.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_marker.dart';
+import '../widgets/map_notes.dart';
 import '../widgets/map_tiles.dart';
 import 'area_detail_screen.dart';
 import 'directions_screen.dart';
@@ -37,6 +39,7 @@ import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../updates/update_banner.dart';
 import '../widgets/map_layer_gate.dart';
+import '../widgets/place_sheet.dart' show placeName;
 import '../widgets/sheet_grip.dart';
 import '../models/alarm_status.dart';
 import '../widgets/toast.dart';
@@ -55,103 +58,130 @@ const Duration _fixWait = Duration(seconds: 20);
 // (the areas sheet, the offline card): see MapGlass for the rules.
 
 /// One chip in the "Map layers" row, and the layer it switches.
-/// What a layer is drawn in. A role rather than a swatch, so the light and
-/// dark palettes each give it their own value.
-enum _Tone { incident, shelter, hydrant, risk, water, cistern, barangay }
-
 class _Layer {
   const _Layer(
     this.key,
     this.label,
-    this.tone, {
+    this.kind, {
     this.tag = '',
     this.latKey = 'latitude',
     this.lngKey = 'longitude',
+    this.facility,
   });
 
-  /// Endpoint and cache slot: incidents, evac, risk, hydrants, water, cisterns.
   final String key;
   final String label;
-  final _Tone tone;
 
-  /// The marker a point of this layer is drawn as (04 · Map marker): every
-  /// kind of water shares the one blue surface, as the WATER chip says.
-  MapMarkerKind get markerKind => switch (tone) {
-    _Tone.hydrant => MapMarkerKind.hydrant,
-    _Tone.water => MapMarkerKind.water,
-    _Tone.cistern => MapMarkerKind.cistern,
-    _Tone.shelter => MapMarkerKind.shelter,
-    _Tone.risk => MapMarkerKind.risk,
-    _Tone.incident => MapMarkerKind.incident,
-    _Tone.barangay => MapMarkerKind.barangay,
-  };
-
-  /// The shared legend tone (MapMarkerKind.tone), so this map and the staff
-  /// maps draw each category in one colour.
-  Color colour(AppPalette pal) => markerKind.tone(pal);
-
-  /// The same as words and on a plate ([MapMarkerKind.ink]).
-  Color ink(AppPalette pal) => markerKind.ink(pal);
+  /// The marker its points are drawn as (04 · Map marker), and so the tone of
+  /// its chip and its sheet: every kind of water shares the one blue surface.
+  final MapMarkerKind kind;
 
   /// The eyebrow on this layer's detail sheet.
   final String tag;
   final String latKey;
   final String lngKey;
 
-  bool get isGis => key != 'incidents' && key != 'evac';
+  /// Which of the stations and hospitals it shows. They come in one answer.
+  final FacilityKind? facility;
+
+  /// Its endpoint and cache slot.
+  String get slot => facility == null ? key : 'facilities';
 }
 
-// Chip dots and marker edges are the Figma's own colours for each layer.
-const _incidents = _Layer('incidents', 'Incidents', _Tone.incident);
-const _shelters = _Layer('evac', 'Shelters', _Tone.shelter, tag: 'SHELTER');
+const _incidents = _Layer('incidents', 'Incidents', MapMarkerKind.incident);
+const _shelters = _Layer(
+  'evac',
+  'Shelters',
+  MapMarkerKind.shelter,
+  tag: 'SHELTER',
+);
 const _hydrants = _Layer(
   'hydrants',
   'Hydrants',
-  _Tone.hydrant,
+  MapMarkerKind.hydrant,
   tag: 'FIRE HYDRANT',
 );
+
+// The zones Admins draw and, from the barangay layer, those at High risk.
 const _risk = _Layer(
-  'risk',
+  kRiskLayer,
   'Risk zones',
-  _Tone.risk,
+  MapMarkerKind.risk,
   tag: 'RISK AREA',
   latKey: 'centroid_lat',
   lngKey: 'centroid_lng',
 );
-const _water = _Layer('water', 'Water', _Tone.water, tag: 'BODY OF WATER');
+const _water = _Layer(
+  'water',
+  'Water',
+  MapMarkerKind.water,
+  tag: 'BODY OF WATER',
+);
 const _cisterns = _Layer(
   'cisterns',
   'Cisterns',
-  _Tone.cistern,
+  MapMarkerKind.cistern,
   tag: 'UNDERGROUND CISTERN',
 );
+const _barangays = _Layer(kBarangaysLayer, 'Barangays', MapMarkerKind.barangay);
+const _fireStations = _Layer(
+  'fire',
+  'Fire stations',
+  MapMarkerKind.fireStation,
+  tag: 'FIRE STATION',
+  facility: FacilityKind.fire,
+);
+const _policeStations = _Layer(
+  'police',
+  'Police stations',
+  MapMarkerKind.police,
+  tag: 'POLICE STATION',
+  facility: FacilityKind.police,
+);
+const _hospitals = _Layer(
+  'hospitals',
+  'Hospitals',
+  MapMarkerKind.hospital,
+  tag: 'HOSPITAL',
+  facility: FacilityKind.hospital,
+);
 
-// The barangay layer (v1.12.57): outlines, and Pasay's High fire-risk zones.
-const _barangays = _Layer(kBarangaysLayer, 'Barangays', _Tone.barangay);
-const _fireRisk = _Layer(kFireRiskLayer, 'High fire risk', _Tone.risk);
-
-List<_Layer> _layers = [
+const List<_Layer> _layers = [
   _incidents,
   _shelters,
   _hydrants,
   _risk,
   _water,
   _cisterns,
-  _fireRisk,
   _barangays,
+  _hospitals,
+  _fireStations,
+  _policeStations,
 ];
-List<_Layer> _gisLayers = [_risk, _hydrants, _water, _cisterns];
+
+/// The ones read into `_gis`; the incidents, shelters and barangays have
+/// lists of their own.
+const List<_Layer> _gisLayers = [
+  _risk,
+  _hydrants,
+  _water,
+  _cisterns,
+  _hospitals,
+  _fireStations,
+  _policeStations,
+];
 
 /// "04 Map" and "05 Map — offline queue" from the REPLIT-OVERHAUL Figma — the
 /// citizen home.
 ///
 /// Data sources are the citizen-readable endpoints only:
 ///  - GET /areas → active incident clusters, refreshed every 15 s.
-///  - GET /map/evacuation-sites → shelters (outside-Pasay ones marked).
-///  - GET /map/risk-zones, /hydrants, /bodies-of-water, /underground-cisterns
-///    → the other §2.4 layers. Each is fetched when its chip is first turned
-///    on, and all of them once a day in the background so they are on the
-///    phone ([MapCache]) when the signal goes.
+///  - GET /map/evacuation-sites → shelters.
+///  - GET /map/barangays → the borders, and those at High risk of fire.
+///  - GET /map/risk-zones, /hydrants, /bodies-of-water, /underground-cisterns,
+///    /facilities → the other §2.4 layers. Each is fetched when its chip is
+///    first turned on, and all of them once a day in the background so they
+///    are on the phone ([MapCache]) when the signal goes.
 ///
 /// With no signal the areas sheet becomes "Saved on this phone": what is
 /// queued ([ReportQueue]), whether the layers are cached, and that the
@@ -160,8 +190,8 @@ List<_Layer> _gisLayers = [_risk, _hydrants, _water, _cisterns];
 ///
 /// What the frame shows that is not drawn, and why: the incident kind
 /// ("Structure fire") — an area carries no type, so it is named by its
-/// designation; and a hospital marker — there is no hospital layer. Streets
-/// come from the phone's own geocoder, and are left out when it has none.
+/// designation. Streets come from the phone's own geocoder, and are left out
+/// when it has none.
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.api, this.feed});
 
@@ -182,6 +212,7 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   final MapFollow _follow = MapFollow();
   final ValueNotifier<double> _cover = ValueNotifier(0);
+  final MapNotes _notes = MapNotes();
 
   /// Where the map opens: the phone's latest fix this session, else the last
   /// spot kept on the phone (LastPlace, v1.12.43), else all of Metro Manila.
@@ -209,7 +240,7 @@ class _MapScreenState extends State<MapScreen> {
   /// means "not known yet", not "nothing active".
   bool _areasLoaded = false;
 
-  final Set<String> _on = {'incidents', 'evac', kFireRiskLayer};
+  final Set<String> _on = {'incidents', 'evac', kRiskLayer};
 
   /// The barangay layer's rows, and its polygons made from them once.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -218,6 +249,8 @@ class _MapScreenState extends State<MapScreen> {
   bool _barangaysAsked = false;
   List<Map<String, dynamic>> _areas = [];
   List<Map<String, dynamic>> _evac = [];
+
+  /// What the other layers show, by [_Layer.slot].
   final Map<String, List<Map<String, dynamic>>> _gis = {};
   DateTime? _cacheSavedAt;
 
@@ -273,6 +306,7 @@ class _MapScreenState extends State<MapScreen> {
     if (widget.feed == null) unawaited(_live.dispose());
     _follow.dispose();
     _cover.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
@@ -359,8 +393,8 @@ class _MapScreenState extends State<MapScreen> {
     if (mounted) setState(() => _cacheSavedAt = savedAt);
     await Future.wait([_loadAreas(), _loadEvac()]);
     if (mounted) setState(() => _loading = false);
-    if (_on.contains(kFireRiskLayer) || _on.contains(kBarangaysLayer)) {
-      unawaited(_loadBarangays());
+    for (final layer in _layers) {
+      if (_on.contains(layer.key)) _load(layer, quiet: true);
     }
     unawaited(_refreshStaleLayers());
     await _locateQuietly(recenter: true);
@@ -406,10 +440,11 @@ class _MapScreenState extends State<MapScreen> {
     if (mounted) setState(() => _cacheSavedAt = savedAt);
   }
 
-  Future<List<dynamic>> _fetchGis(String key) => switch (key) {
-    'risk' => _api.getRiskZones(),
+  Future<List<dynamic>> _fetchGis(String slot) => switch (slot) {
+    kRiskLayer => _api.getRiskZones(),
     'hydrants' => _api.getHydrants(),
     'water' => _api.getBodiesOfWater(),
+    'facilities' => _api.getFacilities(),
     _ => _api.getUndergroundCisterns(),
   };
 
@@ -423,33 +458,42 @@ class _MapScreenState extends State<MapScreen> {
       )
       .toList();
 
+  /// What a layer draws.
+  Iterable<Map<String, dynamic>> _rows(_Layer layer) {
+    final rows = _gis[layer.slot] ?? const <Map<String, dynamic>>[];
+    final facility = layer.facility;
+    return facility == null ? rows : rows.where(facility.holds);
+  }
+
   void _toggle(_Layer layer) {
     setState(() {
       if (!_on.remove(layer.key)) _on.add(layer.key);
     });
-    if (layer == _barangays || layer == _fireRisk) {
-      if (_on.contains(layer.key)) unawaited(_loadBarangays());
-      return;
-    }
-    if (_on.contains(layer.key) &&
-        layer.isGis &&
-        !_gis.containsKey(layer.key)) {
-      _loadGis(layer);
+    if (_on.contains(layer.key)) _load(layer);
+  }
+
+  /// Reads what a layer that is on shows, unless this screen has it.
+  void _load(_Layer layer, {bool quiet = false}) {
+    if (layer == _risk || layer == _barangays) unawaited(_loadBarangays());
+    if (_gisLayers.contains(layer) && !_gis.containsKey(layer.slot)) {
+      unawaited(_loadGis(layer, quiet: quiet));
     }
   }
 
-  /// Show the saved copy at once, then replace it with a fresh one.
-  Future<void> _loadGis(_Layer layer) async {
-    final cached = await MapCache.instance.get(layer.key);
-    if (cached != null && mounted && !_gis.containsKey(layer.key)) {
-      setState(() => _gis[layer.key] = _located(layer, cached));
+  /// Show the saved copy at once, then replace it with a fresh one. [quiet]
+  /// for a layer nobody asked for by hand: one that fails says nothing.
+  Future<void> _loadGis(_Layer layer, {bool quiet = false}) async {
+    final slot = layer.slot;
+    final cached = await MapCache.instance.get(slot);
+    if (cached != null && mounted && !_gis.containsKey(slot)) {
+      setState(() => _gis[slot] = _located(layer, cached));
     }
     try {
-      final rows = await _fetchGis(layer.key);
-      unawaited(_save(layer.key, rows));
-      if (mounted) setState(() => _gis[layer.key] = _located(layer, rows));
+      final rows = await _fetchGis(slot);
+      unawaited(_save(slot, rows));
+      if (mounted) setState(() => _gis[slot] = _located(layer, rows));
     } catch (_) {
-      if (!mounted || _gis.containsKey(layer.key)) return;
+      if (!mounted || quiet || _gis.containsKey(slot)) return;
       setState(() => _on.remove(layer.key));
       _toast(
         t('Could not load {layer}.', {'layer': t(layer.label).toLowerCase()}),
@@ -457,8 +501,6 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  /// Once a day, fetch every reference layer — chip on or not — so it is on
-  /// the phone before the signal is gone rather than after.
   /// The barangay layer: the saved copy at once, then a fresh one, once.
   Future<void> _loadBarangays() async {
     if (_barangaysAsked) return;
@@ -493,15 +535,22 @@ class _MapScreenState extends State<MapScreen> {
     return _barangayShapes;
   }
 
+  /// Once a day, fetch every reference layer — chip on or not — so it is on
+  /// the phone before the signal is gone rather than after.
   Future<void> _refreshStaleLayers() async {
     if (_offline) return;
     final stale = await MapCache.instance.stale();
+    // Those that are on were asked for just now ([_load]).
+    for (final layer in _gisLayers.where((l) => _on.contains(l.key))) {
+      stale.remove(layer.slot);
+    }
     for (final layer in _gisLayers) {
-      if (!stale.contains(layer.key)) continue;
+      // Taken out as it is read: three layers share one slot.
+      if (!stale.remove(layer.slot)) continue;
       try {
-        final rows = await _fetchGis(layer.key);
-        await _save(layer.key, rows);
-        if (mounted) setState(() => _gis[layer.key] = _located(layer, rows));
+        final rows = await _fetchGis(layer.slot);
+        await _save(layer.slot, rows);
+        if (mounted) setState(() => _gis[layer.slot] = _located(layer, rows));
       } catch (_) {
         return; // offline or failing — try again next time the map opens
       }
@@ -521,7 +570,7 @@ class _MapScreenState extends State<MapScreen> {
     }
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        _noFix(t('Location is off. Turn it on to see active areas near you.'));
+        _noFix(t('Location is off. Turn it on to see fires near you.'));
         return;
       }
       var perm = await Geolocator.checkPermission();
@@ -531,9 +580,7 @@ class _MapScreenState extends State<MapScreen> {
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
         _noFix(
-          t(
-            'Location permission is off. Allow it to see active areas near you.',
-          ),
+          t('Location permission is off. Allow it to see fires near you.'),
         );
         return;
       }
@@ -837,18 +884,19 @@ class _MapScreenState extends State<MapScreen> {
       ),
       children: [
         MapTiles.layer(light: context.pal.isLight),
-        if (_on.contains('risk'))
+        if (_on.contains(kRiskLayer))
           PolygonLayer(
             polygons: [
-              for (final r in _gis['risk'] ?? const <Map<String, dynamic>>[])
+              for (final r in _rows(_risk))
                 ...MapAreas.riskZone(context.pal, r['area_geojson']),
             ],
           ),
-        if (_on.contains(kBarangaysLayer) || _on.contains(kFireRiskLayer))
+        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
           BarangayLayer(
             shapes: _shapes(context.pal),
             outlines: _on.contains(kBarangaysLayer),
-            risk: _on.contains(kFireRiskLayer),
+            risk: _on.contains(kRiskLayer),
+            notes: _notes,
           ),
         if (_on.contains('incidents'))
           FireRipple(
@@ -860,7 +908,7 @@ class _MapScreenState extends State<MapScreen> {
                 ),
             ],
           ),
-        ZoomGatedMarkers(markers: _layerMarkers()),
+        ZoomGatedMarkers(places: _places(), notes: _notes),
         MarkerLayer(rotate: true, markers: _markers()),
         YouAreHereLayer(follow: _follow, cover: _cover),
         MapLocationButtons(
@@ -871,61 +919,46 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  /// Shelters and the GIS layers' points, drawn from street level in
+  /// The shelters and the other layers' places, drawn from street level in
   /// (v1.12.50).
-  List<Marker> _layerMarkers() {
-    final markers = <Marker>[];
-
-    if (_on.contains('evac')) {
-      for (final s in _evac) {
-        markers.add(
-          Marker(
-            point: LatLng(
-              (s['latitude'] as num).toDouble(),
-              (s['longitude'] as num).toDouble(),
-            ),
-            width: MapMarker.target,
-            height: MapMarker.target,
-            child: MapMarker(
-              kind: MapMarkerKind.shelter,
-              label: (s['name'] as String?) ?? t('Evacuation site'),
-              // A shelter that is not open still marks the place, dimmed.
-              dimmed: s['is_active'] == false,
-              onTap: () => _showEvacSheet(s),
-            ),
+  List<PlaceMarker> _places() => [
+    if (_on.contains('evac'))
+      for (final s in _evac)
+        PlaceMarker(
+          point: LatLng(
+            (s['latitude'] as num).toDouble(),
+            (s['longitude'] as num).toDouble(),
           ),
-        );
-      }
-    }
-
-    for (final layer in _gisLayers) {
-      if (!_on.contains(layer.key)) continue;
-      for (final row in _gis[layer.key] ?? const <Map<String, dynamic>>[]) {
-        if (row[layer.latKey] == null || row[layer.lngKey] == null) continue;
-        final point = LatLng(
-          (row[layer.latKey] as num).toDouble(),
-          (row[layer.lngKey] as num).toDouble(),
-        );
-        markers.add(
-          Marker(
-            point: point,
-            width: MapMarker.target,
-            height: MapMarker.target,
-            // For a risk zone the drawn area is the zone; this is its handle.
-            child: MapMarker(
-              kind: layer.markerKind,
-              label: (row['name'] as String?) ?? layer.label,
-              // A hydrant unchecked for 6 months is gray (v1.12.58).
-              muted: layer == _hydrants && row['verified'] != true,
-              onTap: () => _showGisSheet(layer, row),
-            ),
+          marker: MapMarker(
+            kind: MapMarkerKind.ofShelter(s),
+            label: (s['name'] as String?) ?? t('Evacuation site'),
+            // A shelter that is not open still marks the place, dimmed.
+            dimmed: s['is_active'] == false,
+            onTap: () => _showEvacSheet(s),
           ),
-        );
-      }
-    }
-
-    return markers;
-  }
+        ),
+    for (final layer in _gisLayers)
+      if (_on.contains(layer.key))
+        for (final row in _rows(layer))
+          if (row[layer.latKey] != null && row[layer.lngKey] != null)
+            PlaceMarker(
+              point: LatLng(
+                (row[layer.latKey] as num).toDouble(),
+                (row[layer.lngKey] as num).toDouble(),
+              ),
+              // For a risk zone the drawn area is the zone; this is its
+              // handle.
+              marker: MapMarker(
+                kind: layer.kind,
+                label: (row['name'] as String?) ?? t(layer.label),
+                // Blue only for one a check found working (v2.0.4).
+                muted:
+                    (layer == _hydrants || layer == _cisterns) &&
+                    row['verified'] != true,
+                onTap: () => _showGisSheet(layer, row),
+              ),
+            ),
+  ];
 
   List<Marker> _markers() {
     final markers = <Marker>[];
@@ -986,6 +1019,7 @@ class _MapScreenState extends State<MapScreen> {
               _chips(),
               const SizedBox(height: 16),
               _locationCard(),
+              MapNotesView(_notes),
             ],
           ],
         ),
@@ -1055,7 +1089,7 @@ class _MapScreenState extends State<MapScreen> {
           final layer = _layers[i];
           return MapLayerChip(
             label: t(layer.label),
-            tone: layer.colour(context.pal),
+            tone: layer.kind.tone(context.pal),
             on: _on.contains(layer.key),
             onTap: () => _toggle(layer),
           );
@@ -1160,10 +1194,7 @@ class _MapScreenState extends State<MapScreen> {
           const Divider(),
           const SizedBox(height: 14),
           Text(
-            t(
-              'Your report and photo are saved on this phone. They send '
-              'themselves the second you get signal.',
-            ),
+            t('Saved on this phone. It sends itself when the signal is back.'),
             style: context.type.detail.copyWith(color: context.pal.label),
           ),
           const SizedBox(height: 14),
@@ -1344,9 +1375,7 @@ class _MapScreenState extends State<MapScreen> {
         EmptyState(
           card: true,
           title: t('No incidents right now'),
-          body: t(
-            'Reports within 1.5 km of you appear here as soon as they come in.',
-          ),
+          body: t('Reports within 1.5 km of you appear here.'),
         ),
       for (final e in near) _areaRow(e.area, e.metres),
       // The nearest open shelter takes a free row of the three.
@@ -1384,11 +1413,16 @@ class _MapScreenState extends State<MapScreen> {
     final capacity = (s['capacity'] as num?)?.toInt();
     final name = (s['name'] as String?) ?? t('Evacuation site');
     final city = (s['city'] as String?)?.trim() ?? '';
+    final kind = MapMarkerKind.ofShelter(s);
     return MapRow(
       tint: context.pal.ok,
-      icon: MapMarkerKind.shelter.glyph,
+      icon: kind.glyph,
       title: t('Evacuation site open'),
-      line: city.isEmpty ? name : '$name · $city',
+      line: [
+        name,
+        if (city.isNotEmpty) city,
+        if (kind == MapMarkerKind.openCourt) t('No roof'),
+      ].join(' · '),
       signal: capacity == null
           ? null
           : MapRowWord(t('SPACE FOR {n}', {'n': capacity})),
@@ -1468,8 +1502,9 @@ class _MapScreenState extends State<MapScreen> {
       (s['latitude'] as num).toDouble(),
       (s['longitude'] as num).toDouble(),
     );
+    final kind = MapMarkerKind.ofShelter(s);
     _detailSheet(
-      layer: _shelters,
+      kind: kind,
       tag: t('SHELTER'),
       title: (s['name'] as String?) ?? t('Evacuation site'),
       rows: [
@@ -1477,6 +1512,8 @@ class _MapScreenState extends State<MapScreen> {
           t('Open now'),
           s['is_active'] == false ? t('Not at the moment') : t('Yes'),
         ),
+        if (kind == MapMarkerKind.openCourt)
+          _DetailRow(t('Roof'), t('No roof')),
         if (s['city'] != null) _DetailRow(t('City'), s['city'] as String),
         if (s['address'] != null)
           _DetailRow(t('Address'), s['address'] as String),
@@ -1486,7 +1523,7 @@ class _MapScreenState extends State<MapScreen> {
         if (s['contact_info'] != null)
           _DetailRow(t('Contact'), s['contact_info'] as String),
       ],
-      // On foot, the way a resident leaves (19 Nov 2026: "shelters for
+      // On foot, the way a citizen leaves (19 Nov 2026: "shelters for
       // citizens only walking by default"); water sources get none.
       action: (sheet) => AppButton(
         t('Directions'),
@@ -1535,7 +1572,15 @@ class _MapScreenState extends State<MapScreen> {
     final String title;
     final rows = <_DetailRow>[];
     switch (layer.key) {
-      case 'risk':
+      case _ when layer.facility != null:
+        title = placeName(layer.kind, r);
+        for (final (word, key) in [
+          (t('City'), 'city'),
+          (t('Address'), 'address'),
+        ]) {
+          if (r[key] case final String value) rows.add(_DetailRow(word, value));
+        }
+      case kRiskLayer:
         title = (r['name'] as String?) ?? 'Brgy. ${r['barangay']}';
         rows
           ..add(_DetailRow(t('Risk level'), _pretty(r['risk_level'])))
@@ -1543,7 +1588,7 @@ class _MapScreenState extends State<MapScreen> {
         if (r['description'] != null) {
           rows.add(_DetailRow(t('Notes'), r['description'] as String));
         }
-      // Where water is, never its status: a resident cannot use a hydrant,
+      // Where water is, never its status: a citizen cannot use a hydrant,
       // and a status read wrong could send them to one (19 Nov 2026,
       // backend v1.12.43 sends them none).
       case 'hydrants':
@@ -1576,17 +1621,39 @@ class _MapScreenState extends State<MapScreen> {
     if (metres != null) {
       rows.add(_DetailRow(t('Distance'), _formatDistance(metres)));
     }
-    _detailSheet(layer: layer, tag: t(layer.tag), title: title, rows: rows);
+    _detailSheet(
+      kind: layer.kind,
+      tag: t(layer.tag),
+      title: title,
+      rows: rows,
+      // To a station or hospital by car; water sources get none.
+      action: layer.facility == null || lat == null || lng == null
+          ? null
+          : (sheet) => AppButton(
+              t('Directions'),
+              icon: AppIcons.directionsCar,
+              onPressed: () {
+                Navigator.of(sheet).pop();
+                openRouteToPlace(
+                  context,
+                  lat: lat.toDouble(),
+                  lng: lng.toDouble(),
+                  name: title,
+                  kind: layer.kind,
+                );
+              },
+            ),
+    );
   }
 
   void _detailSheet({
-    required _Layer layer,
+    required MapMarkerKind kind,
     required String tag,
     required String title,
     required List<_DetailRow> rows,
     Widget Function(BuildContext sheet)? action,
   }) {
-    final accent = layer.ink(context.pal);
+    final accent = kind.ink(context.pal);
     showAppSheet<void>(
       context: context,
       backgroundColor: context.pal.surfaceSolid,
@@ -1602,12 +1669,7 @@ class _MapScreenState extends State<MapScreen> {
           children: [
             Row(
               children: [
-                IconWell(
-                  tint: accent,
-                  icon: layer.markerKind.glyph,
-                  size: 48,
-                  glyph: 24,
-                ),
+                IconWell(tint: accent, icon: kind.glyph, size: 48, glyph: 24),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -1787,12 +1849,12 @@ class _OfflineNote extends StatelessWidget {
               child: Text(
                 saved == null
                     ? t(
-                        "You're offline. Reports wait on this phone and send "
-                        'themselves once there is signal.',
+                        "You're offline. Reports send themselves once there "
+                        "is signal.",
                       )
                     : t(
-                        "You're offline. The map shows what was saved {ago}; "
-                        'reports wait and send themselves once there is signal.',
+                        "You're offline. This map was saved {ago}. Reports "
+                        "send themselves once there is signal.",
                         {'ago': tAgo(saved)},
                       ),
                 style: context.type.caption.copyWith(color: pal.label),

@@ -913,13 +913,12 @@ class _UpdateSheetState extends State<UpdateSheet> {
               _background != null && !_downloaded
                   // Android has the download: leaving does not stop it.
                   ? t(
-                      'You can leave RepLiT. The download carries on, its '
-                      'progress is in your notifications, and RepLiT tells '
-                      'you when it is ready to install.',
+                      'You can leave RepLiT. The download goes on, and RepLiT '
+                      'tells you when it is ready.',
                     )
                   : t(
-                      'Android will ask you to confirm the install. The first '
-                      'time, it also asks you to allow installs from RepLiT.',
+                      'Android asks you to confirm the install and, the first '
+                      'time, to allow installs from RepLiT.',
                     ),
               style: context.type.caption.copyWith(color: pal.label),
             ),
@@ -1003,8 +1002,8 @@ class SwitchToPlay extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             t(
-              'Updates come from Google Play from now on. Switch once; your '
-              'account and reports stay.',
+              'Updates now come from Google Play. Your account and reports '
+              'stay.',
             ),
             style: context.type.bodySm.copyWith(color: pal.textSoft),
           ),

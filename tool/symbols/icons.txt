@@ -155,3 +155,9 @@ turn_slight_right
 turn_right
 turn_sharp_right
 u_turn_left
+
+# Metro Manila's stations, hospitals and open courts, and Rate RepLiT (v2.0.4)
+warehouse
+local_hospital
+sports_basketball
+star

@@ -58,8 +58,7 @@ const List<GuideArticle> kGuideArticles = [
         'from heat sources.',
     readMins: 4,
     intro:
-        'Most home fires start from everyday hazards that are easy to '
-        'control. A few minutes of checking can prevent a tragedy.',
+        'Most home fires start from everyday hazards that are easy to control.',
     sections: [
       GuideSection('Electrical safety', [
         'Inspect cords for fraying, cracks, or exposed wires and replace damaged ones.',
@@ -88,8 +87,7 @@ const List<GuideArticle> kGuideArticles = [
         'every 10 years.',
     readMins: 3,
     intro:
-        'A working smoke alarm gives you the early warning you need to '
-        'escape. Maintenance takes only minutes.',
+        'A working smoke alarm gives you the early warning you need to escape.',
     sections: [
       GuideSection('Where to place them', [
         'Install alarms inside each bedroom and on every level of the home.',
@@ -114,9 +112,7 @@ const List<GuideArticle> kGuideArticles = [
         'Map two exits per room, agree on a meet point, and practice with '
         'your household.',
     readMins: 5,
-    intro:
-        'In a real fire you may have less than two minutes to get out. A '
-        'plan you have practiced saves lives.',
+    intro: 'In a real fire you may have less than two minutes to get out.',
     sections: [
       GuideSection('Map your exits', [
         'Identify two ways out of every room — usually a door and a window.',
@@ -143,8 +139,8 @@ const List<GuideArticle> kGuideArticles = [
         'before opening.',
     readMins: 2,
     intro:
-        'Smoke and toxic gas — not flames — cause most fire deaths. Staying '
-        'low keeps you in the cleaner air near the floor.',
+        'Smoke and toxic gas, not flames, cause most fire deaths. The air '
+        'near the floor is cleaner.',
     sections: [
       GuideSection('Move low and fast', [
         'Crawl on your hands and knees, below the smoke layer.',
@@ -169,9 +165,7 @@ const List<GuideArticle> kGuideArticles = [
         'Cool the burn under running water, cover it loosely, and avoid '
         'home remedies.',
     readMins: 3,
-    intro:
-        'Quick, correct first aid limits the damage from minor burns. Know '
-        'what to do — and what to avoid.',
+    intro: 'Quick, correct first aid limits the damage from minor burns.',
     sections: [
       GuideSection('Cool the burn', [
         'Hold the area under cool (not ice-cold) running water for 10–20 minutes.',
@@ -195,9 +189,7 @@ const List<GuideArticle> kGuideArticles = [
         'Get to fresh air, watch for trouble breathing, and call for help '
         'on warning signs.',
     readMins: 3,
-    intro:
-        'Breathing in smoke can harm someone even without visible burns. '
-        'Watch closely for the warning signs.',
+    intro: 'Breathing in smoke can harm someone even without visible burns.',
     sections: [
       GuideSection('Get to fresh air', [
         'Move the person to fresh air immediately, keeping yourself safe.',
@@ -221,9 +213,7 @@ const List<GuideArticle> kGuideArticles = [
         'Lay them down, keep them warm, and get medical help — do not give '
         'food or drink.',
     readMins: 2,
-    intro:
-        'Shock can follow any serious injury or fright. Simple steps keep '
-        'the person stable until help arrives.',
+    intro: 'Shock can follow any serious injury or fright.',
     sections: [
       GuideSection('Recognize it', [
         'Pale, cold, clammy skin; rapid breathing; weakness or confusion.',

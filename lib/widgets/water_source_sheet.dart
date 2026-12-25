@@ -4,14 +4,12 @@ import 'package:flutter/services.dart';
 import '../api/api_client.dart';
 import '../i18n/i18n.dart';
 import '../location/place_names.dart';
-import '../models/area_view.dart' show dayText;
 import '../models/water_source.dart';
 import '../screens/directions_screen.dart';
 import '../theme.dart';
 import 'app_icons.dart';
 import 'coordinator_kit.dart';
 import 'design.dart';
-import 'field_ops.dart' show WaterLevelBar;
 import 'no_emoji.dart';
 import 'toast.dart';
 
@@ -19,23 +17,24 @@ import 'toast.dart';
 /// 2026: "From the map").
 ///
 /// A tap on a hydrant, body of water or cistern opens [WaterSourceSheet]
-/// (Figma COO-19b, COO-19f): what it is, its status, the levels recorded at
-/// it and who last checked it, and what this account may do with it
-/// ([WaterPowers]).
+/// (Figma COO-19b): what it is, its status and who last checked it, and what
+/// this account may do with it ([WaterPowers]).
 /// - **Directions** for every staff member, by car.
-/// - **Update status** for Fire Volunteer and BFP coordinators and
-///   responders: a hydrant's, on every map at once.
+/// - **Check this hydrant** for Fire Volunteer and BFP coordinators and
+///   responders: Functional or Non-functional, on every map at once. A
+///   cistern the same (v2.0.4).
 /// - **Edit details** and **Switch off** for their coordinators. These go to
 ///   an Admin to approve, and the coordinator is told the answer.
 ///
 /// Their coordinators also add one (screens/coordinator/add_water_screen).
 
 /// What the water sheet's buttons lead to.
-enum WaterAction { directions, status, edit, switchOff }
+enum WaterAction { directions, check, edit, switchOff }
 
-/// Opens the sheet for [source] and does what was chosen. Completes true
-/// when something was saved or sent, so the map reloads the layer.
-Future<bool> openWaterSource(
+/// Opens the sheet for [source] and does what was chosen. Completes with the
+/// source's record after a check of it, for the map to draw; null when
+/// nothing on the map changed.
+Future<Map<String, dynamic>?> openWaterSource(
   BuildContext context, {
   required WaterSource source,
   required WaterPowers powers,
@@ -45,43 +44,47 @@ Future<bool> openWaterSource(
     context,
     builder: (_) => WaterSourceSheet(source: source, powers: powers),
   );
-  if (action == null || !context.mounted) return false;
-  if (action == WaterAction.directions) {
-    await openRouteToPlace(
-      context,
-      lat: source.point.latitude,
-      lng: source.point.longitude,
-      name: source.title,
-      kind: source.kind.marker,
-    );
-    return false;
+  if (action == null || !context.mounted) return null;
+  void done(String message) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).toast(message, ToastTone.success);
   }
-  final done = await showFrameSheet<bool>(
-    context,
-    builder: (_) => switch (action) {
-      WaterAction.status => HydrantStatusSheet(source: source, api: api),
-      WaterAction.edit => WaterDetailsSheet(source: source, api: api),
-      _ => SwitchOffSheet(source: source, api: api),
-    },
-  );
-  if (done != true) return false;
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).toast(
-      action == WaterAction.status
-          ? t('Status saved. It is on every map now.')
-          : t('Sent to an Admin to approve. You will be told the answer.'),
-      ToastTone.success,
-    );
+
+  switch (action) {
+    case WaterAction.directions:
+      await openRouteToPlace(
+        context,
+        lat: source.point.latitude,
+        lng: source.point.longitude,
+        name: source.title,
+        kind: source.kind.marker,
+      );
+    case WaterAction.check:
+      final checked = await showFrameSheet<Map<String, dynamic>>(
+        context,
+        builder: (_) => WaterCheckSheet(source: source, api: api),
+      );
+      if (checked != null) done(t('Saved. Every map shows it now.'));
+      return checked;
+    case WaterAction.edit || WaterAction.switchOff:
+      final sent = await showFrameSheet<bool>(
+        context,
+        builder: (_) => action == WaterAction.edit
+            ? WaterDetailsSheet(source: source, api: api)
+            : SwitchOffSheet(source: source, api: api),
+      );
+      if (sent ?? false) done(t('Sent to an Admin to approve.'));
   }
-  return true;
+  return null;
 }
 
-/// A status's colour: the word carries the meaning, the tone backs it.
-Color waterStatusTone(AppPalette pal, WaterStatus status) => switch (status) {
-  WaterStatus.operational => pal.ok,
-  WaterStatus.nonOperational => pal.live,
-  WaterStatus.unknown => pal.muted,
-  _ => pal.warn,
+/// A source's state in colour: the word carries the meaning, the tone backs
+/// it, as on the map.
+Color waterTone(AppPalette pal, WaterSource source) => switch (source.status) {
+  WaterStatus.functional => pal.water,
+  WaterStatus.nonFunctional => pal.live,
+  WaterStatus.unverified => pal.textSoft,
+  null => source.accessible ? pal.water : pal.warn,
 };
 
 /// "40,000".
@@ -104,15 +107,11 @@ class WaterSourceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final hydrant = source.kind == WaterKind.hydrant;
-    final note = context.type.caption.copyWith(color: pal.label);
     void choose(WaterAction action) => Navigator.of(context).pop(action);
     return SheetFrame(
       children: [
         _titles(context),
         ..._state(context),
-        ..._levels(context),
         const SizedBox(height: 16),
         AppButton(
           t('Directions'),
@@ -120,12 +119,12 @@ class WaterSourceSheet extends StatelessWidget {
           icon: AppIcons.route,
           onPressed: () => choose(WaterAction.directions),
         ),
-        if (powers.setStatus && hydrant) ...[
+        if (powers.check && source.kind != WaterKind.water) ...[
           _gap,
           AppButton.secondary(
-            t('Update status'),
+            _checkWords(source),
             run: true,
-            onPressed: () => choose(WaterAction.status),
+            onPressed: () => choose(WaterAction.check),
           ),
         ],
         if (powers.propose) ...[
@@ -143,21 +142,13 @@ class WaterSourceSheet extends StatelessWidget {
           ),
           _gap,
           Text(
-            hydrant
-                ? t(
-                    'Edits and switching off wait for an Admin to approve. '
-                    'A status update is on every map at once.',
-                  )
-                : t('Edits and switching off wait for an Admin to approve.'),
-            style: note,
+            t('Edits and switching off wait for an Admin to approve.'),
+            style: context.type.caption.copyWith(color: context.pal.label),
           ),
-        ] else if (!powers.setStatus) ...[
+        ] else if (!powers.check) ...[
           _gap,
           InlineAlert(
-            body: t(
-              'View only. Fire Volunteer and BFP teams keep it up to date; '
-              'any Admin can remove it.',
-            ),
+            body: t('View only. Fire Volunteer and BFP teams check it.'),
           ),
         ],
       ],
@@ -209,96 +200,48 @@ class WaterSourceSheet extends StatelessWidget {
     );
   }
 
-  /// A hydrant's or a cistern's status, whether it was checked, and by whom;
-  /// whether a truck can reach a body of water.
+  /// A hydrant's or a cistern's status, who checked it, when and with what
+  /// note; whether a truck can reach a body of water.
   List<Widget> _state(BuildContext context) {
     final pal = context.pal;
-    final caption = context.type.caption.copyWith(color: pal.textSoft);
-    final status = source.status;
     final litres = source.capacityLitres;
-    final check = source.lastCheck;
-    Widget badge(Tag tag) => Align(alignment: Alignment.centerLeft, child: tag);
-    // A hydrant nobody has checked says so once: "Not verified", and why.
-    final known =
-        status != null &&
-        (status != WaterStatus.unknown || source.kind != WaterKind.hydrant);
+    final lines = [
+      if (source.status != null) _checked(),
+      ?source.note,
+      if (source.kind == WaterKind.water) ?source.waterType,
+      if (litres != null) t('{n} litres', {'n': _grouped(litres)}),
+    ];
     return [
-      if (known) ...[
-        _gap,
-        badge(Tag(status.word, color: waterStatusTone(pal, status), dot: true)),
-      ],
-      if (source.kind == WaterKind.hydrant) ...[
-        known ? _badge : _gap,
-        badge(
-          source.verified
-              ? Tag(t('Verified'), color: pal.ok)
-              : Tag(t('Not verified'), color: pal.muted),
-        ),
-        // Said by "Last checked" once there are levels.
-        if (source.levels.isEmpty) ...[
-          _badge,
-          Text(
-            check == null
-                ? t('Not checked on the ground yet')
-                : check.by == null
-                ? t('Checked {when}', {'when': tAgo(check.at)})
-                : t('Checked {when} by {by}', {
-                    'when': tAgo(check.at),
-                    'by': check.by,
-                  }),
-            style: caption,
-          ),
-        ],
-      ],
-      if (source.kind == WaterKind.water) ...[
-        _gap,
-        badge(
-          Tag(
-            source.accessible ? t('Accessible') : t('Restricted'),
-            color: source.accessible ? pal.ok : pal.warn,
-            dot: true,
-          ),
-        ),
-        if (source.waterType case final type?) ...[
-          _badge,
-          Text(type, style: caption),
-        ],
-      ],
-      if (litres != null) ...[
+      _gap,
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Tag(source.stateWord, color: waterTone(pal, source), dot: true),
+      ),
+      for (final line in lines) ...[
         _badge,
-        Text(t('{n} litres', {'n': _grouped(litres)}), style: caption),
+        Text(line, style: context.type.caption.copyWith(color: pal.textSoft)),
       ],
     ];
   }
 
-  /// The levels units recorded here at fires: the newest as a bar, when and
-  /// by whom, and up to three as a history (Figma COO-19f).
-  List<Widget> _levels(BuildContext context) {
-    final levels = source.levels;
-    if (levels.isEmpty) return const [];
-    final check = source.lastCheck!;
-    return [
-      _gap,
-      WaterLevelBar(pct: levels.first.pct),
-      _gap,
-      ListRow(
-        leading: const IconPlate(AppIcons.schedule),
-        title: t('Last checked'),
-        subtitle: [tAgo(check.at), ?check.by].join(' · '),
-      ),
-      if (levels.length > 1) ...[
-        const SizedBox(height: 8),
-        ListRow(
-          leading: const IconPlate(AppIcons.history),
-          title: t('History'),
-          subtitle: [
-            for (final l in levels) '${dayText(l.at)} ${l.pct}%',
-          ].join(' · '),
-        ),
-      ],
-    ];
+  /// "Checked 2 hours ago by BFP Pasay"; and why an old check no longer
+  /// counts.
+  String _checked() {
+    final at = source.checkedAt;
+    if (at == null) return WaterStatus.unverified.meaning;
+    final by = source.checkedBy;
+    final when = by == null
+        ? t('Checked {when}', {'when': tAgo(at)})
+        : t('Checked {when} by {by}', {'when': tAgo(at), 'by': by});
+    return source.verified
+        ? when
+        : [when, t('A check counts for 6 months.')].join('. ');
   }
 }
+
+String _checkWords(WaterSource source) => source.kind == WaterKind.cistern
+    ? t('Check this cistern')
+    : t('Check this hydrant');
 
 /// A text box with its label, that drops emoji like every other.
 Widget _field(
@@ -337,23 +280,19 @@ String waterFailure(Object e) => e is ApiException
     ? e.message
     : t('Could not reach the server. Check your connection and try again.');
 
-/// Update status: what they found when they checked the hydrant. Saved at
-/// once; pops true when it was.
-class HydrantStatusSheet extends StatefulWidget {
-  const HydrantStatusSheet({
-    super.key,
-    required this.source,
-    required this.api,
-  });
+/// What someone found when they checked a hydrant or cistern on site. Saved
+/// at once; pops the source's new record when it was.
+class WaterCheckSheet extends StatefulWidget {
+  const WaterCheckSheet({super.key, required this.source, required this.api});
 
   final WaterSource source;
   final ApiClient api;
 
   @override
-  State<HydrantStatusSheet> createState() => _HydrantStatusSheetState();
+  State<WaterCheckSheet> createState() => _WaterCheckSheetState();
 }
 
-class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
+class _WaterCheckSheetState extends State<WaterCheckSheet> {
   final TextEditingController _note = TextEditingController();
   WaterStatus? _status;
   bool _busy = false;
@@ -372,12 +311,12 @@ class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
     });
     try {
       final note = _note.text.trim();
-      await widget.api.setHydrantStatus(
-        widget.source.id,
-        status.wire,
+      final checked = await widget.api.checkWaterSource(
+        widget.source,
+        status,
         notes: note.isEmpty ? null : note,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(checked);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -399,17 +338,15 @@ class _HydrantStatusSheetState extends State<HydrantStatusSheet> {
             compact: true,
             gap: 4,
             eyebrow: widget.source.listTitle,
-            title: t('How is this hydrant?'),
-            body: t(
-              'Say what you found when you checked it. Everyone on the map '
-              'sees it at once, with your organization and the time.',
-            ),
+            title: _checkWords(widget.source),
+            body: t('Your answer is on every map at once.'),
           ),
           const SizedBox(height: 12),
-          for (final (i, s) in WaterStatus.reportable.indexed) ...[
+          for (final (i, s) in WaterStatus.found.indexed) ...[
             if (i > 0) const SizedBox(height: 4),
             SettingOption(
               title: s.word,
+              meta: s.meaning,
               selected: s == status,
               onTap: _busy ? null : () => setState(() => _status = s),
             ),
@@ -510,8 +447,8 @@ class _SwitchOffSheetState extends State<SwitchOffSheet> {
             eyebrowColour: context.pal.live,
             title: t('Switch this water source off?'),
             body: t(
-              'Once an Admin approves, it leaves every map. It stays on '
-              'record and can be switched back on.',
+              'Once an Admin approves, it leaves every map. It can be '
+              'switched back on.',
             ),
           ),
           const SizedBox(height: 16),
@@ -672,10 +609,7 @@ class _WaterDetailsSheetState extends State<WaterDetailsSheet> {
             gap: 4,
             eyebrow: widget.source.listTitle,
             title: t('Edit details'),
-            body: t(
-              'An Admin checks it before it changes the map, and you are '
-              'told the answer.',
-            ),
+            body: t('An Admin checks it before it changes the map.'),
           ),
           gap,
           if (_kind != WaterKind.hydrant) ...[

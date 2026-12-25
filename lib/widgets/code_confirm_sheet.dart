@@ -111,9 +111,7 @@ class _CodeConfirmSheetState extends State<CodeConfirmSheet> {
           body: [
             codeAudience(widget.number, declares: widget.declares),
             if (widget.number == 'FC-3') t('It does not mark the fire out.'),
-            t(
-              "Nothing is sent until you press Send. Once sent, it stays on the incident's record.",
-            ),
+            t("Once sent, it stays on the incident's record."),
           ].join(' '),
         ),
         const SizedBox(height: 16),

@@ -120,15 +120,15 @@ class ReportDetailScreen extends StatelessWidget {
                         tone: AlertTone.warning,
                         title: t('The photo and the phone disagree'),
                         body: t(
-                          'The location in the photo is far from where the '
-                          'phone said it was. Weigh this report with care.',
+                          "The photo's location is far from the phone's. "
+                          "Weigh this report with care.",
                         ),
                       )
                     else if (r['has_exif'] != true && photo != null)
                       InlineAlert(
                         body: t(
-                          'The photo carries no location of its own, so only '
-                          'the phone says where it was taken.',
+                          "The photo has no location of its own. This one is "
+                          "the phone's.",
                         ),
                       ),
                   ],

@@ -397,11 +397,11 @@ class _SubAdminDashboardScreenState extends State<SubAdminDashboardScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on
-              ? layer.colour(context.pal).withValues(alpha: 0.12)
+              ? layer.kind.tone(context.pal).withValues(alpha: 0.12)
               : const Color(0xFF1A1A1A),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: on ? layer.colour(context.pal) : const Color(0xFF2A2A2A),
+            color: on ? layer.kind.tone(context.pal) : const Color(0xFF2A2A2A),
           ),
         ),
         child: Row(
@@ -411,7 +411,7 @@ class _SubAdminDashboardScreenState extends State<SubAdminDashboardScreen> {
               width: 14,
               height: 14,
               decoration: BoxDecoration(
-                color: layer.colour(context.pal),
+                color: layer.kind.tone(context.pal),
                 shape: BoxShape.circle,
               ),
             ),
@@ -441,7 +441,7 @@ class _SubAdminDashboardScreenState extends State<SubAdminDashboardScreen> {
       ),
       children: [
         MapTiles.layer(light: context.pal.isLight),
-        ZoomGatedMarkers(markers: _layerMarkers()),
+        ZoomGatedMarkers(places: _places()),
         MarkerLayer(rotate: true, markers: _markers()),
         YouAreHereLayer(follow: _follow),
         MapLocationButtons(follow: _follow),
@@ -451,11 +451,11 @@ class _SubAdminDashboardScreenState extends State<SubAdminDashboardScreen> {
   }
 
   /// The layers' points, drawn from street level in (v1.12.50).
-  List<Marker> _layerMarkers() => [
+  List<PlaceMarker> _places() => [
     for (final layer in _layers)
-      if (layer.key != 'incidents' && _enabled.contains(layer.key))
+      if (_enabled.contains(layer.key))
         for (final p in _cache[layer.key] ?? const <OpsPoint>[])
-          opsMarker(context.pal, layer, p),
+          opsMarker(layer, p),
   ];
 
   List<Marker> _markers() {

@@ -68,7 +68,6 @@ void main() {
     WidgetTester tester,
     ApiClient client, {
     Uint8List? Function(IdShot shot)? answer,
-    int? percent,
   }) async {
     asked = [];
     tester.view.physicalSize = const Size(402, 874);
@@ -79,7 +78,6 @@ void main() {
         theme: buildAppTheme(),
         home: NationalIdScreen(
           api: client,
-          percent: percent,
           camera: (shot) async {
             asked.add(shot);
             return answer == null ? Uint8List.fromList(photo) : answer(shot);
@@ -222,7 +220,7 @@ void main() {
     testWidgets('sends the three photos, then says it is in review', (
       tester,
     ) async {
-      await pumpIdScreen(tester, api(ok), percent: 50);
+      await pumpIdScreen(tester, api(ok));
       await tap(tester, 'TAKE ID PHOTO');
       await tester.tap(find.text('SEND FOR REVIEW'));
       await tester.pump();
@@ -242,7 +240,7 @@ void main() {
       // 21 · Sent for review.
       expect(find.text('NATIONAL ID · IN REVIEW'), findsOneWidget);
       expect(find.text('SENT FOR REVIEW'), findsOneWidget);
-      expect(find.textContaining('stays at 50% until then'), findsOneWidget);
+      expect(find.textContaining('notify you when'), findsOneWidget);
       expect(find.text('Photo of your ID'), findsOneWidget);
       expect(find.text('Live selfie'), findsOneWidget);
       expect(find.text('Waiting for an admin'), findsOneWidget);

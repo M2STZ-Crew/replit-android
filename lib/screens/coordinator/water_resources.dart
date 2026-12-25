@@ -3,7 +3,6 @@ import 'package:latlong2/latlong.dart';
 
 import '../../i18n/i18n.dart';
 import '../../location/live_position.dart';
-import '../../models/field_ops.dart' show WaterLevel;
 import '../../models/water_source.dart';
 import '../../theme.dart';
 import '../../widgets/coordinator_kit.dart';
@@ -11,8 +10,8 @@ import '../../widgets/design.dart';
 import '../../widgets/skeleton.dart' show ListLoadError;
 
 /// The water near a coordinator, in the map's sheet (Figma COO-19): each
-/// source within 1 km, how long ago it was checked and by whom, and its
-/// level. Fire Volunteer and BFP coordinators add one from here.
+/// source within 1 km, how long ago it was checked and by whom, and what the
+/// check found. Fire Volunteer and BFP coordinators add one from here.
 ///
 /// Most hydrants came from public maps with no code, street or check, so
 /// what tells two rows apart is how far they are: the line starts with it.
@@ -124,37 +123,25 @@ class WaterResources extends StatelessWidget {
   }
 
   Widget _row(WaterSource source, double metres) {
-    final check = source.lastCheck;
-    final level = source.levels.firstOrNull;
-    final status = source.status;
-    final state = level != null
-        ? WaterLevel.usable(level.pct)
-              ? '${level.pct}%'
-              : t('0% · not usable')
-        : status == null || status == WaterStatus.unknown
-        ? null
-        : status.word;
+    final checkedAt = source.checkedAt;
     return ListRow(
       leading: IconPlate(source.kind.marker.glyph),
       title: source.listTitle,
       subtitle: [
         distanceAway(metres),
-        if (check != null) ...[
-          t('Checked {when}', {'when': tAgo(check.at)}),
-          ?check.by,
-        ] else if (status != null)
-          t('Not checked yet'),
+        if (checkedAt != null) ...[
+          t('Checked {when}', {'when': tAgo(checkedAt)}),
+          ?source.checkedBy,
+        ],
       ].join(' · '),
       // Narrow, so a long one leaves the name its room.
-      trailing: state == null
-          ? null
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 96),
-              child: DefaultTextStyle.merge(
-                textAlign: TextAlign.end,
-                child: RowValue(state),
-              ),
-            ),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 96),
+        child: DefaultTextStyle.merge(
+          textAlign: TextAlign.end,
+          child: RowValue(source.stateWord),
+        ),
+      ),
       onTap: () => onOpen(source),
     );
   }

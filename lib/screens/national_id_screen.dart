@@ -40,16 +40,13 @@ import '../i18n/i18n.dart';
 /// not theirs, and the whole value of the face photo is that it was taken at
 /// the same time as the card.
 class NationalIdScreen extends StatefulWidget {
-  const NationalIdScreen({super.key, this.api, this.camera, this.percent});
+  const NationalIdScreen({super.key, this.api, this.camera});
 
   final ApiClient? api;
 
   /// Stands in for the phone's camera in a test: the photo asked for in,
   /// its bytes out.
   final Future<Uint8List?> Function(IdShot shot)? camera;
-
-  /// The resident's score now, for "Your score stays at 50% until then".
-  final int? percent;
 
   @override
   State<NationalIdScreen> createState() => _NationalIdScreenState();
@@ -191,9 +188,9 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
         const SizedBox(height: 12),
         Text(
           t(
-            'Take three photos with your camera: both sides of your National '
-            "ID card, then your face. An admin checks them, and the card's QR "
-            "code on PSA's PhilSys Check.",
+            "Take three photos: both sides of your National ID card, then "
+            "your face. An admin checks them, and the card's QR code on PSA's "
+            "PhilSys Check.",
           ),
           style: context.type.body,
         ),
@@ -218,12 +215,7 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
           leading: const IconPlate(AppIcons.schedule),
         ),
         const SizedBox(height: 16),
-        InlineAlert(
-          body: t(
-            'Verification never blocks a report. It only tells responders '
-            'how much weight to give yours.',
-          ),
-        ),
+        InlineAlert(body: t('You can report fires without it.')),
       ],
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,10 +251,7 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
                 Text(t('CHECK YOUR PHOTOS'), style: context.type.heading1),
                 const SizedBox(height: 12),
                 Text(
-                  t(
-                    'Each photo shows exactly what was inside the guide. Retake '
-                    'one without losing the others.',
-                  ),
+                  t('You can retake one without losing the others.'),
                   style: context.type.body,
                 ),
                 const SizedBox(height: 20),
@@ -317,7 +306,6 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
 
   /// "21 · Sent for review".
   Widget _sent() {
-    final percent = widget.percent;
     return FootedScroll(
       padding: const EdgeInsets.fromLTRB(24, 66, 24, 28),
       content: [
@@ -326,18 +314,10 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
         Text(t('SENT FOR REVIEW'), style: context.type.heading1),
         const SizedBox(height: 12),
         Text(
-          percent == null
-              ? t(
-                  "An admin checks your ID and your selfie, with the QR code on "
-                  "PSA's PhilSys Check. You'll get a notification when it's "
-                  'done. Your score stays as it is until then.',
-                )
-              : t(
-                  "An admin checks your ID and your selfie, with the QR code on "
-                  "PSA's PhilSys Check. You'll get a notification when it's "
-                  'done. Your score stays at {n}% until then.',
-                  {'n': percent},
-                ),
+          t(
+            "An admin checks them, with the QR code on PSA's PhilSys Check. "
+            "We'll notify you when it's done.",
+          ),
           style: context.type.body,
         ),
         const SizedBox(height: 32),
@@ -359,9 +339,7 @@ class _NationalIdScreenState extends State<NationalIdScreen> {
           detail: t('Waiting for an admin'),
         ),
         const SizedBox(height: 16),
-        InlineAlert(
-          body: t('Verification never blocks a report. Send one any time.'),
-        ),
+        InlineAlert(body: t('You can still send reports.')),
       ],
       footer: AppButton(
         t('Back to profile'),

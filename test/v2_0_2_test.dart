@@ -83,8 +83,7 @@ void main() {
         'source_type': 'hydrant',
         'source_id': 'h74',
         'name': 'H-074 · Sample Avenue',
-        'before_pct': 80,
-        'after_pct': 20,
+        'worked': true,
         'recorded_by': 'J. Pineda',
         'recorded_at': tonight(22, 2),
       },
@@ -295,9 +294,9 @@ void main() {
       await tapIn(tester, byKey('smoke-grey_white'));
       await tapIn(tester, byKey('smoke-thick_black'));
       await tapIn(tester, byKey('sign-electrical_arcing'));
-      // The level a unit recorded at the fire, and who did.
+      // What a unit said of it at the fire, and who did.
       await bring(tester, find.text('H-074 · Sample Avenue'));
-      expect(find.text('80% → 20%'), findsOneWidget);
+      expect(find.text('Worked'), findsOneWidget);
       expect(find.text('Updated by J. Pineda 10:02 PM'), findsOneWidget);
       // Who came is ticked; who never arrived is there to tick.
       await bring(tester, find.text('Example BFP Station — 2 units'));
@@ -312,8 +311,7 @@ void main() {
           'source_type': 'hydrant',
           'source_id': 'h74',
           'name': 'H-074 · Sample Avenue',
-          'before_pct': 80,
-          'after_pct': 20,
+          'worked': true,
           'recorded_by': 'J. Pineda',
           'recorded_at': tonight(22, 2),
         },
@@ -334,16 +332,16 @@ void main() {
       expect(find.byType(ReportSentScreen), findsOneWidget);
     });
 
-    testWidgets('a level can be put right, left unknown, or taken off', (
+    testWidgets('whether it worked can be put right, or it is taken off', (
       tester,
     ) async {
       await pump(tester, form());
       await tapIn(tester, find.text('H-074 · Sample Avenue'));
-      // Before is not known after all.
-      await tapSheet(tester, find.text('Not known').first);
+      expect(find.text('Did it work?'), findsOneWidget);
+      await tapSheet(tester, find.text('Did not work'));
       await tapSheet(tester, byKey('water-used-save'));
       await bring(tester, find.text('H-074 · Sample Avenue'));
-      expect(find.text('20% left'), findsOneWidget);
+      expect(find.text('Did not work'), findsOneWidget);
       expect(find.textContaining('Updated by you'), findsOneWidget);
 
       await tapIn(tester, find.text('H-074 · Sample Avenue'));

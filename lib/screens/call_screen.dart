@@ -95,17 +95,12 @@ class _CallScreenState extends State<CallScreen> {
     if (!_cityView) return null;
     final city = _city;
     if (city == null) {
-      return t(
-        'Choose your city to see its own rescue, fire and police lines. '
-        '911 works anywhere.',
-      );
+      return t('Choose your city to see its own lines. 911 works anywhere.');
     }
     if (cityHotlines(city).isEmpty) {
-      return t(
-        'No verified lines for {city} yet, so none are listed. 911 works '
-        'anywhere in Metro Manila.',
-        {'city': city.label},
-      );
+      return t('No verified lines for {city} yet. 911 works anywhere.', {
+        'city': city.label,
+      });
     }
     return t('From the city government website, checked December 2026.');
   }
@@ -165,9 +160,7 @@ class _CallScreenState extends State<CallScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
               child: Text(
-                t(
-                  'Tap to dial. These work without data and without signing in.',
-                ),
+                t('Tap to dial. No data or sign-in needed.'),
                 style: context.type.body.copyWith(color: context.pal.textSoft),
               ),
             ),

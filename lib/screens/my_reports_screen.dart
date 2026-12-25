@@ -280,10 +280,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           if (reports.isEmpty)
             EmptyState(
               title: t('Nothing sent yet'),
-              body: t(
-                'Reports you send appear here with what came of them — '
-                'who was sent, and when it was resolved.',
-              ),
+              body: t('Reports you send appear here.'),
             )
           else
             for (final MapEntry(key: label, value: group)
@@ -313,9 +310,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               Expanded(
                 child: Text(
                   t(
-                    'Other citizens never see your name or your photos — '
-                    'only the responders and barangay staff handling the '
-                    'incident do.',
+                    'Only the responders and barangay staff on the incident '
+                    'see your name and photos.',
                   ),
                   style: context.type.caption.copyWith(
                     color: context.pal.muted,
@@ -488,8 +484,8 @@ class _ReportCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       t(
-                        'Being double-checked — the photo and your phone '
-                        'disagreed on where it was taken.',
+                        'Being checked: the photo and your phone show '
+                        'different places.',
                       ),
                       style: context.type.caption,
                     ),

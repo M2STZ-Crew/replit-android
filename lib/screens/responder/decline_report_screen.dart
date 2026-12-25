@@ -235,10 +235,7 @@ class _DeclineReportScreenState extends State<DeclineReportScreen> {
                         ? t('Two things are missing')
                         : t('One thing is missing'),
                     body: missing == 2
-                        ? t(
-                            'Pick a category and say what you found, then '
-                            'send the report.',
-                          )
+                        ? t('Pick a category and say what you found.')
                         : noCategory
                         ? t('Pick a category, then send the report.')
                         : t('Say what you found, then send the report.'),

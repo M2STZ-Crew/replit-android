@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/field_ops.dart' show CiarStatusCard;
+import '../../widgets/rate_replit.dart';
 import '../coordinator/coordinator_shell.dart';
 import 'incident_record_screen.dart';
 
@@ -63,8 +64,10 @@ class _ReportSentScreenState extends State<ReportSentScreen> {
     super.dispose();
   }
 
-  void _backToQueue() {
+  Future<void> _backToQueue() async {
     final nav = Navigator.of(context);
+    if (!CoordinatorShell.fireWaiting) await RateRepLiT.ask(context);
+    if (!nav.mounted) return;
     if (!CoordinatorShell.showQueue(nav)) {
       nav.popUntil((route) => route.isFirst);
     }
@@ -243,21 +246,17 @@ class _ReportSentScreenState extends State<ReportSentScreen> {
 
   String _note(Ciar ciar) {
     if (ciar.noAiKey) {
-      return t(
-        'If something in your report is wrong, tell your Admin — they add a '
-        'correction to the audit log.',
-      );
+      return t('Something wrong in your report? Tell your Admin.');
     }
     if (ciar.state == CiarState.failed) {
       return t(
-        'You don’t need to send the report again. RepLiT tries again by '
-        'itself every ten minutes, and your Admin can follow it up with the '
-        'reference number.',
+        'You don’t need to send it again. RepLiT tries again every ten '
+        'minutes.',
       );
     }
     return t(
-      'The CIAR is written once and never edited. If something in your report '
-      'is wrong, tell your Admin — they add a correction to the audit log.',
+      'The CIAR is never edited. Something wrong in your report? Tell your '
+      'Admin.',
     );
   }
 }

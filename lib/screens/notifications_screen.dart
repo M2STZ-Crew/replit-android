@@ -257,10 +257,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return EmptyState(
         icon: AppIcons.notifications,
         title: t('No alerts yet'),
-        body: t(
-          'If something is reported near you, an alert appears here so you '
-          'can confirm or dismiss it.',
-        ),
+        body: t('Alerts near you appear here.'),
       );
     }
     return RefreshIndicator(

@@ -69,10 +69,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       await _api.changePassword(current: current, next: next);
       if (!mounted) return;
       ScaffoldMessenger.of(context).toast(
-        t(
-          'Password changed. Other phones and browsers are signed out; '
-          'this one stays signed in.',
-        ),
+        t('Password changed. Your other phones and browsers are signed out.'),
         ToastTone.success,
       );
       Navigator.of(context).pop(true);
@@ -144,10 +141,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             Text(t('CHANGE PASSWORD'), style: context.type.display),
             const SizedBox(height: 8),
             Text(
-              t(
-                'Changing it signs you out of RepLiT on your other phones and '
-                'browsers. This phone stays signed in.',
-              ),
+              t('This signs you out on your other phones and browsers.'),
               style: context.type.body,
             ),
             const SizedBox(height: 32),

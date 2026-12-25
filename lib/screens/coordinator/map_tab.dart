@@ -19,10 +19,11 @@ import '../../widgets/map_glass.dart';
 import '../../widgets/map_marker.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_layers_sheet.dart';
+import '../../widgets/map_notes.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/ops_layers.dart';
+import '../../widgets/place_sheet.dart';
 import '../../widgets/sheet_grip.dart';
-import '../../widgets/shelter_sheet.dart';
 import '../../widgets/water_source_sheet.dart';
 import '../../widgets/you_are_here.dart';
 import '../../widgets/skeleton.dart' show ListLoadError;
@@ -43,8 +44,8 @@ import '../../widgets/toast.dart';
 /// With a water layer on, the sheet also lists the water within 1 km
 /// ([WaterResources]); with Fires off it lists only that (COO-19). A water
 /// source opens its sheet when tapped (v1.12.55): directions for everyone,
-/// and for Fire Volunteer and BFP coordinators its status, edits and
-/// switching it off. They also add one.
+/// and for Fire Volunteer and BFP coordinators a check, edits and switching it
+/// off. They also add one. Shelters, stations and hospitals open theirs.
 class MapTab extends StatefulWidget {
   const MapTab({super.key, required this.feed, required this.shell});
 
@@ -64,6 +65,7 @@ const double _sheetMax = 0.8;
 class _MapTabState extends State<MapTab> {
   late final MapFollow _follow = MapFollow()..makeRoom = _makeRoom;
   final ValueNotifier<double> _cover = ValueNotifier(0);
+  final MapNotes _notes = MapNotes();
 
   /// Center (v1.12.62): a drawer pulled up over most of the map comes back
   /// to where it opens first, so there is room to show where you are.
@@ -86,40 +88,9 @@ class _MapTabState extends State<MapTab> {
   final DraggableScrollableController _sheetSize =
       DraggableScrollableController();
 
-  /// The staff layers in the design's chip order: Areas, then what a crew
-  /// fights a fire with, then the rest.
-  late final List<OpsLayer> _layers = [
-    for (final key in _order)
-      ...opsLayers(widget.feed.api).where((l) => l.key == key),
-  ];
+  late final List<OpsLayer> _layers = opsLayers(widget.feed.api);
 
-  static const _order = [
-    'incidents',
-    'hydrants',
-    'evac',
-    'water',
-    'cisterns',
-    'risk',
-    kFireRiskLayer,
-    kBarangaysLayer,
-    'fire',
-    'police',
-  ];
-
-  /// The chip's word: short, as over a map it must be.
-  static String _chipLabel(OpsLayer layer) => switch (layer.key) {
-    'incidents' => t('Fires'),
-    'hydrants' => t('Hydrants'),
-    'evac' => t('Shelters'),
-    'water' => t('Water'),
-    'risk' => t('Risk zones'),
-    kFireRiskLayer => t('High fire risk'),
-    kBarangaysLayer => t('Barangays'),
-    'fire' => t('Fire stations'),
-    'police' => t('Police'),
-    _ => t(layer.label),
-  };
-  final Set<String> _on = {'incidents', 'hydrants', 'evac', kFireRiskLayer};
+  final Set<String> _on = {'incidents', 'hydrants', 'evac', kRiskLayer};
 
   /// The barangay layer's polygons (v1.12.57), read once either chip is on.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -189,6 +160,7 @@ class _MapTabState extends State<MapTab> {
   void dispose() {
     _follow.dispose();
     _cover.dispose();
+    _notes.dispose();
     _centre.dispose();
     _mapController.dispose();
     _sheetSize.dispose();
@@ -218,47 +190,39 @@ class _MapTabState extends State<MapTab> {
       if (!_on.remove(layer.key)) _on.add(layer.key);
     });
     if (_on.contains(layer.key)) _fetch(layer);
-    if (_on.contains(kFireRiskLayer) || _on.contains(kBarangaysLayer)) {
+    if (_on.contains(kRiskLayer) || _on.contains(kBarangaysLayer)) {
       unawaited(_loadBarangays());
     }
   }
 
-  /// A water source's or shelter's sheet, on a tap (v1.12.55, v1.12.56);
-  /// risk zones and stations open nothing.
+  /// What a tap opens: a water source's, shelter's, station's or hospital's
+  /// sheet; nothing for a risk zone.
   VoidCallback? _tapFor(OpsLayer layer, OpsPoint p) {
-    final kind = WaterKind.ofLayer(layer.key);
     final row = p.row;
-    if (layer.key == 'evac' && row != null) {
-      return () => openStaffShelter(context, row);
-    }
-    final source = kind == null || row == null
-        ? null
-        : WaterSource.from(kind, row);
-    if (source == null) return null;
-    return () => _openWater(layer, source);
+    if (row == null || layer.key == kRiskLayer) return null;
+    final source = layer.sourceOf(p);
+    return source == null
+        ? () => openPlace(context, layer.kindOf(p), row)
+        : () => _openWater(layer, source);
   }
 
   Future<void> _openWater(OpsLayer layer, WaterSource source) async {
-    final changed = await openWaterSource(
+    final checked = await openWaterSource(
       context,
       source: source,
       powers: _powers,
       api: widget.feed.api,
     );
-    if (changed) await _reload(layer);
-  }
-
-  /// Reads a layer again, keeping what is drawn until the new points come:
-  /// a status just saved shows at once.
-  Future<void> _reload(OpsLayer layer) async {
-    final load = layer.load;
-    if (load == null) return;
-    try {
-      final points = await load();
-      if (mounted) setState(() => _cache[layer.key] = points);
-    } catch (_) {
-      // What was drawn stays.
-    }
+    if (checked == null || !mounted) return;
+    // What the check found shows at once.
+    setState(() {
+      _cache[layer.key] = [
+        for (final p in _cache[layer.key] ?? const <OpsPoint>[])
+          p.row?['id'] == source.id
+              ? OpsPoint(p.point, name: p.name, row: checked)
+              : p,
+      ];
+    });
   }
 
   /// The water layers that are on.
@@ -270,9 +234,7 @@ class _MapTabState extends State<MapTab> {
   /// What the given layers hold.
   List<WaterSource> _sourcesOf(Iterable<OpsLayer> layers) => [
     for (final l in layers)
-      if (WaterKind.ofLayer(l.key) case final kind?)
-        for (final p in _cache[l.key] ?? const <OpsPoint>[])
-          if (p.row case final row?) ?WaterSource.from(kind, row),
+      for (final p in _cache[l.key] ?? const <OpsPoint>[]) ?l.sourceOf(p),
   ];
 
   Future<void> _addWater() async {
@@ -324,6 +286,11 @@ class _MapTabState extends State<MapTab> {
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     child: _teamCard(areas),
                   ),
+                  // Clear of the map's buttons on the right.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 86, 0),
+                    child: MapNotesView(_notes),
+                  ),
                 ],
               ),
             ),
@@ -344,11 +311,11 @@ class _MapTabState extends State<MapTab> {
   Widget _map(List<AreaView> areas) {
     final pal = context.pal;
     // The layers' points, drawn from street level in (v1.12.50).
-    final layerMarkers = <Marker>[
+    final places = [
       for (final layer in _layers)
-        if (layer.key != 'incidents' && _on.contains(layer.key))
+        if (_on.contains(layer.key))
           for (final p in _cache[layer.key] ?? const <OpsPoint>[])
-            opsMarker(pal, layer, p, onTap: _tapFor(layer, p)),
+            opsMarker(layer, p, onTap: _tapFor(layer, p)),
     ];
     final markers = <Marker>[
       if (_on.contains('incidents'))
@@ -379,12 +346,12 @@ class _MapTabState extends State<MapTab> {
       ),
       children: [
         MapTiles.layer(light: pal.isLight),
-        // Risk zones in red, as on the resident's map; the marker is the
+        // Risk zones in red, as on the citizen's map; the marker is the
         // zone's handle.
-        if (_on.contains('risk'))
+        if (_on.contains(kRiskLayer))
           PolygonLayer(
             polygons: [
-              for (final p in _cache['risk'] ?? const <OpsPoint>[])
+              for (final p in _cache[kRiskLayer] ?? const <OpsPoint>[])
                 ...MapAreas.riskZone(pal, p.area),
             ],
           ),
@@ -402,13 +369,14 @@ class _MapTabState extends State<MapTab> {
           ),
         if (_on.contains('incidents'))
           FireRipple(centres: [for (final a in areas) ?a.centre]),
-        if (_on.contains(kBarangaysLayer) || _on.contains(kFireRiskLayer))
+        if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))
           BarangayLayer(
             shapes: _shapes(pal),
             outlines: _on.contains(kBarangaysLayer),
-            risk: _on.contains(kFireRiskLayer),
+            risk: _on.contains(kRiskLayer),
+            notes: _notes,
           ),
-        ZoomGatedMarkers(markers: layerMarkers),
+        ZoomGatedMarkers(places: places, notes: _notes),
         MarkerLayer(rotate: true, markers: markers),
         YouAreHereLayer(follow: _follow, cover: _cover),
         MapLocationButtons(
@@ -427,11 +395,7 @@ class _MapTabState extends State<MapTab> {
             MapLayersButton(
               layers: [
                 for (final l in _layers)
-                  (
-                    key: l.key,
-                    label: _chipLabel(l),
-                    glyph: l.kind?.glyph ?? AppIcons.fireTruck,
-                  ),
+                  (key: l.key, label: t(l.label), glyph: l.kind.glyph),
               ],
               isOn: _on.contains,
               onToggle: (key) =>
@@ -453,8 +417,8 @@ class _MapTabState extends State<MapTab> {
       itemBuilder: (_, i) {
         final layer = _layers[i];
         return MapLayerChip(
-          label: _chipLabel(layer),
-          tone: layer.colour(context.pal),
+          label: t(layer.label),
+          tone: layer.kind.tone(context.pal),
           on: _on.contains(layer.key),
           onTap: () => _toggle(layer),
         );
@@ -547,9 +511,7 @@ class _MapTabState extends State<MapTab> {
         ListLoadError(onRetry: feed.load)
       else if (areas.isEmpty)
         Text(
-          feed.loaded
-              ? t('Nothing is running. New incidents appear here and on the map.')
-              : t('Loading…'),
+          feed.loaded ? t('New incidents show here.') : t('Loading…'),
           style: context.type.bodySm,
         ),
       for (final (i, a) in areas.indexed) ...[

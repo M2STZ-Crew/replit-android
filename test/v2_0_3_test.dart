@@ -311,10 +311,7 @@ void main() {
     void expectNoFire() {
       expect(find.text('REPORT CLOSED'), findsOneWidget);
       expect(find.text('NO EMERGENCY FOUND'), findsOneWidget);
-      expect(
-        find.textContaining('checked the place and found no fire'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Responders found no fire'), findsOneWidget);
       expect(find.text('No fire found'), findsOneWidget);
       expect(find.text('Responders reached the scene'), findsOneWidget);
       expect(find.text('NOT CONFIRMED'), findsNothing);
@@ -399,7 +396,7 @@ void main() {
     testWidgets("the Area's own page", (tester) async {
       await pump(tester, AreaDetailScreen(areaId: 'a1', api: api()));
       expect(
-        find.text('No emergency found. Responders checked and closed it.'),
+        find.text('Responders checked it and found no emergency.'),
         findsOneWidget,
       );
       expect(find.textContaining('could not be confirmed'), findsNothing);

@@ -175,7 +175,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '09171234567');
     await tap(tester, 'SEND CODE');
     expect(
-      find.text('We cannot send texts right now. Please try again later.'),
+      find.text('We cannot send texts right now. Try again later.'),
       findsOneWidget,
     );
     expect(find.textContaining('SEMAPHORE'), findsNothing);

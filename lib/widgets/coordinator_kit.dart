@@ -1822,7 +1822,7 @@ class ProgressStep extends StatelessWidget {
 
 /// What a staff member may do (06 · C15b, 07 · R14): what they can, and what
 /// they cannot, each with who or what decides. The server enforces every
-/// line; the screen only mirrors it, so it never promises more.
+/// line; the screen only mirrors it.
 class CapabilitiesScreen extends StatelessWidget {
   const CapabilitiesScreen({
     super.key,
@@ -1847,9 +1847,6 @@ class CapabilitiesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final gap = coordinator ? 12.0 : 8.0;
-    final note = t(
-      'The server enforces these rules. This screen only mirrors them.',
-    );
     Widget row((String, String) item, {required bool allowed}) => Padding(
       padding: EdgeInsets.only(bottom: gap),
       child: ListRow(
@@ -1866,11 +1863,7 @@ class CapabilitiesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DetailHeader(
-              eyebrow: eyebrow,
-              title: t('What you can do'),
-              subtitle: coordinator ? note : null,
-            ),
+            DetailHeader(eyebrow: eyebrow, title: t('What you can do')),
             Expanded(
               child: ScrollFade(
                 child: ListView(
@@ -1887,11 +1880,6 @@ class CapabilitiesScreen extends StatelessWidget {
                     SectionHeader(t("You can't")),
                     SizedBox(height: gap),
                     for (final c in cannot) row(c, allowed: false),
-                    if (!coordinator)
-                      Text(
-                        note,
-                        style: AppText.detail.copyWith(color: pal.label),
-                      ),
                   ],
                 ),
               ),

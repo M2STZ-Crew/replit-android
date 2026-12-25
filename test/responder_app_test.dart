@@ -80,6 +80,8 @@ void main() {
   };
 
   late List<String> posted;
+  late List<Map<String, dynamic>> hydrants;
+  late List<Map<String, dynamic>> shelters;
   late Map<String, Map<String, dynamic>> incidents;
   late List<Map<String, dynamic>> dispatches;
 
@@ -96,6 +98,8 @@ void main() {
   });
 
   setUp(() {
+    hydrants = [];
+    shelters = [];
     SharedPreferences.setMockInitialValues({});
     GeolocatorPlatform.instance = _QuietGeo();
     PlaceNames.clear();
@@ -173,6 +177,8 @@ void main() {
       if (path.startsWith('/incidents/')) {
         return json(incidents[path.split('/')[2]] ?? {});
       }
+      if (path == '/map/hydrants') return json(hydrants);
+      if (path == '/map/evacuation-sites') return json(shelters);
       return json([]);
     }),
   );
@@ -287,7 +293,7 @@ void main() {
       await shell(tester);
       expect(find.text('NO INCIDENT NEEDS TANKER 1'), findsOneWidget);
       expect(
-        find.textContaining('When an incident asks for Fire Volunteer'),
+        find.textContaining('Incidents that ask for Fire Volunteer'),
         findsOneWidget,
       );
       expect(find.text('REVIEW'), findsNothing);
@@ -314,7 +320,7 @@ void main() {
       expect(find.text('Go to Area 1.2?'), findsOneWidget);
       expect(find.textContaining('You go as Tanker 1'), findsOneWidget);
       expect(
-        find.textContaining('This incident is still Reported'),
+        find.textContaining('Going verifies this incident'),
         findsOneWidget,
       );
       await tester.tap(find.text('I AM GOING').last);
@@ -568,6 +574,54 @@ void main() {
       await shell(tester);
       await tab(tester, 'Map');
       expect(find.text('WITHIN 500 M'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('around you: no hydrant that a check found not working, and a '
+        'court without a roof says so', (tester) async {
+      Map<String, dynamic> hydrant(String code, String status, double north) =>
+          {
+            'id': code,
+            'code': code,
+            'latitude': 14.5378 + north / 111195,
+            'longitude': 121.0014,
+            'effective_status': status,
+            'verified': status != 'unknown',
+            'ground_truth_at': status == 'unknown' ? null : ago(60),
+          };
+      hydrants = [
+        hydrant('H-1', 'non_operational', 40),
+        hydrant('H-2', 'operational', 80),
+        hydrant('H-3', 'unknown', 120),
+      ];
+      shelters = [
+        {
+          'id': 's1',
+          'name': null,
+          'latitude': 14.5378 + 200 / 111195,
+          'longitude': 121.0014,
+          'is_active': true,
+          'has_roof': false,
+        },
+      ];
+      LivePosition.instance.offer(const LatLng(14.5378, 121.0014));
+      await shell(tester);
+      await tab(tester, 'Map');
+      await settle(tester);
+      expect(find.text('40 m', skipOffstage: false), findsNothing);
+      expect(find.text('80 m', skipOffstage: false), findsOneWidget);
+      expect(
+        find.textContaining('Functional', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Unverified', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('No roof', skipOffstage: false),
+        findsOneWidget,
+      );
       await done(tester);
     });
   });
