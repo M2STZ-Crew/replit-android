@@ -148,7 +148,10 @@ class _NavBarShellState extends State<NavBarShell>
   static final List<_NavBarShellState> _bars = [];
 
   final SlidePill _pill = SlidePill();
-  late final Ticker _ticker = createTicker(_tick);
+
+  /// Made in [initState], not on first use: on a page whose pill never moved
+  /// that would be in [dispose], where Flutter allows no new one.
+  late final Ticker _ticker;
   Duration _ticked = Duration.zero;
 
   /// The pill is on its way, rather than at rest on the selected tab.
@@ -191,6 +194,7 @@ class _NavBarShellState extends State<NavBarShell>
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_tick);
     final before = _bars.lastOrNull;
     if (before != null && before.mounted) {
       final at = before._moves ? before._pill.x : before._place;
