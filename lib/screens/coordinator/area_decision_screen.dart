@@ -175,6 +175,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     );
     if (choice == null || !mounted) return;
     setState(() => _busy = true);
+    var leaving = false;
     try {
       if (!alreadyAccepted) {
         await _api.verifyIncident(widget.areaId);
@@ -193,6 +194,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
             ToastTone.success,
           );
         }
+        leaving = true;
         _goLive(route: true);
         return;
       }
@@ -204,7 +206,9 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     } catch (_) {
       if (mounted) _toast(t('Could not accept. Check your connection.'));
     } finally {
-      if (mounted) {
+      // While the page slides away its buttons stay busy, rather than looking
+      // ready to press again.
+      if (mounted && !leaving) {
         setState(() => _busy = false);
         await _load();
       }

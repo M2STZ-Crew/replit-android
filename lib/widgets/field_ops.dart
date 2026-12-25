@@ -1399,9 +1399,8 @@ class CiarStatusCard extends StatelessWidget {
       ),
       CiarState.ready => (
         t('CIAR attached'),
-        t('Locked {value}. Every agency on this incident can read it.', {
-          'value': lockedAt ?? '',
-        }),
+        // Who can read it is said in the step above it (COO-14).
+        t('Locked {time} · read only', {'time': lockedAt ?? ''}),
       ),
     };
     return Semantics(
