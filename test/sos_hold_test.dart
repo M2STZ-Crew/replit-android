@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,8 @@ import 'package:replit/screens/home_screen.dart';
 import 'package:replit/sound/hold_tone.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/sos_beat.dart';
+
+import 'hold.dart';
 
 /// v2.0.9, 25 Dec 2026: "if they are on the SOS button page the whole circle
 /// SOS button pulse too", and "when the sos button is holding, it has a
@@ -97,6 +100,53 @@ void main() {
     expect(most, closeTo(1.05, 0.004));
   });
 
+  testWidgets('the waves fade out before they reach the words under it', (
+    tester,
+  ) async {
+    await open(tester);
+    final painter = waves(tester);
+    final circle = tester.getRect(find.byKey(const ValueKey('sos-waves')));
+    final words = tester.getRect(find.text('Hold 2 seconds to send'));
+    expect(words.top - circle.bottom, painter.under);
+
+    // Drawn as it is on the page, with 70 px of room around the button.
+    const room = 70;
+    final wide = circle.width.round() + 2 * room;
+    final beat = ValueNotifier(0.0);
+    addTearDown(beat.dispose);
+    var highest = wide, lowest = 0;
+    await tester.runAsync(() async {
+      for (beat.value = 0; beat.value < 1; beat.value += 0.05) {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder)
+          ..translate(room.toDouble(), room.toDouble());
+        SosWaves(
+          beat: beat,
+          color: painter.color,
+          near: painter.near,
+          far: painter.far,
+          under: painter.under,
+        ).paint(canvas, circle.size);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(wide, wide);
+        final pixels = (await image.toByteData())!.buffer.asUint8List();
+        for (var y = 0; y < wide; y++) {
+          for (var x = 0; x < wide; x++) {
+            if (pixels[(y * wide + x) * 4 + 3] < 8) continue;
+            if (y < highest) highest = y;
+            if (y > lowest) lowest = y;
+          }
+        }
+        image.dispose();
+        picture.dispose();
+      }
+    });
+    expect(room - highest, greaterThan(50), reason: 'above, they go far out');
+    final below = lowest - room - circle.height;
+    expect(below, greaterThan(30));
+    expect(below, lessThan(words.top - circle.bottom));
+  });
+
   testWidgets('holding hums and sounds; two seconds open the camera', (
     tester,
   ) async {
@@ -115,6 +165,27 @@ void main() {
     expect(told, ['hum', 'tone start', 'held', 'tone bells']);
     expect(find.byType(CameraCaptureScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a scroll that starts on the dial, on a small phone, is one', (
+    tester,
+  ) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(360, 560);
+    await tester.pump(const Duration(milliseconds: 300));
+    final finger = await scrollFrom(tester, dial(), by: const Offset(0, -80));
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position,
+      isA<ScrollPosition>().having(
+        (p) => p.pixels,
+        'scrolled',
+        greaterThan(40),
+      ),
+    );
+    await finger.up();
+    await run(tester, 2500);
+    expect(find.byType(CameraCaptureScreen), findsNothing);
+    expect(told, ['hum', 'tone start', 'hush', 'tone stop']);
   });
 
   testWidgets('letting go early ends the hum and the tone', (tester) async {

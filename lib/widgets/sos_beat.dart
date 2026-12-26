@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -115,6 +117,7 @@ class SosWaves extends CustomPainter {
     this.near = 0,
     required this.far,
     this.radius,
+    this.under,
     this.still = false,
   }) : super(repaint: beat);
 
@@ -125,6 +128,10 @@ class SosWaves extends CustomPainter {
 
   /// The corners of the button; null when it is round.
   final double? radius;
+
+  /// How far below the button's edge the words begin: the waves fade out
+  /// before they get there. Null when there are none.
+  final double? under;
 
   /// With animations removed: one ring, a little outside the button.
   final bool still;
@@ -138,11 +145,21 @@ class SosWaves extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final words = under == null ? null : size.height + under!;
     void ring(double out, double strength, double width) {
+      final ink = color.withValues(alpha: strength);
       final pen = Paint()
-        ..color = color.withValues(alpha: strength)
         ..style = PaintingStyle.stroke
         ..strokeWidth = width;
+      if (words == null) {
+        pen.color = ink;
+      } else {
+        pen.shader = ui.Gradient.linear(
+          Offset(0, words - 20),
+          Offset(0, words - 2),
+          [ink, color.withValues(alpha: 0)],
+        );
+      }
       final edge = (Offset.zero & size).inflate(out);
       final corners = radius;
       if (corners == null) {
@@ -169,5 +186,6 @@ class SosWaves extends CustomPainter {
       old.near != near ||
       old.far != far ||
       old.radius != radius ||
+      old.under != under ||
       old.still != still;
 }

@@ -89,7 +89,9 @@ class _SosReportScreenState extends State<SosReportScreen> {
     'barangay': false,
   };
 
-  late List<int> _photo = widget.photoBytes;
+  /// One list for as long as the photo is the same: with a new one at each
+  /// change of the page, the picture blinked.
+  late Uint8List _photo = Uint8List.fromList(widget.photoBytes);
   late String? _address = widget.address;
 
   bool _submitting = false;
@@ -181,7 +183,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     );
     if (shot == null || !mounted) return;
     setState(() {
-      _photo = shot.bytes;
+      _photo = Uint8List.fromList(shot.bytes);
       _address = shot.address ?? _address;
     });
   }
@@ -645,7 +647,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
             fit: StackFit.expand,
             children: [
               if (has) ...[
-                Image.memory(Uint8List.fromList(_photo), fit: BoxFit.cover),
+                Image.memory(_photo, fit: BoxFit.cover, gaplessPlayback: true),
                 // Keeps the chip legible over a bright photo.
                 const DecoratedBox(
                   decoration: BoxDecoration(

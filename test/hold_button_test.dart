@@ -195,6 +195,74 @@ void main() {
     expect(find.text('HOLD FOR 1 SECOND'), findsNothing);
   });
 
+  // Found on an emulator on 26 Dec 2026: v2.0.9 marked a practice fire out when
+  // the page was scrolled from the button.
+  for (final stays in [false, true]) {
+    testWidgets('on a phone too, the finger ${stays ? 'staying' : 'lifted'}', (
+      tester,
+    ) async {
+      final list = ScrollController();
+      addTearDown(list.dispose);
+      await tester.pumpWidget(
+        page(
+          ListView(
+            controller: list,
+            children: [
+              const SizedBox(height: 300),
+              button(),
+              const SizedBox(height: 900),
+            ],
+          ),
+        ),
+      );
+      final finger = await scrollFrom(tester, it, by: const Offset(0, -100));
+      expect(list.offset, greaterThan(50));
+      if (!stays) await finger.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(filled(tester), 0);
+      await tester.pump(const Duration(seconds: 2));
+      if (stays) await finger.up();
+      await tester.pumpAndSettle();
+      expect(held, 0);
+      expect(felt, isNot(contains('held')));
+      expect(find.text('HOLD FOR 1 SECOND'), findsNothing);
+
+      // And it still works.
+      await tester.ensureVisible(it);
+      await tester.pumpAndSettle();
+      await holdOn(tester, it);
+      expect(held, 1);
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('a second finger neither ends the hold nor keeps it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(page(button()));
+    final at = tester.getCenter(it);
+    var thumb = await tester.startGesture(at);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    var other = await tester.startGesture(at + const Offset(40, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await other.up();
+    await tester.pump(const Duration(milliseconds: 620));
+    expect(held, 1);
+    await thumb.up();
+    await tester.pumpAndSettle(const Duration(milliseconds: 700));
+
+    thumb = await tester.startGesture(at);
+    await tester.pump(const Duration(milliseconds: 200));
+    other = await tester.startGesture(at + const Offset(40, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await thumb.up();
+    await tester.pump(const Duration(seconds: 2));
+    await other.up();
+    await tester.pumpAndSettle(const Duration(milliseconds: 700));
+    expect(held, 1);
+  });
+
   testWidgets('taken away by the phone, or by the page: nothing', (
     tester,
   ) async {

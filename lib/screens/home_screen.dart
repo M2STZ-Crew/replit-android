@@ -389,6 +389,7 @@ class _HomeScreenState extends State<HomeScreen>
               color: context.pal.accent,
               near: 18,
               far: 62,
+              under: 44,
               still: Motion.of(context).reduced,
             ),
           ),
@@ -425,20 +426,13 @@ class _HomeScreenState extends State<HomeScreen>
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // On the ground colour: the beat's waves pass behind the words.
-            ColoredBox(
-              color: context.pal.background,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: AppText.caption.copyWith(
-                    fontSize: 12,
-                    height: 15 / 12,
-                    color: context.pal.accent,
-                  ),
-                ),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(
+                fontSize: 12,
+                height: 15 / 12,
+                color: context.pal.accent,
               ),
             ),
             const SizedBox(height: 8),

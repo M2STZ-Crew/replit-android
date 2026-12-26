@@ -230,6 +230,22 @@ void main() {
       });
     }
 
+    testWidgets('the photo does not blink when the page changes', (
+      tester,
+    ) async {
+      await pump(tester, SosReportScreen(photoBytes: kPixel));
+      Image photo() => tester.widget<Image>(
+        find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+      );
+      final before = photo();
+      expect(before.gaplessPlayback, isTrue);
+      await tester.tap(find.text('MEDICAL'));
+      await tester.pump();
+      expect(identical(photo(), before), isFalse, reason: 'built again');
+      // Not the same picture to Flutter: it would be read anew, on black.
+      expect(photo().image, before.image);
+    });
+
     testWidgets('Fire is locked in: a tap cannot untick it, and it is sent', (
       tester,
     ) async {

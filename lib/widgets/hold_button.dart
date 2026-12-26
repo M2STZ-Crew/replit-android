@@ -48,51 +48,79 @@ class HoldArea extends StatefulWidget {
 }
 
 class _HoldAreaState extends State<HoldArea> {
-  bool _down = false;
-  bool _lifted = false;
+  /// The finger that holds it.
+  int? _finger;
 
   bool _over(Offset at) =>
       (Offset.zero & context.size!).inflate(HoldArea.slack).contains(at);
 
-  void _end() {
-    if (!_down) return;
-    _down = false;
-    widget.onGone(_lifted);
+  void _end({bool lifted = false}) {
+    if (_finger == null) return;
+    _finger = null;
+    widget.onGone(lifted);
+  }
+
+  @override
+  void dispose() {
+    // The page went; the finger may lift later.
+    _finger = null;
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => _lifted = false,
-    onPointerUp: (_) => _lifted = true,
+    // Whatever became of the touch: no finger on the glass is no hold.
+    onPointerUp: (up) {
+      if (up.pointer == _finger) _end(lifted: true);
+    },
+    onPointerCancel: (cancel) {
+      if (cancel.pointer == _finger) _end();
+    },
     child: RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       gestures: {
         if (widget.onDown != null)
-          LongPressGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-                () => LongPressGestureRecognizer(
-                  duration: HoldArea.rests,
-                  debugOwner: this,
-                ),
+          _HoldRecognizer:
+              GestureRecognizerFactoryWithHandlers<_HoldRecognizer>(
+                () =>
+                    _HoldRecognizer(duration: HoldArea.rests, debugOwner: this),
                 (touch) => touch
                   ..onLongPressDown = (_) {
-                    _down = true;
+                    _finger = touch.primaryPointer;
                     widget.onDown?.call();
                   }
                   ..onLongPressStart = (_) {
-                    if (_down) widget.onRest?.call();
+                    if (_finger != null) widget.onRest?.call();
                   }
                   ..onLongPressMoveUpdate = (move) {
                     if (!_over(move.localPosition)) _end();
                   }
                   ..onLongPressEnd = ((_) => _end())
-                  ..onLongPressCancel = _end,
+                  ..onLongPressCancel = _end
+                  ..onLost = _end,
               ),
       },
       child: widget.child,
     ),
   );
+}
+
+/// A long press that also says when a scroll took the touch over. Flutter's
+/// own keeps that to itself: in v2.0.9 a hold ran on without its finger, and
+/// scrolling from the button marked a fire out.
+class _HoldRecognizer extends LongPressGestureRecognizer {
+  _HoldRecognizer({super.duration, super.debugOwner});
+
+  VoidCallback? onLost;
+
+  @override
+  void rejectGesture(int pointer) {
+    super.rejectGesture(pointer);
+    if (pointer == primaryPointer && onLost != null) {
+      invokeCallback<void>('onLost', onLost!);
+    }
+  }
 }
 
 /// A button that does its work once it was held for a second, in place of a

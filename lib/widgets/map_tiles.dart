@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'app_icon.dart';
 import 'app_icons.dart';
 import 'map_flight.dart';
+import 'map_images.dart';
 
 /// The one place the app decides what a map is made of.
 ///
@@ -70,6 +71,8 @@ class MapTiles {
     // Both providers' terms require a real identifying agent.
     userAgentPackageName: 'com.m2stz.replit',
     maxNativeZoom: 19,
+    // The same few connections for every map (v2.0.10).
+    tileProvider: MapImages.shared,
     // A map that flies loads where it lands, not all of the way (v2.0.9).
     tileUpdateTransformer: MapFlight.tiles,
   );
