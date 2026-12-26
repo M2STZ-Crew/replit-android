@@ -35,6 +35,7 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/app_map.dart';
 import '../widgets/toast.dart';
 import '../widgets/whole_words.dart';
 
@@ -713,20 +714,16 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     final centre = _centre;
     final status = _status;
     final units = _units;
-    return FlutterMap(
-      mapController: _camera,
-      options: MapOptions(
-        // Over the sheet, close enough to tell the fire from where it was
-        // reported (Figma CIT-09), as on the incident's own page.
-        initialCameraFit: _inView([?centre, _from], maxZoom: 17.2),
-        onMapReady: () {
-          _mapReady = true;
-          _frameOnce();
-        },
-        backgroundColor: context.pal.background,
-        interactionOptions: kMapGestures,
-        onMapEvent: _follow.onMapEvent,
-      ),
+    return AppMap(
+      controller: _camera,
+      // Over the sheet, close enough to tell the fire from where it was
+      // reported (Figma CIT-09), as on the incident's own page.
+      fit: _inView([?centre, _from], maxZoom: 17.2),
+      follow: _follow,
+      onReady: () {
+        _mapReady = true;
+        _frameOnce();
+      },
       children: [
         MapTiles.layer(light: context.pal.isLight),
         if (centre != null)

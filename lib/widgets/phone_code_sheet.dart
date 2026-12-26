@@ -218,11 +218,13 @@ class _PhoneCodeSheetState extends State<PhoneCodeSheet> {
               TextButton(
                 onPressed: busy || _resendIn > 0 ? null : _send,
                 child: Text(
-                  _resendIn > 0
+                  _sending
+                      ? t('Sending…')
+                      : _resendIn > 0
                       ? t('Send again in {s} s', {'s': _resendIn})
                       : t('Send the code again'),
                   style: TextStyle(
-                    color: _resendIn > 0
+                    color: busy || _resendIn > 0
                         ? context.pal.muted
                         : context.pal.accent,
                     fontWeight: FontWeight.w700,

@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:replit/models/area_view.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/widgets/alarm_ask_sheet.dart';
+import 'package:replit/widgets/app_map.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/you_are_here.dart';
 
@@ -77,20 +80,51 @@ void main() {
       expect(cover.value, closeTo(160, 1));
     });
 
-    test('a following map goes back to the person; a free one stays', () async {
+    testWidgets('a following map goes back to the person; a free one stays', (
+      tester,
+    ) async {
+      final map = MapController();
+      final gps = StreamController<LocationMarkerPosition?>.broadcast();
       final follow = MapFollow(
-        positions: const Stream.empty(),
+        positions: gps.stream,
         headings: const Stream.empty(),
       );
-      final seen = <double?>[];
-      final listening = follow.alignments.listen(seen.add);
+      addTearDown(follow.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: AppMap(
+            controller: map,
+            follow: follow,
+            children: [YouAreHereLayer(follow: follow)],
+          ),
+        ),
+      );
+      await tester.pump();
+      Future<void> settle() async {
+        for (var i = 0; i < 25; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      final opened = map.camera.center;
+      gps.add(
+        LocationMarkerPosition(latitude: 14.55, longitude: 121.01, accuracy: 5),
+      );
+      await settle();
       follow.realign();
+      await settle();
+      expect(map.camera.center, opened);
+
       follow.follow();
+      await settle();
+      expect(map.camera.zoom, closeTo(MapFollow.followZoom, 1e-6));
+      map.move(opened, 14);
       follow.realign();
-      await Future<void>.delayed(Duration.zero);
-      expect(seen, [MapFollow.followZoom, null]);
-      await listening.cancel();
-      follow.dispose();
+      await settle();
+      expect(map.camera.center.latitude, closeTo(14.55, 1e-6));
+      expect(map.camera.center.longitude, closeTo(121.01, 1e-6));
+      expect(map.camera.zoom, 14);
     });
 
     test('Center first makes room when the screen asks it to', () {

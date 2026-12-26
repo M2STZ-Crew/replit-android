@@ -11,6 +11,7 @@ import '../../location/place_names.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/app_map.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/felt.dart';
@@ -454,16 +455,12 @@ class _PinScreenState extends State<_PinScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: FlutterMap(
-              mapController: _map,
-              options: MapOptions(
-                initialCenter: widget.start,
-                // Close enough to tell one side of a street from the other.
-                initialZoom: 18,
-                backgroundColor: pal.background,
-                interactionOptions: kMapGestures,
-                onMapEvent: _follow.onMapEvent,
-              ),
+            child: AppMap(
+              controller: _map,
+              center: widget.start,
+              // Close enough to tell one side of a street from the other.
+              zoom: 18,
+              follow: _follow,
               children: [
                 MapTiles.layer(light: pal.isLight),
                 ZoomGatedMarkers(

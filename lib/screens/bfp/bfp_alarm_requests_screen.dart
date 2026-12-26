@@ -63,7 +63,10 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
   List<AlarmRequest> _requests = const [];
   bool _loading = true;
   bool _answered = false;
-  String? _busyId;
+
+  /// The answer being sent: to which request, and whether it is a yes. The
+  /// circle turns on that button; the other only waits (v2.0.11).
+  ({String id, bool yes})? _sending;
   String? _error;
 
   @override
@@ -169,6 +172,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
     if (yes != true || !mounted) return;
     await _answer(
       r,
+      yes: true,
       () => _api.executeAlarmRequest(r.id),
       t('{areaName} is now at {alarmWord}.', {
         'areaName': r.areaName,
@@ -185,6 +189,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
     if (reason == null || !mounted) return;
     await _answer(
       r,
+      yes: false,
       () =>
           _api.rejectAlarmRequest(r.id, notes: reason.isEmpty ? null : reason),
       t('Declined. {askedBy} is told.', {'askedBy': r.askedBy}),
@@ -194,9 +199,10 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
   Future<void> _answer(
     AlarmRequest r,
     Future<Object?> Function() call,
-    String done,
-  ) async {
-    setState(() => _busyId = r.id);
+    String done, {
+    required bool yes,
+  }) async {
+    setState(() => _sending = (id: r.id, yes: yes));
     try {
       await call();
       if (mounted) _toast(done, ToastTone.success);
@@ -207,7 +213,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
     } catch (_) {
       if (mounted) _toast(t('Could not send that. Check your signal.'));
     } finally {
-      if (mounted) setState(() => _busyId = null);
+      if (mounted) setState(() => _sending = null);
       await _load(silent: true);
     }
   }
@@ -328,7 +334,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
                   key: ValueKey('alarm-request-${r.id}'),
                   request: r,
                   focused: r.id == widget.focusRequestId,
-                  busy: _busyId == r.id,
+                  sending: _sending?.id == r.id ? _sending!.yes : null,
                   onSet: () => _set(r),
                   onDecline: () => _decline(r),
                   onOpen: () => _open(r),
@@ -349,7 +355,7 @@ class _RequestCard extends StatelessWidget {
     super.key,
     required this.request,
     required this.focused,
-    required this.busy,
+    this.sending,
     required this.onSet,
     required this.onDecline,
     required this.onOpen,
@@ -357,7 +363,9 @@ class _RequestCard extends StatelessWidget {
 
   final AlarmRequest request;
   final bool focused;
-  final bool busy;
+
+  /// The answer on its way: the level (true), or no (false).
+  final bool? sending;
   final VoidCallback onSet;
   final VoidCallback onDecline;
   final VoidCallback onOpen;
@@ -458,13 +466,14 @@ class _RequestCard extends StatelessWidget {
             AppButton(
               t('Set {alarmWord}', {'alarmWord': alarmWord(r.level)}),
               run: true,
-              busy: busy,
-              onPressed: busy || !r.stillRaises ? null : onSet,
+              busy: sending == true,
+              onPressed: sending != null || !r.stillRaises ? null : onSet,
             ),
             const SizedBox(height: 10),
             AppButton.secondary(
               t('Decline'),
-              onPressed: busy ? null : onDecline,
+              busy: sending == false,
+              onPressed: sending != null ? null : onDecline,
             ),
           ] else ...[
             const SizedBox(height: 10),

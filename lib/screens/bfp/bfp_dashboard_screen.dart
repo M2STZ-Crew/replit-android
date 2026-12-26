@@ -17,6 +17,7 @@ import 'bfp_alarm_requests_screen.dart';
 import '../../widgets/you_are_here.dart';
 import '../../api/live_refresh.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/app_map.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/responsive_frame.dart';
@@ -455,14 +456,10 @@ class _BfpDashboardScreenState extends State<BfpDashboardScreen> {
   }
 
   Widget _mapLayer() {
-    return FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCenter: _pasay,
-        initialZoom: 13,
-        interactionOptions: kMapGestures,
-        onMapEvent: _follow.onMapEvent,
-      ),
+    return AppMap(
+      controller: _map,
+      center: _pasay,
+      follow: _follow,
       children: [
         MapTiles.layer(light: context.pal.isLight),
         ZoomGatedMarkers(places: _places()),

@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../i18n/i18n.dart';
 import '../theme.dart';
+import 'app_map.dart';
 import 'coordinator_kit.dart';
 import 'map_marker.dart';
 import 'fire_ripple.dart';
@@ -70,18 +71,14 @@ class _AreaMapPreviewState extends State<AreaMapPreview> {
       ),
       child: centres.isEmpty
           ? const SizedBox.shrink()
-          : FlutterMap(
-              options: MapOptions(
-                // Every radius whole, with room around it.
-                initialCameraFit: CameraFit.bounds(
-                  bounds: _around(centres),
-                  padding: const EdgeInsets.all(8),
-                ),
-                initialCenter: centres.first,
-                backgroundColor: pal.background,
-                interactionOptions: kMapGestures,
-                onMapEvent: _follow.onMapEvent,
+          : AppMap(
+              center: centres.first,
+              // Every radius whole, with room around it.
+              fit: CameraFit.bounds(
+                bounds: _around(centres),
+                padding: const EdgeInsets.all(8),
               ),
+              follow: _follow,
               children: [
                 MapTiles.layer(light: pal.isLight),
                 CircleLayer(

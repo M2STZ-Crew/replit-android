@@ -10,6 +10,7 @@ import '../../models/area_view.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/app_map.dart';
 import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
@@ -129,7 +130,9 @@ class _FieldMapTabState extends State<FieldMapTab> {
     _ => t('Place'),
   };
 
-  final Set<String> _on = {'incidents', 'hydrants', 'evac', kRiskLayer};
+  /// The layers in view; Risk zones only from its chip, as on the citizen's
+  /// map (v2.0.11).
+  final Set<String> _on = {'incidents', 'hydrants', 'evac'};
 
   /// The barangay layer's polygons (v1.12.57), read once either chip is on.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -169,7 +172,6 @@ class _FieldMapTabState extends State<FieldMapTab> {
     for (final l in _layers) {
       if (_on.contains(l.key)) _fetch(l);
     }
-    unawaited(_loadBarangays());
   }
 
   @override
@@ -358,19 +360,15 @@ class _FieldMapTabState extends State<FieldMapTab> {
           ),
     ];
     final start = LastPlace.start;
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCenter: start ?? metroManilaCenter,
-        initialZoom: start == null ? metroManilaZoom : 14,
-        backgroundColor: pal.background,
-        interactionOptions: kMapGestures,
-        // Clear of the sheet from the start (Figma RES-11).
-        onMapReady: () => openInView(
-          _mapController,
-          _mapController.camera.nonRotatedSize.height * _sheetStart,
-        ),
-        onMapEvent: _follow.onMapEvent,
+    return AppMap(
+      controller: _mapController,
+      center: start ?? metroManilaCenter,
+      zoom: start == null ? metroManilaZoom : 14,
+      follow: _follow,
+      // Clear of the sheet from the start (Figma RES-11).
+      onReady: () => openInView(
+        _mapController,
+        _mapController.camera.nonRotatedSize.height * _sheetStart,
       ),
       children: [
         MapTiles.layer(light: pal.isLight),

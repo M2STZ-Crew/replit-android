@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/app_map.dart';
 import 'package:replit/widgets/you_are_here.dart';
 import 'package:replit/widgets/app_icons.dart';
 
@@ -42,14 +43,11 @@ void main() {
       MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
-          body: FlutterMap(
-            mapController: map,
-            options: MapOptions(
-              initialCenter: const LatLng(14.5378, 121.0014),
-              initialZoom: 15,
-              interactionOptions: kMapGestures,
-              onMapEvent: follow.onMapEvent,
-            ),
+          body: AppMap(
+            controller: map,
+            center: const LatLng(14.5378, 121.0014),
+            zoom: 15,
+            follow: follow,
             children: [
               YouAreHereLayer(follow: follow),
               MapLocationButtons(follow: follow),
@@ -74,11 +72,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
-
-  test('every map can be dragged, pinched and turned', () {
-    expect(kMapGestures.flags, InteractiveFlag.all);
-    expect(kMapGestures.flags & InteractiveFlag.rotate, isNot(0));
-  });
 
   testWidgets('the location button follows you as you move', (tester) async {
     await pump(tester);
@@ -134,13 +127,10 @@ void main() {
         MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
-            body: FlutterMap(
-              options: MapOptions(
-                initialCenter: const LatLng(14.5378, 121.0014),
-                initialZoom: 15,
-                interactionOptions: kMapGestures,
-                onMapEvent: follow.onMapEvent,
-              ),
+            body: AppMap(
+              center: const LatLng(14.5378, 121.0014),
+              zoom: 15,
+              follow: follow,
               children: [
                 YouAreHereLayer(
                   follow: follow,

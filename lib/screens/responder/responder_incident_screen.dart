@@ -154,7 +154,12 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
   DateTime? _lastEta;
   bool _loading = true;
   String? _error;
-  bool _busy = false;
+
+  /// What is being sent: that this responder is going, or else what the
+  /// page's other button does. The circle turns on the one that was pressed;
+  /// the other only waits (v2.0.11).
+  bool? _sendingGo;
+  bool get _busy => _sendingGo != null;
   bool _pressing = false;
 
   /// A code's warning is up.
@@ -519,7 +524,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
 
   // ----------------------------------------------------------- actions ---
   Future<void> _action(Future<Object?> Function() call, String done) async {
-    setState(() => _busy = true);
+    setState(() => _sendingGo = false);
     try {
       await call();
       if (mounted) _toast(done, ToastTone.success);
@@ -531,7 +536,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
       if (mounted) _toast(t('That did not go through. Check your signal.'));
     } finally {
       await _load(silent: true);
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _sendingGo = null);
     }
   }
 
@@ -581,7 +586,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
       ),
     );
     if (yes != true || !mounted) return;
-    setState(() => _busy = true);
+    setState(() => _sendingGo = true);
     try {
       // Verify first: responding is only open once an Area is verified.
       if (reported) await _api.verifyIncident(widget.incidentId);
@@ -592,7 +597,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
         t('You are going. Your location is shared while you go.'),
         ToastTone.success,
       );
-      setState(() => _busy = false);
+      setState(() => _sendingGo = null);
       await _navigate();
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -600,7 +605,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     } catch (_) {
       if (mounted) _toast(t('That did not go through. Check your signal.'));
     } finally {
-      if (mounted && _busy) setState(() => _busy = false);
+      if (mounted && _busy) setState(() => _sendingGo = null);
     }
   }
 
@@ -1149,12 +1154,13 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
           AppButton(
             t('I am going'),
             run: true,
-            busy: _busy,
+            busy: _sendingGo == true,
             onPressed: _busy ? null : () => _go(area),
           ),
         if (area.toDecide)
           AppButton.secondary(
             t('Verify, without going'),
+            busy: _sendingGo == false,
             onPressed: _busy ? null : _verifyOnly,
           )
         else
@@ -1277,6 +1283,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
             const SizedBox(height: 10),
             AppButton.secondary(
               t('I’m at the scene'),
+              busy: _sendingGo == false,
               onPressed: _busy ? null : () => _atTheScene(area),
             ),
           ],

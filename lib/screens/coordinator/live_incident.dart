@@ -62,6 +62,7 @@ import '../../i18n/i18n.dart';
 import '../../widgets/responsive_frame.dart';
 import '../../models/alarm_status.dart';
 import '../../widgets/alarm_status_banner.dart';
+import '../../widgets/app_map.dart';
 import '../../widgets/withdraw_control_sheet.dart';
 import '../../widgets/toast.dart';
 
@@ -69,6 +70,11 @@ import '../../widgets/toast.dart';
 const double _sheetStart = 0.73;
 const double _sheetMin = 0.3;
 const double _sheetMax = 0.94;
+
+/// What LIVE is sending: the circle turns on the button that was pressed, and
+/// the others only wait. "Hold for fire out" never looks at work on anything
+/// but a fire out (v2.0.11).
+enum _Sending { going, arrived, fireOut, other }
 
 /// The LIVE tab (06 · C11): the incident under way.
 ///
@@ -267,7 +273,8 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
   /// BFP: this Area's requests waiting on it. Whoever may ask: their own
   /// for this Area, newest first.
   List<AlarmRequest> _asks = const [];
-  bool _busy = false;
+  _Sending? _sending;
+  bool get _busy => _sending != null;
 
   /// On scene: this organization's water, equipment and backup requests,
   /// newest first (Figma COO-11c, COO-20e).
@@ -691,8 +698,12 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       ScaffoldMessenger.of(context).toast(m, tone);
 
   /// Whether [call] went through; [ok] says so, unless what follows does.
-  Future<bool> _act(Future<void> Function() call, [String? ok]) async {
-    setState(() => _busy = true);
+  Future<bool> _act(
+    _Sending what,
+    Future<void> Function() call, [
+    String? ok,
+  ]) async {
+    setState(() => _sending = what);
     var done = false;
     try {
       await call();
@@ -705,7 +716,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       if (mounted) _toast(t('Could not do that. Check your connection.'));
     } finally {
       await _load();
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _sending = null);
     }
     return done;
   }
@@ -719,7 +730,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       builder: (_) => GoSheet(area: area, api: _api, alreadyAccepted: true),
     );
     if (choice == null || !choice.going || !mounted) return;
-    final going = await _act(() async {
+    final going = await _act(_Sending.going, () async {
       await _api.selfDispatch(widget.areaId, vehicleName: choice.unit);
       if (choice.unit != null) await GoSheet.remember(choice.unit!);
     });
@@ -742,7 +753,11 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       if (choice == ArrivalChoice.noFire) return _declineHere(area);
       ArrivalAnswers.thereIsAFire(area.id);
     }
-    await _act(() => _api.markArrived(widget.areaId), t('Marked on scene.'));
+    await _act(
+      _Sending.arrived,
+      () => _api.markArrived(widget.areaId),
+      t('Marked on scene.'),
+    );
   }
 
   Future<void> _route() async {
@@ -823,7 +838,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
   Future<void> _fireOut() async {
     final area = _area;
     if (area == null) return;
-    setState(() => _busy = true);
+    setState(() => _sending = _Sending.fireOut);
     try {
       await _api.resolveIncident(widget.areaId);
       if (_tracker.sharingFor.value == widget.areaId) await _tracker.stop();
@@ -840,7 +855,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
     } catch (_) {
       if (mounted) _toast(t('Could not mark fire out. Check your connection.'));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _sending = null);
     }
   }
 
@@ -874,6 +889,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       final level = raise.level;
       if (level == null) return;
       await _act(
+        _Sending.other,
         () => _api.raiseAlarm(
           areaId: widget.areaId,
           alarmLevel: level,
@@ -893,12 +909,14 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
     if (level == null) {
       if (waiting == null) return;
       await _act(
+        _Sending.other,
         () => _api.cancelAlarmRequest(waiting.id),
         t('Escalation taken back.'),
       );
       return;
     }
     await _act(
+      _Sending.other,
       () => _api.createAlarmRequest(
         areaId: widget.areaId,
         alarmLevel: level,
@@ -959,6 +977,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
     );
     if (choice == null || !mounted) return;
     await _act(
+      _Sending.other,
       () => _api.rejectIncident(
         widget.areaId,
         choice.reason,
@@ -1119,24 +1138,20 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       geo.offset(centre, kAreaRadiusMetres * 6, 315),
       geo.offset(centre, kAreaRadiusMetres * 6, 135),
     );
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCenter: centre,
-        initialZoom: 15.5,
-        initialCameraFit: CameraFit.bounds(
-          bounds: area,
-          padding: EdgeInsets.fromLTRB(
-            24,
-            MediaQuery.paddingOf(context).top + 24,
-            24,
-            size.height * _sheetStart + 16,
-          ),
+    return AppMap(
+      controller: _mapController,
+      center: centre,
+      zoom: 15.5,
+      fit: CameraFit.bounds(
+        bounds: area,
+        padding: EdgeInsets.fromLTRB(
+          24,
+          MediaQuery.paddingOf(context).top + 24,
+          24,
+          size.height * _sheetStart + 16,
         ),
-        backgroundColor: context.pal.background,
-        interactionOptions: kMapGestures,
-        onMapEvent: _follow.onMapEvent,
       ),
+      follow: _follow,
       children: [
         MapTiles.layer(light: context.pal.isLight),
         CircleLayer(
@@ -1441,7 +1456,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
                       HoldButton(
                         t('Hold for fire out'),
                         key: const ValueKey('hold-for-fire-out'),
-                        busy: _busy,
+                        busy: _sending == _Sending.fireOut,
                         onHeld: _busy ? null : _fireOut,
                         onAsk: _askFireOut,
                       ),
@@ -1485,7 +1500,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         AppButton(
           t('I am going'),
           run: true,
-          busy: _busy,
+          busy: _sending == _Sending.going,
           onPressed: _busy ? null : _go,
         ),
         const SizedBox(height: 10),
@@ -1500,7 +1515,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         AppButton(
           t('Mark arrived'),
           run: true,
-          busy: _busy,
+          busy: _sending == _Sending.arrived,
           onPressed: _busy ? null : _arrived,
         ),
         const SizedBox(height: 10),
