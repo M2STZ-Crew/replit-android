@@ -385,8 +385,6 @@ const Map<String, String> kTagalog = {
   'Nearest first': 'Pinakamalapit muna',
   'Newest first': 'Pinakabago muna',
   'Checking what is happening…': 'Tinitingnan kung ano ang nangyayari…',
-  'Active areas could not be loaded. The map tries again every 15 seconds.':
-      'Hindi ma-load ang mga aktibong area. Sumusubok ulit ang mapa kada 15 segundo.',
   'Evacuation site open': 'Bukas ang evacuation site',
   'SPACE FOR {n}': 'KASYA ANG {n}',
   '{kind} report': 'Report ng {kind}',

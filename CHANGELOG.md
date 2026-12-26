@@ -11,6 +11,29 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.10 — 26 December 2026 — Scrolling from a button that is held is only a scroll; maps fill sooner
+
+Found while 2.0.9 was checked on two emulators.
+
+- **A scroll no longer marks a fire out.** In v2.0.9 a finger that started on
+  "Hold for fire out" and scrolled the page left the hold running, and a second
+  later the fire was out, with the finger long off the glass. Flutter tells a long
+  press nothing when a scroll takes its touch over. "Hold to reject" and the SOS
+  circle had the same fault wherever their page scrolls; the circle opened the
+  camera. The hold now ends when a scroll takes over, and always when the finger
+  lifts. The tests had scrolled 40 px at once; they now move as a finger does on
+  a phone, which starts to scroll after 8.
+- **Maps fill sooner.** Every image of a map had a connection of its own: opening
+  directions made 159, and the map stayed black for 4 to 10 seconds. All maps now
+  share a few that stay open, the page on top comes first, and what has left the
+  screen is no longer waited for. Every version before has this.
+- **A map no longer stays black after a weak signal.** An image that did not come
+  was never asked for again. Now it is, for as long as it is in view, and without
+  a signal an older copy on the phone is shown.
+- The photo in the report form no longer blinks when something on the page is
+  ticked, and the waves of the SOS circle fade out above the words under it, which
+  cut them off.
+
 ## v2.0.9 — 26 December 2026 — The app moves and answers the touch; a new fire comes up with its photo; fire risk in three colours
 
 Goes with backend v1.12.63, which must be live first. From 25 December 2026:
