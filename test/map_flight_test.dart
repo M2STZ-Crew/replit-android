@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -10,35 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/app_map.dart';
 import 'package:replit/widgets/map_flight.dart';
 import 'package:replit/widgets/you_are_here.dart';
 
-/// Notes which tiles a map loads. (It makes one for each it has a place for,
-/// without loading it: [getImage] alone asks for nothing.)
-class _Tiles extends TileProvider {
-  final List<TileCoordinates> asked = [];
-
-  @override
-  ImageProvider getImage(TileCoordinates at, TileLayer options) =>
-      _Tile(at, asked);
-}
-
-class _Tile extends ImageProvider<_Tile> {
-  const _Tile(this.at, this.asked);
-
-  final TileCoordinates at;
-  final List<TileCoordinates> asked;
-
-  @override
-  Future<_Tile> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_Tile key, ImageDecoderCallback decode) {
-    asked.add(at);
-    return OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
-  }
-}
+import 'asked_tiles.dart';
 
 /// "The map flies" (v2.0.9; 25 Dec 2026): to you, to a fire, to a route.
 void main() {
@@ -46,7 +21,7 @@ void main() {
   const novaliches = LatLng(14.7215, 121.0419);
 
   late MapController map;
-  late _Tiles tiles;
+  late AskedTiles tiles;
 
   Future<MapFlight> pump(
     WidgetTester tester, {
@@ -58,21 +33,16 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     map = MapController();
-    tiles = _Tiles();
+    tiles = AskedTiles();
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
-          body: FlutterMap(
-            mapController: map,
-            options: MapOptions(
-              initialCenter: pasay,
-              initialZoom: zoom,
-              minZoom: 4,
-              maxZoom: 19,
-              interactionOptions: kMapGestures,
-              onMapEvent: onMapEvent,
-            ),
+          body: AppMap(
+            controller: map,
+            center: pasay,
+            zoom: zoom,
+            onEvent: onMapEvent,
             children: [
               TileLayer(
                 tileProvider: tiles,

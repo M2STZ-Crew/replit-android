@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../theme.dart';
 import '../widgets/map_tiles.dart';
+import 'app_map.dart';
 import 'map_marker.dart';
 import 'you_are_here.dart';
 import '../i18n/i18n.dart';
@@ -47,17 +48,11 @@ class _IncidentMapState extends State<IncidentMap> {
   @override
   Widget build(BuildContext context) {
     final point = LatLng(widget.lat, widget.lng);
-    return FlutterMap(
-      options: MapOptions(
-        initialCenter: point,
-        initialZoom: widget.zoom,
-        minZoom: 4,
-        maxZoom: 18,
-        interactionOptions: widget.interactive
-            ? kMapGestures
-            : const InteractionOptions(flags: InteractiveFlag.none),
-        onMapEvent: _follow.onMapEvent,
-      ),
+    return AppMap(
+      center: point,
+      zoom: widget.zoom,
+      follow: _follow,
+      still: !widget.interactive,
       children: [
         MapTiles.layer(light: context.pal.isLight),
         MarkerLayer(

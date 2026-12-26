@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../i18n/i18n.dart';
 import '../theme.dart';
+import 'app_map.dart';
 import 'fire_ripple.dart';
 import 'loading.dart';
 import 'map_layers.dart';
@@ -82,18 +83,13 @@ class ProximityMap extends StatelessWidget {
               mark: false,
               scrollable: false,
             )
-          : FlutterMap(
+          : AppMap(
               // Once the fix arrives the camera frames the two of you.
               key: ValueKey(me != null),
-              options: MapOptions(
-                initialCenter: centre ?? c,
-                initialZoom: metreZoom(c),
-                initialCameraFit: fit,
-                backgroundColor: pal.background,
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.none,
-                ),
-              ),
+              center: centre ?? c,
+              zoom: metreZoom(c),
+              fit: fit,
+              still: true,
               children: [
                 MapTiles.layer(light: pal.isLight),
                 CircleLayer(

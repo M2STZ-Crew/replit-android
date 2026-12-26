@@ -36,6 +36,7 @@ import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/app_map.dart';
 import '../widgets/toast.dart';
 
 /// Reports join an area only from within this distance of its centre
@@ -670,15 +671,11 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
         borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: context.pal.line),
       ),
-      child: FlutterMap(
-        options: MapOptions(
-          initialCenter: c,
-          // ~1 m a pixel here, so the 50 m circle is ~100 px across.
-          initialZoom: 17.2,
-          backgroundColor: context.pal.background,
-          interactionOptions: kMapGestures,
-          onMapEvent: _follow.onMapEvent,
-        ),
+      child: AppMap(
+        center: c,
+        // ~1 m a pixel here, so the 50 m circle is ~100 px across.
+        zoom: 17.2,
+        follow: _follow,
         children: [
           MapTiles.layer(light: context.pal.isLight),
           CircleLayer(

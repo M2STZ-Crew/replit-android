@@ -11,6 +11,7 @@ import '../../models/area_view.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/app_map.dart';
 import '../../widgets/barangay_layer.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/fire_ripple.dart';
@@ -100,7 +101,9 @@ class _MapTabState extends State<MapTab> {
 
   late final List<OpsLayer> _layers = opsLayers(widget.feed.api);
 
-  final Set<String> _on = {'incidents', 'hydrants', 'evac', kRiskLayer};
+  /// The layers in view; Risk zones only from its chip, as on the citizen's
+  /// map (v2.0.11).
+  final Set<String> _on = {'incidents', 'hydrants', 'evac'};
 
   /// The barangay layer's polygons (v1.12.57), read once either chip is on.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -142,7 +145,6 @@ class _MapTabState extends State<MapTab> {
   );
 
   void _onMapEvent(MapEvent event) {
-    _follow.onMapEvent(event);
     if (event is MapEventMoveEnd || event is MapEventFlingAnimationEnd) {
       _centre.value = _inView;
     }
@@ -163,7 +165,6 @@ class _MapTabState extends State<MapTab> {
     for (final l in _layers) {
       if (_on.contains(l.key)) _fetch(l);
     }
-    unawaited(_loadBarangays());
   }
 
   @override
@@ -366,16 +367,13 @@ class _MapTabState extends State<MapTab> {
           ),
     ];
     final start = LastPlace.start;
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCenter: start ?? metroManilaCenter,
-        initialZoom: start == null ? metroManilaZoom : 14,
-        backgroundColor: context.pal.background,
-        interactionOptions: kMapGestures,
-        onMapReady: _onMapReady,
-        onMapEvent: _onMapEvent,
-      ),
+    return AppMap(
+      controller: _mapController,
+      center: start ?? metroManilaCenter,
+      zoom: start == null ? metroManilaZoom : 14,
+      follow: _follow,
+      onEvent: _onMapEvent,
+      onReady: _onMapReady,
       children: [
         MapTiles.layer(light: pal.isLight),
         // Under the fires, as on the citizen's map.

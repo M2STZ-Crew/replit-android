@@ -41,6 +41,7 @@ import '../models/alarm_status.dart';
 import '../models/area_view.dart' show clockText;
 import '../models/water_source.dart';
 import '../widgets/alarm_status_banner.dart';
+import '../widgets/app_map.dart';
 import '../models/field_ops.dart' show ArrivalAnswers;
 import '../widgets/field_ops.dart' show ArrivalChoice, showArrivalSheet;
 import '../widgets/toast.dart';
@@ -642,25 +643,19 @@ class _DirectionsScreenState extends State<DirectionsScreen>
       body: Stack(
         children: [
           if (origin != null || _noLocation)
-            FlutterMap(
-              mapController: _map,
+            AppMap(
+              controller: _map,
               // A run opens on the person and the next streets; anything else
               // on the whole way there.
-              options: MapOptions(
-                initialCenter: _onRun
-                    ? origin ?? _nav.destination
-                    : _nav.destination,
-                initialZoom: _onRun ? MapFollow.navigationZoom : 16,
-                initialCameraFit: origin == null || _onRun
-                    ? null
-                    : CameraFit.coordinates(
-                        coordinates: [origin, _nav.destination],
-                        padding: _framePadding,
-                      ),
-                backgroundColor: context.pal.background,
-                interactionOptions: kMapGestures,
-                onMapEvent: _follow.onMapEvent,
-              ),
+              center: _onRun ? origin ?? _nav.destination : _nav.destination,
+              zoom: _onRun ? MapFollow.navigationZoom : 16,
+              fit: origin == null || _onRun
+                  ? null
+                  : CameraFit.coordinates(
+                      coordinates: [origin, _nav.destination],
+                      padding: _framePadding,
+                    ),
+              follow: _follow,
               children: [
                 MapTiles.layer(light: context.pal.isLight),
                 // The fire's Area radius, under the routes and markers.

@@ -23,6 +23,7 @@ import '../responder/responder_status.dart';
 import 'post_incident_report_screen.dart';
 import '../../widgets/you_are_here.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/app_map.dart';
 import '../../widgets/loading.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
@@ -639,14 +640,11 @@ class _SubAdminIncidentCommandScreenState
                   height: double.infinity,
                   label: t('NO LOCATION'),
                 )
-              : FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: c,
-                    initialZoom: 15.5,
-                    interactionOptions: kMapGestures,
-                    onMapEvent: _follow.onMapEvent,
-                  ),
+              : AppMap(
+                  controller: _map,
+                  center: c,
+                  zoom: 15.5,
+                  follow: _follow,
                   children: [
                     MapTiles.layer(light: context.pal.isLight),
                     MarkerLayer(rotate: true, markers: _markers(c)),

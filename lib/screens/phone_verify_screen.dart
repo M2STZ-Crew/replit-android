@@ -66,7 +66,11 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   final TextEditingController _code = TextEditingController();
 
   bool _codeSent = false;
-  bool _busy = false;
+
+  /// What is being sent: the code that was typed, or the asking for one. The
+  /// circle turns on that button; the others only wait (v2.0.11).
+  bool? _checking;
+  bool get _busy => _checking != null;
   String? _sentTo;
   String? _error;
   String? _info;
@@ -109,7 +113,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
       return;
     }
     setState(() {
-      _busy = true;
+      _checking = false;
       _error = null;
       _info = null;
     });
@@ -148,7 +152,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _checking = null);
     }
   }
 
@@ -159,7 +163,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
       return;
     }
     setState(() {
-      _busy = true;
+      _checking = true;
       _error = null;
     });
     try {
@@ -178,7 +182,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _checking = null);
     }
   }
 
@@ -258,7 +262,9 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                 AppButton(
                   _codeSent ? t('Verify code') : t('Send code'),
                   run: true,
-                  busy: _busy,
+                  // Asking for the first code, or checking one: not while
+                  // another is asked for.
+                  busy: _checking == _codeSent,
                   busyLabel: _codeSent ? t('Checking…') : t('Sending…'),
                   onPressed: _busy ? null : (_codeSent ? _verify : _sendCode),
                 ),
@@ -268,11 +274,13 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                     child: TextButton(
                       onPressed: _busy || _resendIn > 0 ? null : _sendCode,
                       child: Text(
-                        _resendIn > 0
+                        _checking == false
+                            ? t('Sending…')
+                            : _resendIn > 0
                             ? t('Send again in {s} s', {'s': _resendIn})
                             : t('Send the code again'),
                         style: TextStyle(
-                          color: _resendIn > 0
+                          color: _busy || _resendIn > 0
                               ? context.pal.muted
                               : context.pal.accent,
                           fontWeight: FontWeight.w700,

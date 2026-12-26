@@ -41,6 +41,7 @@ import '../widgets/responsive_frame.dart';
 import '../location/closed_alerts.dart';
 import '../location/last_place.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/app_map.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../updates/update_banner.dart';
@@ -275,7 +276,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// means "not known yet", not "nothing active".
   bool _areasLoaded = false;
 
-  final Set<String> _on = {'incidents', 'evac', kRiskLayer};
+  /// The layers in view. Risk zones colours every barangay, so it waits for
+  /// its chip (v2.0.11: "make the risk zone aren't open in default").
+  final Set<String> _on = {'incidents', 'evac'};
 
   /// The barangay layer's rows, and its polygons made from them once.
   List<Map<String, dynamic>> _barangayRows = const [];
@@ -737,7 +740,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         event.source == MapEventSource.multiFingerGestureStart) {
       _bringWhenFound = false;
     }
-    _follow.onMapEvent(event);
   }
 
   /// The resident moved: every distance on the map is measured again.
@@ -921,17 +923,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Widget _mapLayer() {
     // The credit line lives in the areas sheet: the sheet covers the corner
     // where flutter_map would put it, and the credit is a licence condition.
-    return FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCenter: _start ?? metroManilaCenter,
-        initialZoom: _start == null ? metroManilaZoom : _streetZoom,
-        minZoom: 4,
-        maxZoom: 18,
-        backgroundColor: context.pal.background,
-        interactionOptions: kMapGestures,
-        onMapEvent: _onMapEvent,
-      ),
+    return AppMap(
+      controller: _map,
+      center: _start ?? metroManilaCenter,
+      zoom: _start == null ? metroManilaZoom : _streetZoom,
+      follow: _follow,
+      onEvent: _onMapEvent,
       children: [
         MapTiles.layer(light: context.pal.isLight),
         if (_on.contains(kBarangaysLayer) || _on.contains(kRiskLayer))

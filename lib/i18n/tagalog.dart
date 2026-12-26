@@ -1174,13 +1174,13 @@ const Map<String, String> kTagalog = {
       'I-tap ang isang shelter sa mapa para sa direksiyon papunta roon.',
   'What do the colors on the map mean?':
       'Ano ang ibig sabihin ng mga kulay sa mapa?',
-  'Fire risk: red is high, orange is medium, yellow is low. RepLiT estimates '
-          'it from how crowded a barangay is and how far the nearest fire '
-          'station is. Fire can start anywhere.':
-      'Panganib sa sunog: pula ang mataas, kahel ang katamtaman, dilaw ang '
-      'mababa. Tantiya ito ng RepLiT batay sa dami ng nakatira sa barangay at '
-      'sa layo ng pinakamalapit na fire station. Puwedeng magkasunog kahit '
-      'saan.',
+  'Turn on Risk zones to see the fire risk: red is high, orange is medium, '
+          'yellow is low. RepLiT estimates it from how crowded a barangay is '
+          'and how far the nearest fire station is. Fire can start anywhere.':
+      'I-on ang Mga mapanganib na lugar para makita ang panganib sa sunog: '
+      'pula ang mataas, kahel ang katamtaman, dilaw ang mababa. Tantiya ito '
+      'ng RepLiT batay sa dami ng nakatira sa barangay at sa layo ng '
+      'pinakamalapit na fire station. Puwedeng magkasunog kahit saan.',
   'Why do you need my camera and location?':
       'Bakit kailangan ninyo ang camera at location ko?',
   'They show responders the fire is real and where it is. Your photos are stored privately.':

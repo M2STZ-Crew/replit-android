@@ -68,7 +68,11 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
   /// The server keeps the summary to the teams that responded.
   bool _summaryNotYours = false;
   String? _error;
-  bool _busy = false;
+
+  /// What is being sent: a rejection, or else accepting and going. The circle
+  /// turns on that button; the other only waits (v2.0.11).
+  bool? _rejecting;
+  bool get _busy => _rejecting != null;
   bool _changed = false;
 
   String get _myId => widget.me['id'] as String? ?? '';
@@ -175,7 +179,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       ),
     );
     if (choice == null || !mounted) return;
-    setState(() => _busy = true);
+    setState(() => _rejecting = false);
     var leaving = false;
     try {
       if (!alreadyAccepted) {
@@ -210,7 +214,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       // While the page slides away its buttons stay busy, rather than looking
       // ready to press again.
       if (mounted && !leaving) {
-        setState(() => _busy = false);
+        setState(() => _rejecting = null);
         await _load();
       }
     }
@@ -225,7 +229,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       builder: (_) => RejectSheet(area: area, reports: _reports),
     );
     if (choice == null || !mounted) return;
-    setState(() => _busy = true);
+    setState(() => _rejecting = true);
     final navigator = Navigator.of(context);
     try {
       await _api.rejectIncident(
@@ -246,13 +250,13 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       navigator.pop(true);
     } on ApiException catch (e) {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() => _rejecting = null);
         _toast(e.message);
         await _load();
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() => _rejecting = null);
         _toast(t('Could not reject. Check your connection.'));
       }
     }
@@ -484,12 +488,13 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
             AppButton(
               t('Accept'),
               run: true,
-              busy: _busy,
+              busy: _rejecting == false,
               onPressed: _busy ? null : () => _accept(alreadyAccepted: false),
             ),
             if (_powers.rejects)
               AppButton.secondary(
                 t('Reject this incident'),
+                busy: _rejecting == true,
                 onPressed: _busy ? null : _reject,
               ),
           ],
@@ -524,7 +529,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
                   : AppButton(
                       t('I am going'),
                       run: true,
-                      busy: _busy,
+                      busy: _rejecting == false,
                       onPressed: _busy
                           ? null
                           : () => _accept(alreadyAccepted: true),
@@ -532,6 +537,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
             if (_powers.rejects)
               AppButton.secondary(
                 t('Reject this incident'),
+                busy: _rejecting == true,
                 onPressed: _busy ? null : _reject,
               ),
           ],

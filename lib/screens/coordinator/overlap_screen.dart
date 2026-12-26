@@ -36,7 +36,11 @@ class _OverlapScreenState extends State<OverlapScreen> {
 
   AreaView? _a;
   AreaView? _b;
-  bool _busy = false;
+
+  /// What is being sent: the merge, or that they stay apart. The circle turns
+  /// on that button; the other only waits (v2.0.11).
+  bool? _merging;
+  bool get _busy => _merging != null;
   late final DateTime? _expires = parseTime(_o['expires_at']);
   Timer? _tick;
 
@@ -84,7 +88,7 @@ class _OverlapScreenState extends State<OverlapScreen> {
   }
 
   Future<void> _decide({required bool merge}) async {
-    setState(() => _busy = true);
+    setState(() => _merging = merge);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final id = _o['id'] as String;
@@ -106,11 +110,11 @@ class _OverlapScreenState extends State<OverlapScreen> {
       navigator.pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() => _merging = null);
       messenger.toast(e.message, ToastTone.error);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() => _merging = null);
       messenger.toast(
         t('Could not decide. Check your signal.'),
         ToastTone.error,
@@ -133,11 +137,12 @@ class _OverlapScreenState extends State<OverlapScreen> {
           AppButton(
             t('Merge into {a}', {'a': a}),
             run: true,
-            busy: _busy,
+            busy: _merging == true,
             onPressed: _busy || over ? null : () => _decide(merge: true),
           ),
           AppButton.secondary(
             t('Keep them separate'),
+            busy: _merging == false,
             onPressed: _busy || over ? null : () => _decide(merge: false),
           ),
         ],

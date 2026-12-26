@@ -11,6 +11,37 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.11 — 26 December 2026 — Zooming a map goes by the fingers; risk zones wait until they are turned on
+
+From 26 December 2026, with a video: "we need to check the zooming in and zooming
+out because it bugs. please fix and make the risk zone aren't open in default".
+
+**Maps**
+
+- **A pinch does what the fingers do, and ends when they do.** After some quick
+  pinches the map went gray until another page was opened. It slid a whole screen
+  away as the fingers left it, began with a leap, and turned with every pinch. It
+  now goes along from the first few pixels, stays where it is let go, and turns
+  only when it is twisted on purpose.
+- **Fingers that rest on the map first, or move slowly, zoom it too.** They were
+  taken for a long press, and the map did nothing until they had left it.
+- **A map that follows you keeps the zoom you give it.** Every position from the
+  GPS put the old one back, and a pinch often ended following. Dragging the map
+  still ends it, with one finger or with two.
+- **One finger zooms as well**: tap, then press and slide up or down. It had to
+  begin within a quarter of a second, and no images came for it. Two taps zoom in
+  by a level, also while the map turns.
+- All 14 maps are one widget now, `AppMap`, which does every zoom itself.
+  `flutter_map` only drags the map with one finger and flicks it on.
+
+**Risk zones** are off when a map opens, for everyone, and come with their chip.
+The crews' maps load the outlines of the barangays (1.3 MB) only then.
+
+**The circle turns on the button that was pressed.** While "Reject this incident"
+was on its way it turned on ACCEPT, "Keep them separate" turned it on MERGE, and
+anything pressed on a live fire turned it on "Hold for fire out" as well. The
+other buttons now only wait.
+
 ## v2.0.10 — 26 December 2026 — Scrolling from a button that is held is only a scroll; maps fill sooner
 
 Found while 2.0.9 was checked on two emulators.
