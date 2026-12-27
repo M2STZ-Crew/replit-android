@@ -12,6 +12,7 @@ import '../i18n/i18n.dart';
 import '../location/location_ask.dart';
 import '../location/location_beacon.dart';
 import '../alerts/alert_sound.dart';
+import '../alerts/app_start.dart';
 import '../alerts/fire_on_screen.dart';
 import '../alerts/ringer.dart';
 import '../widgets/app_icons.dart';
@@ -90,16 +91,11 @@ class PushService {
     if (_listenersReady) return;
     _listenersReady = true;
     FirebaseMessaging.onMessage.listen(onForeground);
-    FirebaseMessaging.onMessageOpenedApp.listen(_onOpened);
+    FirebaseMessaging.onMessageOpenedApp.listen(onOpened);
     FirebaseMessaging.instance.onTokenRefresh.listen(_onTokenRefresh);
     // App launched from a terminated state by tapping a notification.
     FirebaseMessaging.instance.getInitialMessage().then((message) {
-      if (message == null) return;
-      // Let the splash route to home first, then surface the alert.
-      Future.delayed(
-        const Duration(milliseconds: 1700),
-        () => _onOpened(message),
-      );
+      if (message != null) onOpened(message);
     });
   }
 
@@ -198,7 +194,7 @@ class PushService {
     if (type == 'neighborhood_alert') {
       unawaited(Ringer.instance.ring(sound));
       if (!ShowsFire.isAsked(message.data['area_id'] as String?)) {
-        _onOpened(message);
+        onOpened(message);
       }
       return;
     }
@@ -213,7 +209,7 @@ class PushService {
           data: message.data,
           title: title,
           body: body,
-          onOpen: canOpen(type, message.data) ? () => _onOpened(message) : null,
+          onOpen: canOpen(type, message.data) ? () => onOpened(message) : null,
         ),
       ),
     );
@@ -291,14 +287,21 @@ class PushService {
   /// A push was tapped — in the shade, or OPEN on the in-app banner. Opens
   /// what it is about for whoever is signed in ([NotificationRouter]): the
   /// incident for staff, "Do you see it too?" for a neighbour, the live
-  /// tracker for the resident who reported it, the alarm queue for BFP.
-  void _onOpened(RemoteMessage message) {
-    final nav = navigatorKey.currentState;
-    if (nav == null) return;
+  /// tracker for the resident who reported it, the alarm queue for BFP. While
+  /// the app starts, once home is up ([AppStart]). Public for tests.
+  @visibleForTesting
+  void onOpened(RemoteMessage message) {
     unawaited(
-      NotificationRouter(
-        api: _api,
-      ).open(nav, type: message.data['type'] as String?, data: message.data),
+      AppStart.home.then((me) async {
+        final nav = navigatorKey.currentState;
+        if (nav == null) return;
+        await NotificationRouter(api: _api).open(
+          nav,
+          type: message.data['type'] as String?,
+          data: message.data,
+          me: me,
+        );
+      }),
     );
   }
 

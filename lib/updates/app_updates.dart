@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../alerts/app_start.dart';
 import '../app_version.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
@@ -594,8 +595,8 @@ abstract final class AppUpdates {
     try {
       final open = await _channel.invokeMethod<String>('takeOpen');
       if (open != 'updates') return;
-      // Let the splash route home first, as a tapped alert does.
-      await Future<void>.delayed(const Duration(milliseconds: 1700));
+      // Home first, as for a tapped alert.
+      await AppStart.home;
       onOpenRequested?.call();
     } on Object catch (_) {
       // Not Android, or an older MainActivity: nothing to open.

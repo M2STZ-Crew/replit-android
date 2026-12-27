@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../alerts/app_start.dart';
 import '../api/api_client.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
@@ -169,6 +170,9 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _go(Widget next) async {
     final wait = SplashScreen.shownAtLeast - _shown.elapsed;
     if (wait > Duration.zero) await Future<void>.delayed(wait);
+    // No home to wait for: sign-in, or a page that took the splash's place.
+    // Home says for itself when it is up (RoleGate).
+    if (!mounted || next is LoginScreen) AppStart.over();
     if (!mounted) return;
     final navigator = Navigator.of(context);
     final splash = ModalRoute.of(context);

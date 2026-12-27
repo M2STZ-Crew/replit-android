@@ -180,14 +180,21 @@ class NotificationRouter {
 
   final ApiClient _api;
 
-  /// Open the screen for a notification of [type] carrying [data]. Returns
-  /// false when there is nothing to open for this account, or it could not be
-  /// loaded — never throws: a notification that will not open must not crash
-  /// the app it was meant to bring someone into.
+  /// The last "Do you see it too?" that was opened, and for which fire. Until
+  /// its first frame [ShowsFire] knows nothing of it, and a second alert that
+  /// comes with the first would open it twice.
+  static ({String areaId, Route<void> route})? _question;
+
+  /// Open the screen for a notification of [type] carrying [data], for the
+  /// account [me] if it has just been loaded. Returns false when there is
+  /// nothing to open for this account, or it could not be loaded — never
+  /// throws: a notification that will not open must not crash the app it was
+  /// meant to bring someone into.
   Future<bool> open(
     NavigatorState nav, {
     required String? type,
     required Map<String, dynamic> data,
+    Map<String, dynamic>? me,
   }) async {
     // A new version: Check for updates, which needs no account.
     if (targetFor(type, null) == NotificationTarget.appUpdate) {
@@ -196,7 +203,7 @@ class NotificationRouter {
       return true;
     }
     try {
-      final me = await _api.getMe();
+      me ??= await _api.getMe();
       final target = targetFor(type, me);
       final areaId = data['area_id'] as String?;
       // A coordinator who taps a new fire has seen it: stop their reminders
@@ -217,11 +224,13 @@ class NotificationRouter {
         case NotificationTarget.nearbyFire:
           // They were on that page already as they left the app.
           if (ShowsFire.inFront(areaId)?.asks ?? false) return true;
-          nav.push(
-            MaterialPageRoute<void>(
-              builder: (_) => NeighbourAlertScreen(areaId: areaId!),
-            ),
+          final open = _question;
+          if (open?.areaId == areaId && open!.route.isCurrent) return true;
+          final route = MaterialPageRoute<void>(
+            builder: (_) => NeighbourAlertScreen(areaId: areaId!),
           );
+          _question = (areaId: areaId!, route: route);
+          nav.push(route);
         case NotificationTarget.verifiedFire:
           nav.push(
             MaterialPageRoute<void>(

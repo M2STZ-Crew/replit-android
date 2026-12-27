@@ -29,6 +29,7 @@ import 'screens/email_gate_screen.dart';
 import 'screens/phone_verify_screen.dart';
 import 'screens/report_status_screen.dart';
 import 'screens/role_gate.dart';
+import 'alerts/app_start.dart';
 import 'alerts/inbox_watcher.dart';
 import 'location/last_place.dart';
 import 'screens/signed_in_elsewhere_screen.dart';
@@ -36,6 +37,8 @@ import 'widgets/toast.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Whatever an alert opens waits for home (lib/alerts/app_start.dart).
+  AppStart.begin();
   try {
     await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);

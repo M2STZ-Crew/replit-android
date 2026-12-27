@@ -40,6 +40,14 @@ function only". With server v1.12.65.
 - **That page opens once.** Whoever is near a fire is alerted every minute until they
   answer, up to ten times, and with the app open each alert opened the page again on top
   of the last. Each is still heard.
+- **A tapped alert opens its own page.** With the app closed, and their last report not
+  closed with Done, a tap on "Is there a fire near you?" showed how that old report had
+  ended: it came up with home, over the page the alert had opened. Whatever a tap opens
+  now waits for home and lies on top of it (`AppStart`), for crews too.
+- **A report whose fire is over holds no new one back.** Whoever had not closed their
+  last one with Done, saw the next fire and took its photo was led back to the old
+  report by Send, and the photo was gone. The server refuses a second report only while
+  the first is live.
 - **An iPhone hears each stage, and sooner.** No push reaches it, so the open app read
   its inbox every 15 seconds and rang once, for the newest item. It now reads the
   moment the server says that a fire changed, and rings for each stage in its order.

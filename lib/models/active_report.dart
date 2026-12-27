@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../api/session.dart';
 import 'resident_status.dart';
@@ -151,6 +152,41 @@ abstract final class ActiveReportStore {
     } catch (_) {
       // Gone from this session either way.
     }
+  }
+
+  /// Let go of the report in progress if its fire is over, though they never
+  /// said Done (v2.0.12): as on the server, one that is over holds nobody
+  /// back. Whoever saw the next fire near them, and reported it, was sent back
+  /// to their last report instead, and the new one was lost.
+  static Future<void> letGoIfOver({ApiClient? api}) async {
+    final id = mine?.areaId;
+    if (id == null) return;
+    bool over(Map<String, dynamic>? area) {
+      if (area == null) return false;
+      final status = residentStatus(
+        area['status'] as String?,
+        declinedAt: area['declined_at'],
+      );
+      // Joined to another fire, it goes on there.
+      return status != 'merged' && residentOver(status);
+    }
+
+    // As this phone last read it, which takes no time.
+    var isOver = over(
+      ApiCache.instance.peek<Map<String, dynamic>>(ApiCache.area(id)),
+    );
+    if (!isOver) {
+      try {
+        isOver = over(
+          await (api ?? ApiClient())
+              .getArea(id)
+              .timeout(const Duration(seconds: 5)),
+        );
+      } catch (_) {
+        // No answer: it may still go on.
+      }
+    }
+    if (isOver && mine?.areaId == id) await finish();
   }
 
   /// A report that waited offline has just gone through: follow it too.
