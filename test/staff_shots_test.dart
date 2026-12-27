@@ -613,6 +613,39 @@ void main() {
         light: light,
       );
     });
+    // Fires of another city, after this station's own (v2.0.13).
+    for (final (name, own) in [
+      ('r01o_duty_other_cities', true),
+      ('r02o_duty_only_other_cities', false),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        await shoot(
+          tester,
+          name,
+          (c) => ResponderShell(me: responder, api: c),
+          client: api(
+            areas: {
+              if (own) 'a1': incidents()['a1']!,
+              'm1': inMakati(area('m1', '', 'reported', north: 2600)),
+            },
+          ),
+          light: light,
+        );
+      });
+    }
+    testWidgets('r03o brief of another city ($mode)', skip: skip, (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        'r03o_brief_other_city',
+        (c) => brief(c, 'm1'),
+        client: api(
+          areas: {'m1': inMakati(area('m1', '', 'reported', north: 2600))},
+        ),
+        light: light,
+      );
+    });
     testWidgets('r01l duty loading ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,

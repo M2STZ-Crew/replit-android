@@ -834,6 +834,60 @@ void main() {
       act: (tester) => tester.tap(find.text(t('To file')).first),
     );
 
+    // Fires of another city, after this station's own (v2.0.13).
+    Map<String, Map<String, dynamic>> elsewhere() => {
+      'm1': inMakati(
+        area('m1', '', 'reported', reports: 2, north: 2600, east: 2900),
+      ),
+      'm2': inMakati(
+        area(
+          'm2',
+          '',
+          'arrived',
+          minutes: 31,
+          north: 2100,
+          east: 3300,
+          alarm: 'first_alarm',
+        ),
+      ),
+    };
+    ApiClient both() =>
+        api(areas: {...fires(), ...elsewhere()}, overlaps: const []);
+    Future<void> toTheEnd(WidgetTester tester) => tester.dragFrom(
+      tester.getCenter(find.byType(ListView).first),
+      const Offset(0, -900),
+    );
+    draw('c01o_queue_other_cities', shell, client: both, act: toTheEnd);
+    draw(
+      'c01p_queue_only_other_cities',
+      shell,
+      client: () => api(areas: elsewhere(), overlaps: const []),
+    );
+    draw(
+      'c02o_queue_active_other_cities',
+      shell,
+      client: both,
+      act: (tester) async {
+        await tester.tap(find.text(t('Active')));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await toTheEnd(tester);
+      },
+    );
+    draw(
+      'c04o_decision_other_city',
+      (c) => AreaDecisionScreen(areaId: 'm1', me: me, api: c),
+      client: both,
+    );
+    draw(
+      'c08p_map_other_city',
+      (c) => shell(c, CoordinatorTab.map),
+      client: both,
+      act: (tester) =>
+          tester.drag(find.byKey(SheetGrip.handleKey), const Offset(0, -420)),
+    );
+
     // The decision: COO-04 to COO-06.
     Widget decision(ApiClient c) =>
         AreaDecisionScreen(areaId: 'a1', me: me, api: c);

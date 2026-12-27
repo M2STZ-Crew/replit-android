@@ -19,9 +19,10 @@ import '../../i18n/i18n.dart';
 ///
 /// Whether the responder's location is going out, their run if they are on
 /// one, every live Area their agency sees that they are not on — the newest
-/// first and edged for attention — and the counters behind the old
-/// dashboard. With nothing waiting, the empty state says what will arrive
-/// and that the screen can be left.
+/// first and edged for attention, those of other cities that have not alerted
+/// this station under a heading of their own (v2.0.13) — and the counters
+/// behind the old dashboard. With nothing waiting, the empty state says what
+/// will arrive and that the screen can be left.
 ///
 /// R02's "Last run" card needs a list of this responder's past runs, which
 /// no endpoint gives, so it is not drawn; the run of this session shows as
@@ -107,6 +108,7 @@ class DutyTab extends StatelessWidget {
       );
     }
     final waiting = feed.needsUnit;
+    final elsewhere = feed.elsewhere;
     final runId = feed.runId;
     final run = runId == null ? null : feed.byId(runId);
     final sharing = feed.tracker.isSharing;
@@ -114,7 +116,11 @@ class DutyTab extends StatelessWidget {
       child: PullToRefresh(
         onRefresh: feed.load,
         child: GlideRows(
-          ids: [?run?.id, for (final a in waiting) a.id],
+          ids: [
+            ?run?.id,
+            for (final a in waiting) a.id,
+            for (final a in elsewhere) _elsewhereId(a),
+          ],
           child: ListView(
             padding: padding,
             addRepaintBoundaries: false,
@@ -145,9 +151,7 @@ class DutyTab extends StatelessWidget {
                   id: 'waiting',
                   child: SectionHeader(
                     t('Needs a unit'),
-                    meta: waiting.length == 1
-                        ? t('1 incident')
-                        : t('{count} incidents', {'count': waiting.length}),
+                    meta: _incidents(waiting.length),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -167,8 +171,27 @@ class DutyTab extends StatelessWidget {
                 GlideRow(id: 'rule', child: _rule(context)),
                 const SizedBox(height: 20),
               ],
-              if (feed.stats case final stats?) ...[
+              if (elsewhere.isNotEmpty) ...[
                 if (waiting.isEmpty && run == null) const SizedBox(height: 20),
+                GlideRow(
+                  id: 'elsewhere',
+                  child: ElsewhereHeader(meta: _incidents(elsewhere.length)),
+                ),
+                const SizedBox(height: 12),
+                for (final (i, a) in elsewhere.indexed) ...[
+                  _card(
+                    context,
+                    a,
+                    id: _elsewhereId(a),
+                    action: t('Review'),
+                    onTap: () => _review(context, a),
+                  ),
+                  SizedBox(height: i == elsewhere.length - 1 ? 20 : 16),
+                ],
+              ],
+              if (feed.stats case final stats?) ...[
+                if (waiting.isEmpty && elsewhere.isEmpty && run == null)
+                  const SizedBox(height: 20),
                 GlideRow(
                   id: 'now',
                   child: SectionHeader(t('Metro Manila now')),
@@ -185,6 +208,12 @@ class DutyTab extends StatelessWidget {
       ),
     );
   }
+
+  static String _incidents(int count) =>
+      count == 1 ? t('1 incident') : t('{count} incidents', {'count': count});
+
+  /// Once it alerts this station it is a new row, among those that need a unit.
+  static Object _elsewhereId(AreaView a) => ('elsewhere', a.id);
 
   /// Which incidents come here, and when they may go (Figma RES-01). The frame
   /// says "once your Coordinator or Admin has acknowledged the incident", but a
@@ -217,16 +246,18 @@ class DutyTab extends StatelessWidget {
     AreaView a, {
     required String action,
     required VoidCallback onTap,
+    Object? id,
     AreaEmphasis emphasis = AreaEmphasis.normal,
   }) {
     final reported = a.reportedAt;
     return GlideRow(
-      id: a.id,
+      id: id ?? a.id,
       child: AreaPlace(
         area: a,
         builder: (context, place) => AreaCard(
           status: a.status,
           alarm: a.alarm,
+          city: a.elsewhere ? a.inCity : null,
           title: t('Fire report'),
           place: cardPlace(a, place),
           facts: [

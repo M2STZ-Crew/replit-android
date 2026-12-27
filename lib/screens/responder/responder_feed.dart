@@ -40,7 +40,8 @@ class ResponderFeed extends ChangeNotifier {
     return team == null || team.isEmpty ? agencyLabel(agency) : team;
   }
 
-  /// Live Areas (reported through arrived), newest first.
+  /// Live Areas (reported through arrived), newest first; those of other
+  /// cities that have not alerted this station after them (v2.0.13).
   List<AreaView> areas = const [];
 
   /// GET /incidents/stats, or null until it answers.
@@ -65,8 +66,17 @@ class ResponderFeed extends ChangeNotifier {
   /// Live Areas that are not this responder's run: what Duty offers.
   List<AreaView> get needsUnit => [
     for (final a in areas)
-      if (a.id != runId && (a.toDecide || a.active)) a,
+      if (_open(a) && !a.elsewhere) a,
   ];
+
+  /// Other cities' fires: to see and to go to, but not this station's to
+  /// answer yet.
+  List<AreaView> get elsewhere => [
+    for (final a in areas)
+      if (_open(a) && a.elsewhere) a,
+  ];
+
+  bool _open(AreaView a) => a.id != runId && (a.toDecide || a.active);
 
   AreaView? byId(String id) {
     for (final a in areas) {
@@ -102,10 +112,7 @@ class ResponderFeed extends ChangeNotifier {
         api.getIncidentStats().then<Object?>((s) => s).catchError((_) => null),
       ]);
       if (_disposed) return;
-      areas = [
-        for (final r in (results[0] as List).cast<Map<String, dynamic>>())
-          AreaView(r),
-      ];
+      areas = areasOf(results[0] as List, before: areas);
       final s = results[1];
       if (s is Map<String, dynamic>) stats = s;
       loaded = true;
@@ -124,13 +131,14 @@ class ResponderFeed extends ChangeNotifier {
 
   /// A run made while the responder was on another screen, or before the
   /// app was closed: sharing starts without waiting for them to open it.
-  /// Only Areas on the ground are checked — usually none, rarely two.
+  /// Only Areas on the ground are checked — usually none, rarely two. A run
+  /// makes its fire this station's, wherever it is.
   Future<void> _pickUpRun() async {
     if (tracker.isSharing || _checking) return;
     _checking = true;
     try {
       for (final a in areas) {
-        if (!a.live) continue;
+        if (!a.live || a.elsewhere) continue;
         final dispatches = (await api.getDispatches(
           a.id,
         )).cast<Map<String, dynamic>>();

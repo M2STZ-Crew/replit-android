@@ -80,7 +80,8 @@ enum _Sending { going, arrived, fireOut, other }
 ///
 /// Shows the Area the coordinator opened from the queue, else the one they
 /// are going to, else the newest on the ground. With more than one under
-/// way, chips over the map switch between them.
+/// way, chips over the map switch between them. One of another city that has
+/// not alerted this station is here only once it was opened (v2.0.13).
 class LiveTab extends StatelessWidget {
   const LiveTab({
     super.key,
@@ -117,10 +118,16 @@ class LiveTab extends StatelessWidget {
         ResponderTracker.instance.sharingFor,
       ]),
       builder: (context, _) {
+        final going = ResponderTracker.instance.sharingFor.value;
+        final underWay = [
+          ...feed.active,
+          for (final a in feed.elsewhere)
+            if (a.active && (a.id == focus || a.id == going)) a,
+        ];
         final live = [
-          for (final a in feed.active)
+          for (final a in underWay)
             if (a.live) a,
-          for (final a in feed.active)
+          for (final a in underWay)
             if (!a.live) a,
         ];
         final opened = feed.answered < asked ? focus : null;

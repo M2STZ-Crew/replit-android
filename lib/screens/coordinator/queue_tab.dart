@@ -22,7 +22,9 @@ import '../../i18n/i18n.dart';
 enum QueueSegment { decide, active, file }
 
 /// The Queue tab (06 · C01–C03): what needs this coordinator, in three
-/// counted segments — To decide (coral), Active (red), To file (green).
+/// counted segments — To decide (coral), Active (red), To file (green). Fires
+/// of other cities that have not alerted this station come after its own, not
+/// counted (v2.0.13).
 class QueueTab extends StatefulWidget {
   const QueueTab({super.key, required this.feed, required this.shell});
 
@@ -219,13 +221,22 @@ class _QueueTabState extends State<QueueTab> {
       if (_feed.alarmAsks.isNotEmpty) _askId(_feed.alarmAsks.first),
       for (final o in _feed.overlaps.take(1)) _overlapId(o),
       for (final a in _feed.toDecide) a.id,
+      for (final a in _feed.elsewhere)
+        if (a.toDecide) _elsewhereId(a),
     ],
-    QueueSegment.active => [for (final a in _feed.active) a.id],
+    QueueSegment.active => [
+      for (final a in _feed.active) a.id,
+      for (final a in _feed.elsewhere)
+        if (a.active) _elsewhereId(a),
+    ],
     QueueSegment.file => [for (final a in _feed.owed) a.id],
   };
 
   static Object _askId(AlarmRequest ask) => ('ask', ask.id);
   static Object _overlapId(Map<String, dynamic> o) => ('overlap', o['id']);
+
+  /// Once it alerts this station it is a new row, among its own.
+  static Object _elsewhereId(AreaView a) => ('elsewhere', a.id);
 
   String _areas(int n) =>
       n == 1 ? t('1 incident') : t('{n} incidents', {'n': n});
@@ -262,6 +273,10 @@ class _QueueTabState extends State<QueueTab> {
             facts: true,
           ),
       ],
+      ..._elsewhereList([
+        for (final a in _feed.elsewhere)
+          if (a.toDecide) a,
+      ]),
       GlideRow(
         id: 'rule',
         child: InlineAlert(
@@ -277,6 +292,30 @@ class _QueueTabState extends State<QueueTab> {
       ),
     ];
   }
+
+  /// Fires of other cities: no sound was made for them, and this coordinator
+  /// may look and go all the same.
+  List<Widget> _elsewhereList(List<AreaView> areas) => [
+    if (areas.isNotEmpty) ...[
+      GlideRow(
+        id: 'elsewhere',
+        child: ElsewhereHeader(meta: _areas(areas.length)),
+      ),
+      for (final a in areas)
+        _card(
+          a,
+          id: _elsewhereId(a),
+          action: t('Open'),
+          onTap: () => a.live ? widget.shell.showLive(a.id) : _decide(a),
+          facts: a.toDecide,
+          note: a.live
+              ? _groundNote(a)
+              : a.active
+              ? _acceptedNote(a)
+              : null,
+        ),
+    ],
+  ];
 
   /// BFP: the alarm requests waiting on it, newest named, red because a fire
   /// is getting bigger.
@@ -372,6 +411,10 @@ class _QueueTabState extends State<QueueTab> {
             note: _acceptedNote(a),
           ),
       ],
+      ..._elsewhereList([
+        for (final a in _feed.elsewhere)
+          if (a.active) a,
+      ]),
       GlideRow(
         id: 'rule',
         child: InlineAlert(body: t('Only staff see who accepted.')),
@@ -458,18 +501,20 @@ class _QueueTabState extends State<QueueTab> {
     AreaView a, {
     required String action,
     required VoidCallback onTap,
+    Object? id,
     AreaEmphasis emphasis = AreaEmphasis.normal,
     bool facts = false,
     String? note,
   }) {
     final reported = a.reportedAt;
     return GlideRow(
-      id: a.id,
+      id: id ?? a.id,
       child: AreaPlace(
         area: a,
         builder: (context, place) => AreaCard(
           status: a.status,
           alarm: a.alarm,
+          city: a.elsewhere ? a.inCity : null,
           agency: _feed.agency ?? 'fire_volunteer',
           title: t('Fire report'),
           place: cardPlace(a, place),
