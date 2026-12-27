@@ -1061,6 +1061,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
             ],
           ),
           const SizedBox(height: 16),
+          if (ElsewhereNote.isFor(area)) ...[
+            ElsewhereNote(area),
+            const SizedBox(height: 16),
+          ],
           if (centre != null) ...[
             AreaMapPreview(centres: [centre], label: area.name),
             const SizedBox(height: 16),

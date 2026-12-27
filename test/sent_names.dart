@@ -22,6 +22,16 @@ String sentPlace(String street) => _long
           'Quiapo, Manila (2)'
     : '$street, Barangay 76 Zone 10, Pasay';
 
+/// [fire] in Makati, not having alerted a station in Pasay, as the server sends
+/// it since v1.12.69.
+Map<String, dynamic> inMakati(Map<String, dynamic> fire) => {
+  ...fire,
+  'designation': 'Near Kalayaan Ave., Brgy Poblacion, Makati',
+  'place_line': 'Near Kalayaan Avenue, Barangay Poblacion, Makati',
+  'city': 'Makati',
+  'alerted': false,
+};
+
 const _shortWords = {
   'Street': 'St.',
   'Avenue': 'Ave.',

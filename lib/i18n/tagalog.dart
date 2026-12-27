@@ -1653,6 +1653,14 @@ const Map<String, String> kTagalog = {
       'Lumalabas dito ang mga tinanggap na insidente hanggang mapatay ang sunog.',
   'On the ground': 'Nasa lugar',
   'Accepted, nobody going yet': 'Tinanggap, wala pang pumupunta',
+  // v2.0.13: a fire alerts its own city's stations first.
+  'In other cities': 'Sa ibang lungsod',
+  'In {city}': 'Nasa {city}',
+  'In another city': 'Nasa ibang lungsod',
+  'They alert you only when more help is needed.':
+      'Aalertuhin ka lang ng mga ito kapag kailangan ng dagdag na tulong.',
+  'Stations nearer to it were alerted first. You can still go and help.':
+      'Unang inalerto ang mga istasyong mas malapit dito. Puwede ka pa ring tumulong.',
   'Only staff see who accepted.':
       'Staff lang ang nakakakita kung sino ang tumanggap.',
   'Accepted {clockText}': 'Tinanggap {clockText}',

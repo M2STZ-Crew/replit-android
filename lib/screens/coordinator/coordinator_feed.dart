@@ -26,17 +26,20 @@ class CoordinatorFeed extends ChangeNotifier {
   String? get agency => me['agency_type'] as String?;
   bool get isBfp => agency == 'bfp';
 
-  /// Live Areas (reported through arrived), newest first.
+  /// Live Areas (reported through arrived), newest first; those of other
+  /// cities that have not alerted this station after them (v2.0.13).
   List<AreaView> areas = const [];
 
   /// Fire out, and this team has not filed its Post-Incident Report.
   List<AreaView> owed = const [];
 
-  /// Pending overlap decisions (GET /areas/overlaps/pending).
+  /// Pending overlap decisions (GET /areas/overlaps/pending), but for two
+  /// fires of other cities: those are their stations' to decide.
   List<Map<String, dynamic>> overlaps = const [];
 
-  /// BFP only: alarm requests no BFP Coordinator has answered, newest first.
-  /// A new one reaches `agency:bfp` at once, which reloads the feed.
+  /// BFP only: alarm requests asked of this station that no BFP Coordinator
+  /// has answered, newest first. A new one reaches `agency:bfp` at once, which
+  /// reloads the feed.
   List<AlarmRequest> alarmAsks = const [];
 
   bool loaded = false;
@@ -54,12 +57,19 @@ class CoordinatorFeed extends ChangeNotifier {
 
   List<AreaView> get toDecide => [
     for (final a in areas)
-      if (a.toDecide) a,
+      if (a.toDecide && !a.elsewhere) a,
   ];
 
   List<AreaView> get active => [
     for (final a in areas)
-      if (a.active) a,
+      if (a.active && !a.elsewhere) a,
+  ];
+
+  /// Other cities' fires, waiting or under way: to see and to go to, but not
+  /// this station's to answer yet.
+  List<AreaView> get elsewhere => [
+    for (final a in areas)
+      if (a.elsewhere && (a.toDecide || a.active)) a,
   ];
 
   AreaView? byId(String id) {
@@ -93,15 +103,19 @@ class CoordinatorFeed extends ChangeNotifier {
       alarmAsks = [
         if (isBfp)
           for (final r in results[3].whereType<Map<String, dynamic>>())
-            AlarmRequest(r),
+            if (AlarmRequest(r) case final ask when !ask.elsewhere) ask,
       ];
-      areas = [
-        for (final r in results[0].cast<Map<String, dynamic>>()) AreaView(r),
-      ];
+      areas = areasOf(results[0], before: areas);
       owed = [
         for (final r in results[1].cast<Map<String, dynamic>>()) AreaView(r),
       ];
-      overlaps = results[2].cast<Map<String, dynamic>>();
+      final others = {for (final a in elsewhere) a.id};
+      overlaps = [
+        for (final o in results[2].cast<Map<String, dynamic>>())
+          if (!others.contains(o['area_a_id']) ||
+              !others.contains(o['area_b_id']))
+            o,
+      ];
       loaded = true;
       error = null;
       notifyListeners();

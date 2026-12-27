@@ -395,6 +395,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
         ],
       ),
       gap,
+      if (ElsewhereNote.isFor(area)) ...[ElsewhereNote(area), gap],
       if (area.centre != null) ...[
         AreaMapPreview(centres: [area.centre!], label: area.name),
         gap,

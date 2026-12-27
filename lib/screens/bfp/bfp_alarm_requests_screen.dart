@@ -119,12 +119,15 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
       _ordered(_requests.where((r) => r.waiting));
   List<AlarmRequest> get _done => _requests.where((r) => !r.waiting).toList();
 
-  /// The request a push named first, then the Area's from LIVE, then newest.
+  /// The request a push named first, then the Area's from LIVE, then newest;
+  /// those asked of other cities' BFP stations last (v2.0.13).
   List<AlarmRequest> _ordered(Iterable<AlarmRequest> rows) {
     int weight(AlarmRequest r) => r.id == widget.focusRequestId
         ? 0
         : r.areaId == widget.areaId
         ? 1
+        : r.elsewhere
+        ? 3
         : 2;
     final list = rows.toList();
     list.sort((a, b) {

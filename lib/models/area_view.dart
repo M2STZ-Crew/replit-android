@@ -63,6 +63,22 @@ class AreaView {
     );
   }
 
+  /// The Metro Manila city it is in (backend v1.12.69); null outside it, or
+  /// from an older server.
+  String? get city => raw['city'] as String?;
+
+  /// A fire of another city that has not alerted this station (v2.0.13; 27 Dec
+  /// 2026, answered "Yes, without a sound"): in the lists and on the map, but
+  /// not counted, until help is needed there. An older server never says so:
+  /// it alerted everyone.
+  bool get elsewhere => raw['alerted'] == false;
+
+  /// "In Makati", of one that is [elsewhere].
+  String get inCity => switch (city) {
+    final city? => t('In {city}', {'city': city}),
+    null => t('In another city'),
+  };
+
   String get status => (raw['status'] as String?) ?? 'reported';
 
   /// The fire codes pressed on it, newest first (backend v1.12.46).
@@ -163,6 +179,30 @@ class AreaView {
 
   /// On the ground: someone is on the way or there.
   bool get live => const {'en_route', 'arrived'}.contains(status);
+}
+
+/// The fires of a GET /incidents answer as a crew's screens list them: newest
+/// first, those [AreaView.elsewhere] after the others.
+///
+/// The server may not be able to say whether a fire has alerted this station.
+/// One that was elsewhere in [before] stays so then: not knowing is no call.
+List<AreaView> areasOf(List<dynamic> rows, {List<AreaView> before = const []}) {
+  final quiet = {
+    for (final a in before)
+      if (a.elsewhere) a.id,
+  };
+  final areas = [
+    for (final r in rows.cast<Map<String, dynamic>>())
+      AreaView(
+        r['alerted'] == null && quiet.contains(r['id'])
+            ? {...r, 'alerted': false}
+            : r,
+      ),
+  ];
+  return [
+    ...areas.where((a) => !a.elsewhere),
+    ...areas.where((a) => a.elsewhere),
+  ];
 }
 
 DateTime? parseTime(Object? iso) =>

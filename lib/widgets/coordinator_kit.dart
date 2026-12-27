@@ -176,6 +176,47 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// Over the fires of other cities, in the Queue and on Duty (v2.0.13): how many,
+/// and why they made no sound.
+class ElsewhereHeader extends StatelessWidget {
+  const ElsewhereHeader({super.key, required this.meta});
+
+  final String meta;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(t('In other cities'), meta: meta),
+      const SizedBox(height: 6),
+      Text(
+        t('They alert you only when more help is needed.'),
+        style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+      ),
+    ],
+  );
+}
+
+/// On the page of a fire of another city (v2.0.13): it has not alerted this
+/// station, and they may go all the same.
+class ElsewhereNote extends StatelessWidget {
+  const ElsewhereNote(this.area, {super.key});
+
+  final AreaView area;
+
+  /// While there is still something to go to.
+  static bool isFor(AreaView area) =>
+      area.elsewhere && (area.toDecide || area.active);
+
+  @override
+  Widget build(BuildContext context) => InlineAlert(
+    title: area.inCity,
+    body: t(
+      'Stations nearer to it were alerted first. You can still go and help.',
+    ),
+  );
+}
+
 /// What a segment's count means: coral needs you, red is under way, green is
 /// settled.
 enum SegmentTone { attention, live, settled }
@@ -602,6 +643,7 @@ class AreaCard extends StatelessWidget {
     this.note,
     this.action,
     this.alarm,
+    this.city,
     this.onTap,
     this.emphasis = AreaEmphasis.normal,
   });
@@ -622,6 +664,9 @@ class AreaCard extends StatelessWidget {
 
   /// The badge beside the status (v1.12.60).
   final AlarmStatus? alarm;
+
+  /// "In Makati", for a fire of another city (v2.0.13).
+  final String? city;
   final VoidCallback? onTap;
   final AreaEmphasis emphasis;
 
@@ -674,6 +719,7 @@ class AreaCard extends StatelessWidget {
                       LifecycleChip(status),
                       if (alarm case final alarm? when alarm.known)
                         AlarmBadge(alarm, staff: true),
+                      if (city case final city?) Tag(city, color: pal.textSoft),
                     ],
                   ),
                 ),

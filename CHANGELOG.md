@@ -11,6 +11,28 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.13 — 27 December 2026 — Your own city's fires first
+
+RepLiT will soon have stations in more than one city, and a new fire alerted every one
+of them, wherever it was. Asked on 27 December 2026, the user chose: a fire alerts its
+own city's stations and those of a city less than 1 km away; the neighbouring cities
+join when help is needed; until then they see it "without a sound". Server v1.12.69
+chooses whom an alert goes to. This is what the crews' screens show of it.
+
+- **A fire of another city stands apart.** Queue and Duty have it under "In other
+  cities", after the station's own, with its city on the card ("In Makati"). It is not in
+  the counts, nothing on the map comes up for it, and LIVE does not open on it by itself.
+  They can open it and go all the same; its page says that nearer stations were alerted
+  first.
+- **Once it needs this station it is one of its own**: it rings, moves up and is counted,
+  and the map goes to it with its card. Whoever goes to one, or whose organization
+  acknowledged it, has it among their own too.
+- **BFP's Queue asks for an alarm level only for the fires that alerted the station.** The
+  others' requests stand last under "Alarm Escalations", where any BFP coordinator can
+  still answer them. Two fires of another city that overlap are left to its stations.
+- Nothing changes with an older server, or when the server cannot say whom a fire
+  alerted: then every fire is everyone's, as before.
+
 ## v2.0.12 — 27 December 2026 — Every stage of a fire is heard, in its own voice
 
 From 27 December 2026: "the sound isn't responsive to every cycle (especially in

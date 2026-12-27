@@ -43,7 +43,8 @@ import '../../widgets/toast.dart';
 
 /// The Map tab (06 · COO-08): every live Area the team can see, over the
 /// layers a coordinator plans with — hydrants, shelters, water, risk zones,
-/// stations — and a sheet listing the incidents running now.
+/// stations — and a sheet listing the incidents running now, those of other
+/// cities last (v2.0.13).
 ///
 /// With a water layer on, the sheet also lists the water within 1 km
 /// ([WaterResources]); with Fires off it lists only that (COO-19). A water
@@ -560,6 +561,7 @@ class _MapTabState extends State<MapTab> {
               icon: MapMarkerKind.incident.glyph,
               title: a.name,
               line: [
+                if (a.elsewhere) a.inCity,
                 if (!a.namesItsPlace)
                   place.place?.split(',').first ??
                       place.street ??

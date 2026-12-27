@@ -80,6 +80,10 @@ class AlarmRequest {
   String get status => (raw['status'] as String?) ?? 'pending';
   bool get waiting => status == 'pending';
 
+  /// Of a fire that has not alerted this BFP station (backend v1.12.69): it is
+  /// asked of those it did alert, though any BFP coordinator may answer.
+  bool get elsewhere => raw['alerted'] == false;
+
   String get askedBy =>
       (raw['requested_by_name'] as String?) ?? t('A coordinator');
   String? get organisation => raw['requested_by_organization_name'] as String?;

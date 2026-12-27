@@ -34,7 +34,8 @@ import 'you_are_here.dart';
 /// "Show on map". Several come one after the other, the newest first. None
 /// comes up while they are on the way to a fire or at one ([onRun]), nor for
 /// one that came while another page or tab was in front: that one has been
-/// told of already, and is on the map.
+/// told of already, and is on the map. A fire of another city is news from
+/// when it alerts this station (v2.0.13).
 class NewFireLayer extends StatefulWidget {
   const NewFireLayer({
     super.key,
@@ -50,7 +51,7 @@ class NewFireLayer extends StatefulWidget {
   });
 
   /// The live fires this crew sees, newest first; null until they are read.
-  /// Each of them has rung for it.
+  /// Each of them has rung for it, but for those [AreaView.elsewhere].
   final List<AreaView>? areas;
   final bool onRun;
   final ApiClient api;
@@ -186,7 +187,7 @@ class _NewFireLayerState extends State<NewFireLayer>
 
   /// The list was read, or read again.
   void _look() {
-    final areas = widget.areas;
+    final areas = widget.areas?.where((a) => !a.elsewhere);
     if (areas == null) return;
     final known = _known;
     _known = {...?known, for (final a in areas) a.id};

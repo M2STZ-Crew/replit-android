@@ -26,6 +26,7 @@ import 'package:replit/widgets/new_fire_card.dart';
 import 'package:replit/widgets/photo_viewer.dart';
 
 import 'photo_http.dart';
+import 'sent_names.dart';
 
 /// v2.0.9 (25 Dec 2026): a crew with its map open sees it glide to a new
 /// fire, whose card comes up with the photo.
@@ -296,6 +297,23 @@ void main() {
       ResponderTracker.instance.sharingFor.value = null;
       await read(tester);
       expect(card, findsNothing);
+    });
+
+    // v2.0.13: a new fire alerts its own city's stations first.
+    testCard("$who has no card of another city's fire until it needs them", (
+      tester,
+    ) async {
+      await pump(tester, crew: crew);
+      final before = camera(tester).center;
+      fires.insert(0, inMakati(fire('Boni', 14.5751, 121.0433)));
+      await read(tester);
+      expect(card, findsNothing);
+      expect(camera(tester).center, before);
+
+      fires.first['alerted'] = true;
+      await read(tester);
+      expect(card, findsOneWidget);
+      expect(spot(tester, 'Boni').dx, closeTo(201, 1));
     });
   }
 
