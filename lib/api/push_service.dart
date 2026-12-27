@@ -69,6 +69,11 @@ class PushService {
   static String? get _version => StoreBuild.deviceVersion(AppVersion.label);
   bool _listenersReady = false;
 
+  /// The alert opened last. Firebase tells twice of a tap that starts the app:
+  /// as the message it began with, and as one that was opened. Its page then
+  /// lay there twice (v2.0.12).
+  String? _openedLast;
+
   /// Whether the user has emergency alerts switched on (default true).
   Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -291,6 +296,9 @@ class PushService {
   /// the app starts, once home is up ([AppStart]). Public for tests.
   @visibleForTesting
   void onOpened(RemoteMessage message) {
+    final id = message.messageId;
+    if (id != null && id == _openedLast) return;
+    _openedLast = id;
     unawaited(
       AppStart.home.then((me) async {
         final nav = navigatorKey.currentState;

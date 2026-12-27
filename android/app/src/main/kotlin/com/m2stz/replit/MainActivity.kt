@@ -27,7 +27,12 @@ class MainActivity : FlutterActivity() {
     private var updatesChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        pendingOpen = intent?.getStringExtra(UpdateDownloads.EXTRA_OPEN)
+        // Android closed RepLiT meanwhile, or it is opened from the recent
+        // apps: with the intent that once started it.
+        val again = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        AlertTap.read(this, intent, again)
+        if (!again) pendingOpen = intent.getStringExtra(UpdateDownloads.EXTRA_OPEN)
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+ would slide the app's first frame up under its
@@ -145,9 +150,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** The "downloaded" notification tapped with RepLiT already running:
-     *  Dart opens Check for updates. */
+    /** An alert tapped with RepLiT already running; or the "downloaded"
+     *  notification: Dart opens Check for updates. */
     override fun onNewIntent(intent: Intent) {
+        AlertTap.read(this, intent)
         super.onNewIntent(intent)
         setIntent(intent)
         val open = intent.getStringExtra(UpdateDownloads.EXTRA_OPEN) ?: return

@@ -2,6 +2,7 @@ package com.m2stz.replit
 
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -36,11 +37,16 @@ import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
  * The notification stays Firebase's own: its words, icon, tag and tap. If it
  * cannot be made here, Firebase shows it as before. While the app is open,
  * Dart has the message (lib/api/push_service.dart, lib/alerts/ringer.dart).
+ * Several are bundled here too, so that a tap on the bundle opens the newest
+ * ([AlertTap]).
  */
 class AlertService : FlutterFirebaseMessagingService() {
 
-    /** The message being handled, as a notification ready to show. */
-    private var ready: DisplayNotificationInfo? = null
+    /** An alert, and the bundle for it and those that are there already. */
+    private class Ready(val alert: DisplayNotificationInfo, val bundle: Notification)
+
+    /** The message being handled, ready to show. */
+    private var ready: Ready? = null
 
     override fun handleIntent(intent: Intent) {
         ready = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notificationOf(intent) else null
@@ -55,16 +61,20 @@ class AlertService : FlutterFirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val alert = ready ?: return super.onMessageReceived(message)
+        val ready = ready ?: return super.onMessageReceived(message)
+        val alert = ready.alert
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) waitForTurn(message.sentTime)
-        getSystemService(NotificationManager::class.java)
-            .notify(alert.tag, alert.id, alert.notificationBuilder.build())
+        val manager = getSystemService(NotificationManager::class.java)
+        if (AlertTap.shown(manager).any { it.tag != alert.tag }) {
+            manager.notify(AlertTap.BUNDLE, 0, ready.bundle)
+        }
+        manager.notify(alert.tag, alert.id, alert.notificationBuilder.build())
         lastShown = SystemClock.elapsedRealtime()
     }
 
     /** What Firebase would show for this message; null: leave it to Firebase. */
     @RequiresApi(Build.VERSION_CODES.O)
-    private fun notificationOf(intent: Intent): DisplayNotificationInfo? = try {
+    private fun notificationOf(intent: Intent): Ready? = try {
         val extras = intent.extras ?: Bundle.EMPTY
         if (!NotificationParams.isNotification(extras) || appIsOpen()) {
             null
@@ -83,17 +93,30 @@ class AlertService : FlutterFirebaseMessagingService() {
                 params.notificationChannelId,
                 defaults
             )
-            CommonNotificationBuilder
-                .createNotificationInfo(this, this, params, channel, defaults)
-                .also {
-                    // "Do not disturb" lets alarms through where the person
-                    // allows them. It keeps RepLiT quiet, as before.
-                    val disturb = manager.currentInterruptionFilter ==
-                        NotificationManager.INTERRUPTION_FILTER_ALL
-                    if (disturb && extras.getString("type") in LIVE_FIRE) {
-                        it.notificationBuilder.setCategory(NotificationCompat.CATEGORY_ALARM)
-                    }
-                }
+            val make = {
+                CommonNotificationBuilder
+                    .createNotificationInfo(this, this, params, channel, defaults)
+                    .apply { notificationBuilder.setGroup(AlertTap.BUNDLE) }
+            }
+            val message = extras.getString(AlertTap.MESSAGE) ?: extras.getString("message_id")
+            val alert = make()
+            alert.notificationBuilder
+                .addExtras(Bundle().apply { putString(AlertTap.MESSAGE, message) })
+            // "Do not disturb" lets alarms through where the person allows
+            // them. It keeps RepLiT quiet, as before.
+            val disturb = manager.currentInterruptionFilter ==
+                NotificationManager.INTERRUPTION_FILTER_ALL
+            if (disturb && extras.getString("type") in LIVE_FIRE) {
+                alert.notificationBuilder.setCategory(NotificationCompat.CATEGORY_ALARM)
+            }
+            val bundle = make().notificationBuilder
+                .setGroupSummary(true)
+                // Only the alerts in it are heard.
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setContentIntent(AlertTap.onBundle(this))
+                .setAutoCancel(false)
+                .build()
+            Ready(alert, bundle)
         }
     } catch (error: Exception) {
         Log.w(TAG, "Firebase shows this alert itself", error)

@@ -44,6 +44,13 @@ function only". With server v1.12.65.
   closed with Done, a tap on "Is there a fire near you?" showed how that old report had
   ended: it came up with home, over the page the alert had opened. Whatever a tap opens
   now waits for home and lies on top of it (`AppStart`), for crews too.
+- **The same from several alerts at once.** Android bundles them, and a tap on its
+  bundle opened the app and nothing more, with every alert in it gone. RepLiT's alerts
+  now have a bundle of their own, and a tap on it opens the newest (`AlertTap.kt`).
+- **An alert opens once.** After an alert had started the app, its page came up again
+  whenever Android had closed RepLiT and it was opened later, even after "Ignore". So
+  did Check for updates after a tap on "The update is downloaded". And a coordinator's
+  incident lay there twice: Back led from it to the same page again.
 - **A report whose fire is over holds no new one back.** Whoever had not closed their
   last one with Done, saw the next fire and took its photo was led back to the old
   report by Send, and the photo was gone. The server refuses a second report only while

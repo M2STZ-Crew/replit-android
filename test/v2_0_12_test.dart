@@ -534,6 +534,37 @@ void main() {
       expect({for (final (type, _, _) in alerts) type}, containsAll(types));
     });
 
+    test('a tap opens the alert that was tapped, and opens it once', () {
+      // Android's own bundle opened the app and nothing more; ours names the
+      // newest alert in it.
+      final service = code('AlertService');
+      expect(
+        service,
+        contains('notificationBuilder.setGroup(AlertTap.BUNDLE)'),
+      );
+      expect(service, contains('.setContentIntent(AlertTap.onBundle(this))'));
+      // Firebase's plugin reads the intent in super: what it is to find there
+      // is settled before that, both ways into the app.
+      final activity = code('MainActivity');
+      int at(String what) {
+        final index = activity.indexOf(what);
+        expect(index, isNonNegative, reason: what);
+        return index;
+      }
+
+      expect(
+        at('AlertTap.read(this, intent, again)'),
+        lessThan(at('super.onCreate(savedInstanceState)')),
+      );
+      expect(
+        at('AlertTap.read(this, intent)'),
+        lessThan(at('super.onNewIntent(intent)')),
+      );
+      // Android gives the intent to the app again when it had closed it.
+      expect(activity, contains('val again = savedInstanceState != null ||'));
+      expect(activity, contains('FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY'));
+    });
+
     test('its waits are longer than any recording and any rhythm', () {
       final service = code('AlertService');
       int constant(String name) => int.parse(

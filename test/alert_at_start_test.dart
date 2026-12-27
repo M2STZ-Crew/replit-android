@@ -88,7 +88,8 @@ void main() {
     agencies: const ['fire_volunteer'],
   );
 
-  RemoteMessage alert(String type, String area) => RemoteMessage(
+  RemoteMessage alert(String type, String area, {String? id}) => RemoteMessage(
+    messageId: id,
     notification: const RemoteNotification(
       title: 'Is there a fire near you?',
       body: 'Tap to send your own report.',
@@ -280,6 +281,27 @@ void main() {
         findsOneWidget,
       );
       expect(asked, contains('POST /incidents/new/seen'));
+    });
+
+    opens('opens it once, though Firebase tells twice of a tap that starts '
+        'the app', (tester) async {
+      fires['new'] = fire('new', 'reported');
+      final tapped = alert('incident_new', 'new', id: 'told-twice');
+      await launch(tester, tapped: tapped);
+      PushService.instance.onOpened(tapped);
+      await settle(tester, 30);
+      expect(
+        find.byType(AreaDecisionScreen, skipOffstage: false),
+        findsOneWidget,
+      );
+
+      // Back is home; and the next alert of the same fire opens it again.
+      back();
+      await settle(tester);
+      expect(find.byType(AreaDecisionScreen), findsNothing);
+      PushService.instance.onOpened(alert('incident_new', 'new', id: 'next'));
+      await settle(tester);
+      expect(find.byType(AreaDecisionScreen), findsOneWidget);
     });
 
     opens('opens one under way in LIVE, not on a page of its own', (
