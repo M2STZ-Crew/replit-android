@@ -26,8 +26,17 @@ mixin ShowsFire<T extends StatefulWidget> on State<T> {
   @visibleForTesting
   static void forget() => _shown.clear();
 
+  /// Whether a page that asks about [areaId] is open, in front or under
+  /// another page (v2.0.12). A neighbour is alerted again every minute until
+  /// they answer, and each alert opened the question anew, over the last.
+  static bool isAsked(String? areaId) =>
+      _open.any((page) => page.asks && page.fireShown == areaId);
+
   /// The incident this page is about; null while it has none.
   String? get fireShown;
+
+  /// This page asks a neighbour about its fire: "Do you see it too?".
+  bool get asks => false;
 
   /// News of it has come: read it again. True when the page says it, so that
   /// nothing comes up over it.

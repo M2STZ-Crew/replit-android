@@ -7,6 +7,7 @@ import '../alerts/touch.dart';
 import '../location/live_position.dart' show formatDistance, metresBetween;
 import '../models/area_view.dart' show clockText;
 import '../models/field_ops.dart';
+import '../models/resident_status.dart';
 import '../models/water_source.dart';
 import '../privacy/contact_mask.dart';
 import '../theme.dart';
@@ -624,6 +625,112 @@ class SafetyPromptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final question = context.type.label.copyWith(color: pal.textSoft);
+    return _NearbyCard(
+      icon: AppIcons.localFireDepartment,
+      tint: pal.accent,
+      eyebrow: eyebrow,
+      title: title,
+      place: place,
+      children: [
+        Text(t('Do you see it too?'), style: question),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: AppButton(
+                t('Report'),
+                busy: reporting,
+                onPressed: ignoring ? null : onReport,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppButton.secondary(
+                t('Ignore'),
+                busy: ignoring,
+                onPressed: reporting ? null : onIgnore,
+              ),
+            ),
+          ],
+        ),
+        if (onSafety != null) ...[
+          const SizedBox(height: 14),
+          Divider(height: 1, thickness: 1, color: pal.line),
+          const SizedBox(height: 14),
+          SafetyQuestion(
+            onAnswer: onSafety!,
+            choices: choices,
+            answer: answer,
+            answeredAt: answeredAt,
+            pendingAnswer: pendingAnswer,
+            error: safetyError,
+            onCall911: onCall911,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The same card once the fire is over (v2.0.12): how it ended, and no
+/// question. It went on asking "Do you see it too?" for as long as the page
+/// was open, and again whenever an old alert was opened.
+class NearbyOverCard extends StatelessWidget {
+  const NearbyOverCard({
+    super.key,
+    required this.status,
+    required this.eyebrow,
+    required this.place,
+  });
+
+  /// One that [residentOver] says is an ending.
+  final String status;
+  final String eyebrow;
+  final String place;
+
+  @override
+  Widget build(BuildContext context) => _NearbyCard(
+    icon: status == 'fire_out' ? AppIcons.check : AppIcons.info,
+    tint: residentTone(status, context.pal),
+    eyebrow: eyebrow,
+    title: residentWord(status),
+    news: true,
+    place: place,
+    children: [
+      Text(
+        residentMeaning(status),
+        style: context.type.bodySm.copyWith(color: context.pal.textSoft),
+      ),
+    ],
+  );
+}
+
+/// The frame of the nearby alert's card, and its head: how far the fire is,
+/// what is said of it, and its street and time.
+class _NearbyCard extends StatelessWidget {
+  const _NearbyCard({
+    required this.icon,
+    required this.tint,
+    required this.eyebrow,
+    required this.title,
+    required this.place,
+    required this.children,
+    this.news = false,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final String eyebrow;
+  final String title;
+  final String place;
+  final List<Widget> children;
+
+  /// Read out to screen readers as it comes up.
+  final bool news;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -637,7 +744,7 @@ class SafetyPromptCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconPlate(AppIcons.localFireDepartment, tint: pal.accent),
+              IconPlate(icon, tint: tint),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -647,6 +754,7 @@ class SafetyPromptCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Semantics(
                       header: true,
+                      liveRegion: news,
                       child: Text(title, style: context.type.listTitle),
                     ),
                     const SizedBox(height: 2),
@@ -660,41 +768,7 @@ class SafetyPromptCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text(t('Do you see it too?'), style: question),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  t('Report'),
-                  busy: reporting,
-                  onPressed: ignoring ? null : onReport,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton.secondary(
-                  t('Ignore'),
-                  busy: ignoring,
-                  onPressed: reporting ? null : onIgnore,
-                ),
-              ),
-            ],
-          ),
-          if (onSafety != null) ...[
-            const SizedBox(height: 14),
-            Divider(height: 1, thickness: 1, color: pal.line),
-            const SizedBox(height: 14),
-            SafetyQuestion(
-              onAnswer: onSafety!,
-              choices: choices,
-              answer: answer,
-              answeredAt: answeredAt,
-              pendingAnswer: pendingAnswer,
-              error: safetyError,
-              onCall911: onCall911,
-            ),
-          ],
+          ...children,
         ],
       ),
     );

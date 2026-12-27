@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../alerts/app_start.dart';
 import '../api/api_client.dart';
 import '../api/report_queue.dart';
 import '../api/session.dart';
@@ -122,6 +123,10 @@ class _RoleGateState extends State<RoleGate> {
       _slowTimer?.cancel();
     }
   }
+
+  /// A crew's home is up: what an alert was asked to open may come over it.
+  void _homeIsUp(Map<String, dynamic> me) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => AppStart.over(me));
 
   /// No account yet, and maybe no signal: the hotlines need neither.
   Widget _hotlinesLink() => TextButton(
@@ -249,6 +254,7 @@ class _RoleGateState extends State<RoleGate> {
     // RUN, Alerts, Profile, on the same bar and disc as every role.
     if (role == 'response_team') {
       StaffAccount.current = me;
+      _homeIsUp(me);
       return ResponderShell(me: me);
     }
     if (role == 'sub_admin') {
@@ -258,6 +264,7 @@ class _RoleGateState extends State<RoleGate> {
       // PNP Coordinator's is C01P. What each may do there is the server's
       // (CoordinatorPowers); BFP's alarm requests sit under Profile and on
       // LIVE's alarm level.
+      _homeIsUp(me);
       return CoordinatorShell(me: me);
     }
     // Confirm your email (v1.12.49): nothing else until the link is opened.
@@ -280,7 +287,7 @@ class _RoleGateState extends State<RoleGate> {
         },
       );
     }
-    return const _CitizenEntry();
+    return _CitizenEntry(me: me);
   }
 
   Widget _shell({required Widget child}) {
@@ -307,23 +314,28 @@ class _RoleGateState extends State<RoleGate> {
 /// tutorial (12 November 2026, in place of the old tour, which came before
 /// the map).
 class _CitizenEntry extends StatelessWidget {
-  const _CitizenEntry();
+  const _CitizenEntry({required this.me});
+
+  final Map<String, dynamic> me;
 
   @override
-  Widget build(BuildContext context) => const _ResumeReport(child: MapScreen());
+  Widget build(BuildContext context) =>
+      _ResumeReport(me: me, child: const MapScreen());
 }
 
 /// Opens the resident's report in progress over the map, if they have one.
 ///
 /// Over the map rather than instead of it, so Back from the report is the map
-/// — the app's home — and not the end of the app.
+/// — the app's home — and not the end of the app. Under whatever an alert was
+/// asked to open (v2.0.12): that is what they came for.
 ///
 /// With none, it offers the LIT tutorial: once for each Citizen account
 /// (those who saw the old tour too), and only on an idle home — never over a
 /// report in progress, one waiting to send, or anything open over the map.
 class _ResumeReport extends StatefulWidget {
-  const _ResumeReport({required this.child});
+  const _ResumeReport({required this.me, required this.child});
 
+  final Map<String, dynamic> me;
   final Widget child;
 
   @override
@@ -331,23 +343,49 @@ class _ResumeReport extends StatefulWidget {
 }
 
 class _ResumeReportState extends State<_ResumeReport> {
+  /// Found on the server while another page was in front of the map: opened
+  /// once the map is in front again.
+  ActiveReport? _found;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // The phone's record, or the server's for a report this phone lost
-      // track of — a reinstall, cleared data, a second phone.
-      final report =
-          ActiveReportStore.mine ?? await ActiveReportStore.recover();
+      // The phone's record, at once; then what an alert was asked to open.
+      final known = ActiveReportStore.mine;
+      if (known != null) _open(known);
+      AppStart.over(widget.me);
+      if (known != null) return;
+      // Or the server's, for a report this phone lost track of — a reinstall,
+      // cleared data, a second phone.
+      final report = await ActiveReportStore.recover();
       if (!mounted) return;
-      if (report != null) {
-        if (!ReportStatusScreen.isShowing) {
-          ReportStatusScreen.open(context, report);
-        }
-        return;
-      }
-      await _offerTutorial();
+      if (report == null) return _offerTutorial();
+      _found = report;
+      _openFound();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Told again whenever the map comes to the front, or leaves it.
+    if ((ModalRoute.isCurrentOf(context) ?? true) && _found != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFound());
+    }
+  }
+
+  void _openFound() {
+    if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    final report = _found;
+    _found = null;
+    // Not one they have finished with since.
+    if (report?.reportId == ActiveReportStore.mine?.reportId) _open(report);
+  }
+
+  void _open(ActiveReport? report) {
+    if (report == null || ReportStatusScreen.isShowing) return;
+    unawaited(ReportStatusScreen.open(context, report));
   }
 
   Future<void> _offerTutorial() async {

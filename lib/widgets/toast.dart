@@ -178,9 +178,12 @@ extension Toasts on ScaffoldMessengerState {
     );
   }
 
+  /// News of a fire takes the place of older news of it (v2.0.12): its next
+  /// stage is heard, and is not to wait behind the one before.
   void alert(SnackBar banner, {String? about}) {
     final waiting = _waiting;
     if (waiting.isEmpty) clearSnackBars();
+    if (about != null) dropAlert(about);
     waiting.add(about);
     showSnackBar(banner).closed.whenComplete(() => waiting.removeAt(0));
   }

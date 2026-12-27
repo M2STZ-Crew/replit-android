@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/api/api_cache.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/report_queue.dart';
 import 'package:replit/api/session.dart';
@@ -78,10 +79,11 @@ void main() {
   );
 
   /// The server: [submit] answers POST /reports/submit; /reports/mine lists
-  /// [mine]; anything else gets an empty list.
+  /// [mine]; /areas/a1 is [area]; anything else gets an empty list.
   ApiClient server({
     http.Response Function()? submit,
     List<Map<String, dynamic>> mine = const [],
+    Map<String, dynamic>? area,
   }) => ApiClient(
     client: MockClient((req) async {
       sent.add(req);
@@ -92,6 +94,9 @@ void main() {
       if (path.endsWith('/reports/mine')) {
         return http.Response(jsonEncode(mine), 200);
       }
+      if (area != null && path.endsWith('/areas/a1')) {
+        return http.Response(jsonEncode(area), 200);
+      }
       return http.Response('[]', 200);
     }),
   );
@@ -99,6 +104,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'map_coach_seen_v1': true});
     ActiveReportStore.reset();
+    ApiCache.instance.reset();
     Session.instance.email = me;
     GeolocatorPlatform.instance = _Here();
     SosLocation.instance.reset();
@@ -182,6 +188,81 @@ void main() {
 
     expect(submitted(), isFalse);
     expect(find.byType(ReportStatusScreen), findsOneWidget);
+  });
+
+  http.Response accepted() => http.Response(
+    jsonEncode({
+      'id': 'r9',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'area_id': 'a9',
+      'area_designation': 'Area 9',
+      'message': 'Report submitted.',
+    }),
+    201,
+  );
+
+  // v2.0.12: someone whose last report was over, but never closed with Done,
+  // saw the next fire and took its photo. Send led back to the old report.
+  for (final (ending, area) in [
+    ('is out', {'status': 'fire_out'}),
+    ('is out and written up', {'status': 'closed'}),
+    ('was not confirmed', {'status': 'rejected'}),
+    ('was none', {'status': 'rejected', 'declined_at': '2026-12-27T06:00:00Z'}),
+  ]) {
+    testWidgets('a report whose fire $ending holds no new one back', (
+      tester,
+    ) async {
+      await ActiveReportStore.start(out());
+      SosLocation.instance.warmUp();
+      await pump(
+        tester,
+        SosReportScreen(
+          photoBytes: kPixel,
+          api: server(submit: accepted, area: area),
+        ),
+      );
+
+      await tester.tap(find.text('SEND REPORT'));
+      await settle(tester);
+
+      expect(submitted(), isTrue);
+      expect(ActiveReportStore.mine?.reportId, 'r9');
+      expect(find.byType(ReportStatusScreen), findsOneWidget);
+      expect(find.textContaining('You have a report open'), findsNothing);
+    });
+  }
+
+  for (final status in ['reported', 'en_route', 'arrived', 'merged']) {
+    testWidgets('one that is $status still does', (tester) async {
+      await ActiveReportStore.start(out());
+      SosLocation.instance.warmUp();
+      await pump(
+        tester,
+        SosReportScreen(
+          photoBytes: kPixel,
+          api: server(submit: accepted, area: {'status': status}),
+        ),
+      );
+
+      await tester.tap(find.text('SEND REPORT'));
+      await settle(tester);
+
+      expect(submitted(), isFalse);
+      expect(ActiveReportStore.mine?.reportId, 'r1');
+      expect(find.byType(ReportStatusScreen), findsOneWidget);
+      expect(find.textContaining('You have a report open'), findsOneWidget);
+    });
+  }
+
+  test('what the phone last read of it needs no signal', () async {
+    await ActiveReportStore.start(out());
+    ApiCache.instance.put(ApiCache.area('a1'), {'status': 'fire_out'});
+    await ActiveReportStore.letGoIfOver(
+      api: ApiClient(
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      ),
+    );
+    expect(ActiveReportStore.mine, isNull);
   });
 
   testWidgets('a report the server knows of is followed, not duplicated', (

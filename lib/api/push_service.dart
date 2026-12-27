@@ -11,9 +11,10 @@ import '../store_build.dart';
 import '../i18n/i18n.dart';
 import '../location/location_ask.dart';
 import '../location/location_beacon.dart';
-import '../alerts/buzz.dart';
+import '../alerts/alert_sound.dart';
+import '../alerts/app_start.dart';
 import '../alerts/fire_on_screen.dart';
-import '../sound/sound_cues.dart';
+import '../alerts/ringer.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/toast.dart';
 import 'api_cache.dart';
@@ -39,6 +40,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
 /// v1.12.9: a push arriving while the app is open plays the recording it
 /// names (`sound_category`), as its notification channel does while the app
 /// is closed; a silent reminder only vibrates.
+///
+/// v2.0.12: only if that is its own recording ([AlertSound]), and after the
+/// one that is playing, its words with it ([Ringer]).
 class PushService {
   PushService._();
   static final PushService instance = PushService._();
@@ -65,6 +69,11 @@ class PushService {
   static String? get _version => StoreBuild.deviceVersion(AppVersion.label);
   bool _listenersReady = false;
 
+  /// The alert opened last. Firebase tells twice of a tap that starts the app:
+  /// as the message it began with, and as one that was opened. Its page then
+  /// lay there twice (v2.0.12).
+  String? _openedLast;
+
   /// Whether the user has emergency alerts switched on (default true).
   Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -86,17 +95,12 @@ class PushService {
   void initListeners() {
     if (_listenersReady) return;
     _listenersReady = true;
-    FirebaseMessaging.onMessage.listen(_onForeground);
-    FirebaseMessaging.onMessageOpenedApp.listen(_onOpened);
+    FirebaseMessaging.onMessage.listen(onForeground);
+    FirebaseMessaging.onMessageOpenedApp.listen(onOpened);
     FirebaseMessaging.instance.onTokenRefresh.listen(_onTokenRefresh);
     // App launched from a terminated state by tapping a notification.
     FirebaseMessaging.instance.getInitialMessage().then((message) {
-      if (message == null) return;
-      // Let the splash route to home first, then surface the alert.
-      Future.delayed(
-        const Duration(milliseconds: 1700),
-        () => _onOpened(message),
-      );
+      if (message != null) onOpened(message);
     });
   }
 
@@ -182,37 +186,37 @@ class PushService {
     }
   }
 
-  void _onForeground(RemoteMessage message) {
+  /// A push that came while the app is open. Public for tests.
+  @visibleForTesting
+  void onForeground(RemoteMessage message) {
     final type = message.data['type'] as String?;
     // The account's own news: Profile, showing it, asks again (v1.12.42).
     if (type == 'national_id_reviewed') ApiCache.instance.accountChangedNow();
     // Every alert vibrates, silent reminders included (v1.12.35).
-    unawaited(Buzz.alert(Rhythm.of(message.data['sound_category'] as String?)));
-    if (message.data['silent'] != 'true') {
-      unawaited(
-        SoundCues.instance.playAlert(
-          // "New Update!" names no category: it has its own recording.
-          type == 'app_update'
-              ? SoundCues.update
-              : message.data['sound_category'] as String?,
-        ),
-      );
-    }
+    final sound = AlertSound.ofPush(message.data);
     // A fire near them, with the app open: straight to "Do you see it too?"
     // ("11 Corroborate", 100 m) — or, for staff, the incident.
     if (type == 'neighborhood_alert') {
-      _onOpened(message);
+      unawaited(Ringer.instance.ring(sound));
+      if (!ShowsFire.isAsked(message.data['area_id'] as String?)) {
+        onOpened(message);
+      }
       return;
     }
     final notification = message.notification;
     final title = notification?.title ?? 'RepLiT';
     final body = notification?.body ?? (message.data['body'] as String?) ?? '';
-    tell(
-      type: type,
-      data: message.data,
-      title: title,
-      body: body,
-      onOpen: canOpen(type, message.data) ? () => _onOpened(message) : null,
+    unawaited(
+      Ringer.instance.ring(
+        sound,
+        onTurn: () => tell(
+          type: type,
+          data: message.data,
+          title: title,
+          body: body,
+          onOpen: canOpen(type, message.data) ? () => onOpened(message) : null,
+        ),
+      ),
     );
   }
 
@@ -288,14 +292,24 @@ class PushService {
   /// A push was tapped — in the shade, or OPEN on the in-app banner. Opens
   /// what it is about for whoever is signed in ([NotificationRouter]): the
   /// incident for staff, "Do you see it too?" for a neighbour, the live
-  /// tracker for the resident who reported it, the alarm queue for BFP.
-  void _onOpened(RemoteMessage message) {
-    final nav = navigatorKey.currentState;
-    if (nav == null) return;
+  /// tracker for the resident who reported it, the alarm queue for BFP. While
+  /// the app starts, once home is up ([AppStart]). Public for tests.
+  @visibleForTesting
+  void onOpened(RemoteMessage message) {
+    final id = message.messageId;
+    if (id != null && id == _openedLast) return;
+    _openedLast = id;
     unawaited(
-      NotificationRouter(
-        api: _api,
-      ).open(nav, type: message.data['type'] as String?, data: message.data),
+      AppStart.home.then((me) async {
+        final nav = navigatorKey.currentState;
+        if (nav == null) return;
+        await NotificationRouter(api: _api).open(
+          nav,
+          type: message.data['type'] as String?,
+          data: message.data,
+          me: me,
+        );
+      }),
     );
   }
 

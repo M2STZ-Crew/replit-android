@@ -722,13 +722,13 @@ void main() {
       }
     });
 
-    test('the rest as before: a no is the fire alarm, and what only '
-        'vibrates has no sound', () {
+    test('a no and what only reports vibrate', () {
+      // v2.0.12: BFP's no rang as a new fire.
       expect(
         InboxWatcher.soundFor(
           news('alarm_request_answered', {'status': 'rejected'}),
         ),
-        'fire',
+        isNull,
       );
       for (final n in [1, 2, 3, 4, 5]) {
         expect(

@@ -27,6 +27,7 @@ class ProximityMap extends StatelessWidget {
     this.metres = 100,
     this.height = 168,
     this.radius = AppRadius.card,
+    this.live = true,
   });
 
   /// The fire's centre; null while it loads.
@@ -43,6 +44,9 @@ class ProximityMap extends StatelessWidget {
 
   final double height;
   final double radius;
+
+  /// Off once the fire is over: its rings stop.
+  final bool live;
 
   /// About a metre a pixel where the fire is, so its 100 m circle is ~200 px
   /// across, as in Figma's map previews.
@@ -95,7 +99,7 @@ class ProximityMap extends StatelessWidget {
                 CircleLayer(
                   circles: [MapAreas.incidentRadius(pal, c, metres: metres)],
                 ),
-                FireRipple(centres: [c]),
+                if (live) FireRipple(centres: [c]),
                 MarkerLayer(
                   markers: [
                     Marker(

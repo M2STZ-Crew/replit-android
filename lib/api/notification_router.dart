@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../screens/area_detail_screen.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
 import '../screens/live_update_screen.dart';
@@ -74,6 +75,7 @@ const fireNewsTypes = {
   'incident_update',
   'responder_dispatch',
   'fire_alert',
+  'nearby_fire_out',
   'fire_verified',
   'alarm_raised',
   'alarm_request_answered',
@@ -121,8 +123,10 @@ NotificationTarget targetFor(String? type, Map<String, dynamic>? me) {
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.nearbyFire;
-    // A verified fire, told to every resident (backend v1.12.38).
+    // A verified fire, told to every resident (backend v1.12.38), and the
+    // end of one, told to those who were alerted near it (backend v1.12.65).
     case 'fire_verified':
+    case 'nearby_fire_out':
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.verifiedFire;
@@ -176,14 +180,21 @@ class NotificationRouter {
 
   final ApiClient _api;
 
-  /// Open the screen for a notification of [type] carrying [data]. Returns
-  /// false when there is nothing to open for this account, or it could not be
-  /// loaded — never throws: a notification that will not open must not crash
-  /// the app it was meant to bring someone into.
+  /// The last "Do you see it too?" that was opened, and for which fire. Until
+  /// its first frame [ShowsFire] knows nothing of it, and a second alert that
+  /// comes with the first would open it twice.
+  static ({String areaId, Route<void> route})? _question;
+
+  /// Open the screen for a notification of [type] carrying [data], for the
+  /// account [me] if it has just been loaded. Returns false when there is
+  /// nothing to open for this account, or it could not be loaded — never
+  /// throws: a notification that will not open must not crash the app it was
+  /// meant to bring someone into.
   Future<bool> open(
     NavigatorState nav, {
     required String? type,
     required Map<String, dynamic> data,
+    Map<String, dynamic>? me,
   }) async {
     // A new version: Check for updates, which needs no account.
     if (targetFor(type, null) == NotificationTarget.appUpdate) {
@@ -192,7 +203,7 @@ class NotificationRouter {
       return true;
     }
     try {
-      final me = await _api.getMe();
+      me ??= await _api.getMe();
       final target = targetFor(type, me);
       final areaId = data['area_id'] as String?;
       // A coordinator who taps a new fire has seen it: stop their reminders
@@ -211,11 +222,15 @@ class NotificationRouter {
       }
       switch (target) {
         case NotificationTarget.nearbyFire:
-          nav.push(
-            MaterialPageRoute<void>(
-              builder: (_) => NeighbourAlertScreen(areaId: areaId!),
-            ),
+          // They were on that page already as they left the app.
+          if (ShowsFire.inFront(areaId)?.asks ?? false) return true;
+          final open = _question;
+          if (open?.areaId == areaId && open!.route.isCurrent) return true;
+          final route = MaterialPageRoute<void>(
+            builder: (_) => NeighbourAlertScreen(areaId: areaId!),
           );
+          _question = (areaId: areaId!, route: route);
+          nav.push(route);
         case NotificationTarget.verifiedFire:
           nav.push(
             MaterialPageRoute<void>(

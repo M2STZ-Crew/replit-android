@@ -190,7 +190,14 @@ class _SosReportScreenState extends State<SosReportScreen> {
 
   Future<void> _requestHelp() async {
     // A report can have gone out while this one was being written — one that
-    // waited offline, say. One report at a time: go to that one instead.
+    // waited offline, say. One report at a time: go to that one instead,
+    // unless its fire is over.
+    if (ActiveReportStore.mine != null) {
+      setState(() => _submitting = true);
+      await ActiveReportStore.letGoIfOver(api: _api);
+      if (!mounted) return;
+      setState(() => _submitting = false);
+    }
     if (ReportStatusScreen.redirectIfReporting(context)) return;
     // Fire first and always; the rest as ticked.
     final agencies = {

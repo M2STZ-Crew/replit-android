@@ -354,18 +354,6 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
 
   static String _distance(double m) => formatDistance(m);
 
-  static String _meaning(String status) => switch (status) {
-    'reported' => t('Waiting for a responding agency to accept it.'),
-    'verified' => t('A responding organization is checking it.'),
-    'declined' => t('Responders checked it and found no emergency.'),
-    'en_route' => t('Responders are on the way.'),
-    'arrived' => t('Responders are on scene.'),
-    'fire_out' => t('Responders have finished here.'),
-    'rejected' => t('Closed — it could not be confirmed as an incident.'),
-    'merged' => t('Joined to a neighbouring incident.'),
-    _ => '',
-  };
-
   void _addMyReport() {
     ReportTiming.instance.start('corroborate');
     SosLocation.instance.warmUp();
@@ -687,7 +675,8 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
               ),
             ],
           ),
-          FireRipple(centres: [c]),
+          // A fire that is out doesn't pulse.
+          FireRipple(centres: [if (!_over) c]),
           MarkerLayer(
             rotate: true,
             markers: [
@@ -817,7 +806,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
         Text(residentWord(_status).toUpperCase(), style: context.type.subtitle),
         const SizedBox(height: 5),
         Text(
-          _meaning(_status),
+          residentMeaning(_status),
           style: context.type.bodySm.copyWith(color: context.pal.textSoft),
         ),
       ],
