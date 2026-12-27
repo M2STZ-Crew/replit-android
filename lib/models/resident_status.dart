@@ -49,6 +49,19 @@ String residentWord(String status) => switch (status) {
   _ => '${status[0].toUpperCase()}${status.substring(1)}',
 };
 
+/// The status in a sentence.
+String residentMeaning(String status) => switch (status) {
+  'reported' => t('Waiting for a responding agency to accept it.'),
+  'verified' => t('A responding organization is checking it.'),
+  'declined' => t('Responders checked it and found no emergency.'),
+  'en_route' => t('Responders are on the way.'),
+  'arrived' => t('Responders are on scene.'),
+  'fire_out' => t('Responders have finished here.'),
+  'rejected' => t('Closed — it could not be confirmed as an incident.'),
+  'merged' => t('Joined to a neighbouring incident.'),
+  _ => '',
+};
+
 Color residentTone(String status, AppPalette pal) => switch (status) {
   'reported' => pal.warn,
   'fire_out' => pal.ok,

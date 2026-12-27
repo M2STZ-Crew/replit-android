@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
+import '../api/live_refresh.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
-import '../sound/sound_cues.dart';
 import '../widgets/staff_shell.dart' show StaffAccount;
-import 'buzz.dart';
+import 'alert_sound.dart';
+import 'ringer.dart';
 
 /// Sounds and vibration for news while the app is open, where push does not
 /// reach (12 November 2026: "notification sound triggers inside the app when
@@ -22,6 +23,10 @@ import 'buzz.dart';
 /// the report's stage, the agency's alarm, the fire near you — vibrates, and
 /// says it ([PushService.tell]). On Android, Firebase delivers to the open
 /// app and PushService does the same, so this stays off there.
+///
+/// v2.0.12: also the moment the server says a fire changed ([LiveRefresh]), so
+/// a stage is heard within a second or two and not up to 15 seconds later; and
+/// each of several is rung, oldest first, where only the newest was.
 class InboxWatcher with WidgetsBindingObserver {
   InboxWatcher._();
 
@@ -29,9 +34,19 @@ class InboxWatcher with WidgetsBindingObserver {
 
   static const Duration every = Duration(seconds: 15);
 
+  /// Once more this long after the server said a fire changed: the news of it
+  /// may be written a moment later.
+  static const Duration onceMore = Duration(seconds: 3);
+
   /// News older than this when the app comes back is not rung: it is in the
   /// Alerts list.
   static const Duration freshFor = Duration(minutes: 5);
+
+  /// At most this many at once, the newest.
+  static const int _atOnce = 5;
+
+  /// The longest one read may take: the next waits for it.
+  static const Duration _patience = Duration(seconds: 20);
 
   /// Where push does not reach the open app.
   static bool get needed =>
@@ -39,7 +54,18 @@ class InboxWatcher with WidgetsBindingObserver {
 
   ApiClient _api = ApiClient();
   Timer? _timer;
+  Timer? _later;
+  LiveRefresh? _live;
+  List<String> _following = const [];
   bool _started = false;
+  bool _reading = false;
+  bool _readAgain = false;
+
+  /// The app was away: what came meanwhile rings once, for the newest.
+  bool _away = true;
+
+  /// Whose inbox was read last: another account's is read as if anew.
+  String? _whose;
 
   /// The newest inbox item already rung (or already there when watching
   /// began); null until the first read.
@@ -59,10 +85,12 @@ class InboxWatcher with WidgetsBindingObserver {
 
   @visibleForTesting
   void stop() {
-    _timer?.cancel();
-    _timer = null;
+    _pause();
     if (_started) WidgetsBinding.instance.removeObserver(this);
     _started = false;
+    _reading = false;
+    _readAgain = false;
+    _whose = null;
     _newestId = null;
     _newestAt = null;
   }
@@ -72,8 +100,7 @@ class InboxWatcher with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _resume();
     } else if (state == AppLifecycleState.paused) {
-      _timer?.cancel();
-      _timer = null;
+      _pause();
     }
   }
 
@@ -83,22 +110,81 @@ class InboxWatcher with WidgetsBindingObserver {
     unawaited(poll());
   }
 
-  /// Read the inbox once and ring for what is new. Public for tests.
+  void _pause() {
+    _timer?.cancel();
+    _timer = null;
+    _later?.cancel();
+    _later = null;
+    _follow(const []);
+    _away = true;
+  }
+
+  /// Listen for changes on these channels: every fire on the live map, and
+  /// for staff what concerns their agency.
+  void _follow(List<String> channels) {
+    if (listEquals(channels, _following)) return;
+    _following = channels;
+    unawaited(_live?.dispose());
+    _live = channels.isEmpty ? null : (LiveRefresh(channels, _soon)..start());
+  }
+
+  void _soon() {
+    unawaited(poll());
+    _later?.cancel();
+    _later = Timer(onceMore, () => unawaited(poll()));
+  }
+
+  /// Read the inbox and ring for what is new; once more if asked again
+  /// meanwhile. Public for tests.
   @visibleForTesting
   Future<void> poll() async {
-    if (!Session.instance.isAuthenticated) {
+    if (_reading) {
+      _readAgain = true;
+      return;
+    }
+    _reading = true;
+    try {
+      do {
+        _readAgain = false;
+        await _read();
+      } while (_readAgain);
+    } finally {
+      _reading = false;
+    }
+  }
+
+  static String? _account() =>
+      Session.instance.isAuthenticated ? Session.instance.owner ?? '' : null;
+
+  Future<void> _read() async {
+    final whose = _account();
+    if (whose != _whose) {
+      _whose = whose;
       _newestId = null;
       _newestAt = null;
+    }
+    if (whose == null) {
+      _follow(const []);
       return;
+    }
+    if (_started) {
+      _follow([
+        'map:areas',
+        ...agencyChannels(StaffAccount.current?['agency_type'] as String?),
+      ]);
     }
     List<Map<String, dynamic>> items;
     try {
-      items = (await _api.getNotifications())
-          .whereType<Map<String, dynamic>>()
-          .toList();
+      items = (await _api.getNotifications().timeout(
+        _patience,
+      )).whereType<Map<String, dynamic>>().toList();
     } catch (_) {
       return; // No signal: the next read tries again.
     }
+    // Signed out while it was read: not this account's news any more.
+    if (_account() != whose) return;
+    final away = _away;
+    _away = false;
     if (items.isEmpty) return;
     final newest = items.first;
     final first = _newestId == null && _newestAt == null;
@@ -112,103 +198,47 @@ class InboxWatcher with WidgetsBindingObserver {
     _newestId = newest['id'] as String?;
     _newestAt = DateTime.tryParse('${newest['created_at'] ?? ''}');
     if (fresh.isEmpty) return;
-    if (first) {
+    if (first || away) {
       // What was there before watching began rings only if it just came.
       final at = DateTime.tryParse('${newest['created_at'] ?? ''}');
       if (at == null ||
           DateTime.now().toUtc().difference(at.toUtc()) > freshFor) {
         return;
       }
-      await announce(newest);
+      unawaited(announce(newest));
       return;
     }
-    // Oldest first, one sound for the newest: several at once ring once.
-    await announce(fresh.first);
+    // Oldest first: each takes its turn (Ringer).
+    for (final item in fresh.take(_atOnce).toList().reversed) {
+      unawaited(announce(item));
+    }
   }
 
-  /// Ring for one inbox item: its sound, a vibration, its words.
+  /// Ring for one inbox item: its recording, a vibration, its words, when its
+  /// turn has come. Public for tests.
   @visibleForTesting
   Future<void> announce(Map<String, dynamic> item) async {
+    final type = item['type'] as String?;
     // The account's own news: Profile, showing it, asks again (v1.12.42).
-    if (item['type'] == 'national_id_reviewed') {
-      ApiCache.instance.accountChangedNow();
-    }
-    final sound = soundFor(item);
-    unawaited(Buzz.alert(Rhythm.of(sound)));
-    unawaited(SoundCues.instance.playAlert(sound));
-    PushService.tell(
-      type: item['type'] as String?,
-      data: switch (item['data']) {
-        final Map<String, dynamic> data => data,
-        _ => const {},
-      },
-      title: (item['title'] as String?) ?? 'RepLiT',
-      body: (item['body'] as String?) ?? '',
+    if (type == 'national_id_reviewed') ApiCache.instance.accountChangedNow();
+    if (AlertSound.listOnly.contains(type)) return;
+    await Ringer.instance.ring(
+      soundFor(item),
+      onTurn: () => PushService.tell(
+        type: type,
+        data: switch (item['data']) {
+          final Map<String, dynamic> data => data,
+          _ => const {},
+        },
+        title: (item['title'] as String?) ?? 'RepLiT',
+        body: (item['body'] as String?) ?? '',
+      ),
     );
   }
 
-  /// Water, more units, a casualty: the codes that ask for something. The
-  /// others report progress (backend app/services/fire_code_notify.py).
-  static const Set<String> _codesThatAsk = {'FC-6', 'FC-7', 'FC-8'};
-
-  /// The sound a push of this kind plays (app/integrations/fcm.py,
-  /// incident_notify.py): a report's stage, a staff member's agency alarm,
-  /// the fire near you; the general one otherwise. Null for news that only
-  /// vibrates.
-  ///
-  /// v1.12.42, as the server's pushes (backend v1.12.33): a fire near a
-  /// resident plays "01 NEARBY INCIDENT", the citizen recording, not the
-  /// staff fire alarm; a staff member's other news plays their agency's
-  /// recording; the National ID's result its own, which the inbox row names.
-  ///
-  /// v2.0.6 (backend v1.12.62): a request for a higher alarm, an alarm that
-  /// was raised and a fire code that asks for help have voices of their own.
-  /// What the server sends without a sound has none here either: citizens on
-  /// a raise, the codes that only report, Under control taken back.
-  static String? soundFor(Map<String, dynamic> item) {
-    final data = switch (item['data']) {
-      final Map<dynamic, dynamic> data => data,
-      _ => const <String, dynamic>{},
-    };
-    final event = data['event'] as String?;
-    final category = data['sound_category'] as String?;
-    if (category != null && SoundCues.categories.contains(category)) {
-      return category;
-    }
-    final staff = StaffAccount.current;
-    final agencySound = SoundCues.categoryForAgency(
-      staff?['agency_type'] as String?,
-    );
-    return switch (item['type']) {
-      'fire_alert' => 'citizen',
-      // A fire verified farther away (v1.12.53): its own voice, by language.
-      'fire_verified' => SoundCues.farVoice,
-      'incident_new' ||
-      'responder_dispatch' ||
-      'incident_routed' ||
-      'incident_reminder' ||
-      'help_requested' => agencySound,
-      'alarm_request' => SoundCues.alarmRequestVoice,
-      // BFP said yes: the alarm is raised. A no keeps the fire recording.
-      'alarm_request_answered' when data['status'] == 'approved' =>
-        SoundCues.alarmRaisedVoice,
-      'alarm_request_answered' || 'field_request_answered' => 'fire',
-      'alarm_raised' => staff == null ? null : SoundCues.alarmRaisedVoice,
-      'fire_code' =>
-        _codesThatAsk.contains(data['code']) ? SoundCues.fireCodeVoice : null,
-      'under_control_withdrawn' => null,
-      'test' => staff == null ? 'citizen' : agencySound,
-      'incident_update' => switch (event) {
-        'incident_verified' => 'verified',
-        'incident_en_route' => 'on_route',
-        'incident_arrived' => 'on_scene',
-        'incident_resolved' => 'fire_out',
-        'incident_rejected' || 'incident_declined' => 'rejected',
-        _ => 'citizen',
-      },
-      // "New Update!": its own recording, in the app's language.
-      'app_update' => SoundCues.update,
-      _ => 'citizen',
-    };
-  }
+  /// The recording for one inbox item: what its push names for Android (a
+  /// SoundCues category); null plays none. Public for tests.
+  @visibleForTesting
+  static String? soundFor(Map<String, dynamic> item) =>
+      AlertSound.ofRow(item, staff: StaffAccount.current);
 }

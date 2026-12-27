@@ -29,6 +29,12 @@ what is missing.
    (the backend reads the release from GitHub) and never fails the release
 9. Deletes the secret files from the build machine
 
+**A build to try out first** (since v2.0.12): run the workflow by hand on a branch
+other than `main` (Actions → Android release → Run workflow → pick the branch). It does
+steps 1 to 5 and keeps the APK on that run's page for a week, as
+`RepLiT-trial-<run number>`. Nobody is sent it, no release is made, and Google Play
+gets nothing.
+
 **The APK is public** from v1.12.26: every build is a GitHub release, so people
 without a tester invitation can install and update RepLiT, and anyone who installs
 it can send reports into the live system. It holds no secret: the Mapbox token is a

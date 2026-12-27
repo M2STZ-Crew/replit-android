@@ -80,7 +80,7 @@ void main() {
 
   test('Android has a channel for each language, with its recording', () {
     final activity = File(
-      'android/app/src/main/kotlin/com/m2stz/replit/MainActivity.kt',
+      'android/app/src/main/kotlin/com/m2stz/replit/AlertChannels.kt',
     ).readAsStringSync();
     // The ids backend v1.12.30 names (app/integrations/fcm.py), made by
     // the one helper every sound channel uses since v1.12.42.
@@ -114,15 +114,13 @@ void main() {
     // this app is told on its language's channel, and nothing plays the
     // phone's tone ("No phone tone anywhere"), so it is deleted, not made.
     final activity = File(
-      'android/app/src/main/kotlin/com/m2stz/replit/MainActivity.kt',
+      'android/app/src/main/kotlin/com/m2stz/replit/AlertChannels.kt',
     ).readAsStringSync();
-    final retired = activity.substring(
-      activity.indexOf('val RETIRED_CHANNELS'),
-    );
+    final retired = activity.substring(activity.indexOf('val RETIRED'));
     expect(retired, contains('"app_updates_v1"'));
     final made = activity.substring(
       activity.indexOf('manager.createNotificationChannels('),
-      activity.indexOf('companion object'),
+      activity.indexOf('val RETIRED'),
     );
     expect(made, isNot(contains('"app_updates_v1"')));
   });

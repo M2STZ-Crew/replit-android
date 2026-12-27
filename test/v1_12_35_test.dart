@@ -94,9 +94,11 @@ void main() {
         InboxWatcher.soundFor(item('1', now, type: 'fire_alert')),
         'citizen',
       );
+      // v2.0.12: a result that does not say which it is only vibrates; it
+      // played NEARBY INCIDENT.
       expect(
         InboxWatcher.soundFor(item('1', now, type: 'national_id_reviewed')),
-        'citizen',
+        isNull,
       );
     });
 

@@ -9,6 +9,8 @@ on:
       - "**.md"
       - "docs/**"
   # "Run workflow" button on the Actions tab, for a rebuild without a code change.
+  # On a branch other than main it only builds an APK to try out (v2.0.12): the
+  # steps that send or publish anything are for main alone.
   workflow_dispatch:
 
 # The repository is public, and there is deliberately no pull_request trigger,
@@ -175,7 +177,18 @@ jobs:
           fi
           echo "Signed with the expected key and compiled against $host."
 
+      # Run by hand on another branch: the APK waits here to be tried on a phone
+      # before the merge, and nothing below runs.
+      - name: Keep the trial build
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: RepLiT-trial-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
       - uses: actions/setup-node@v7
+        if: github.ref == 'refs/heads/main'
         with:
           node-version: "22"
 
@@ -186,6 +199,7 @@ jobs:
       # message; "Bug fixes and improvements." without one. Read through the API
       # and written to a file, never interpolated into a command.
       - name: Write the release notes
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -196,6 +210,7 @@ jobs:
           cat "$RUNNER_TEMP/release-notes.txt"
 
       - name: Send to the team
+        if: github.ref == 'refs/heads/main'
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
@@ -230,6 +245,7 @@ jobs:
       # version that coordinators and responders can sign in to; until then
       # it is false and the APK updates itself as before.
       - name: Publish on GitHub Releases, for "Check for updates"
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           SWITCH_TO_PLAY: ${{ vars.PLAY_SWITCH == 'true' }}
@@ -272,6 +288,7 @@ jobs:
       # published. A backend that cannot be reached finds the release at its
       # own check, every 2 minutes, so this never fails the release.
       - name: Tell phones on an older version ("New Update!")
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
           REPLIT_API_BASE: ${{ vars.REPLIT_API_BASE }}
@@ -297,6 +314,7 @@ jobs:
       # above. One-time setup: docs/play-release.md.
       - name: Build Google Play's app bundle
         id: play
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}

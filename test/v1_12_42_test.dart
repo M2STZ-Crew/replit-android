@@ -425,16 +425,14 @@ void main() {
   // ------------------------------------------------------------------------
   group('every sound anew', () {
     const activityPath =
-        'android/app/src/main/kotlin/com/m2stz/replit/MainActivity.kt';
+        'android/app/src/main/kotlin/com/m2stz/replit/AlertChannels.kt';
     const raw = 'android/app/src/main/res/raw';
     late final activity = File(activityPath).readAsStringSync();
     late final made = activity.substring(
       activity.indexOf('manager.createNotificationChannels('),
-      activity.indexOf('companion object'),
+      activity.indexOf('val RETIRED'),
     );
-    late final retired = activity.substring(
-      activity.indexOf('val RETIRED_CHANNELS'),
-    );
+    late final retired = activity.substring(activity.indexOf('val RETIRED'));
 
     /// Each sound channel this app makes, and the file it plays.
     Map<String, String> channels() => {
@@ -474,13 +472,15 @@ void main() {
         'id_rejected_v1': 'sound_id_rejected',
         'app_update_en_v1': 'update_en',
         'app_update_tl_v1': 'update_tl',
-        'general_v1': 'sound_citizen',
       });
       for (final file in channels().values) {
         expect(File('$raw/$file.mp3').existsSync(), isTrue, reason: file);
       }
       // Each names its file, so no renumbering in res/raw can move it.
-      expect(activity, contains('raw/\${resources.getResourceEntryName(raw)}'));
+      expect(
+        activity,
+        contains('raw/\${context.resources.getResourceEntryName(raw)}'),
+      );
       // The one without a sound: vibration only.
       expect(made, contains('silent'));
     });
@@ -508,13 +508,21 @@ void main() {
       }
     });
 
-    test('a push for a channel this phone lacks plays the citizens\' '
-        'recording, never the phone\'s tone', () {
+    test('a push for a channel this phone lacks only vibrates, never the '
+        'phone\'s tone', () {
+      // Until v2.0.12 it said "Nearby incident", whatever it was about.
       final manifest = File(
         'android/app/src/main/AndroidManifest.xml',
       ).readAsStringSync();
-      expect(manifest, contains('android:value="general_v1"'));
-      expect(channels()['general_v1'], 'sound_citizen');
+      expect(manifest, contains('android:value="silent_ping"'));
+      final silent = activity.substring(
+        activity.indexOf('val silent = NotificationChannel('),
+        activity.indexOf('manager.createNotificationChannels('),
+      );
+      expect(silent, contains('"silent_ping"'));
+      expect(silent, contains('setSound(null, null)'));
+      expect(silent, contains('enableVibration(true)'));
+      expect(retired, contains('"general_v1"'));
     });
 
     test('the National ID has two recordings of its own', () {
@@ -563,12 +571,11 @@ void main() {
         'id_rejected',
       );
       expect(InboxWatcher.soundFor(item('test')), 'citizen');
-      expect(InboxWatcher.soundFor(item('alarm_request_answered')), 'fire');
 
       StaffAccount.current = {'agency_type': 'medical'};
       addTearDown(() => StaffAccount.current = null);
-      expect(InboxWatcher.soundFor(item('responder_dispatch')), 'medical');
-      expect(InboxWatcher.soundFor(item('incident_routed')), 'medical');
+      expect(InboxWatcher.soundFor(item('incident_new')), 'medical');
+      expect(InboxWatcher.soundFor(item('incident_reminder')), 'medical');
       expect(InboxWatcher.soundFor(item('test')), 'medical');
     });
   });

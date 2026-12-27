@@ -6,12 +6,14 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/sos_location.dart';
 import '../models/area_view.dart';
 import '../models/field_ops.dart';
+import '../models/resident_status.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/field_ops.dart';
@@ -43,6 +45,9 @@ const double kNeighbourAlertMetres = 100;
 /// "I need help" and "Not in the area" once it takes them too. Nothing but
 /// the resident's own tap records an answer, and once one is recorded the
 /// card says what it did (Figma CIT-10B, 10C, 10D) over "Back to map".
+///
+/// Once the fire is over it asks nothing and says how it ended (v2.0.12):
+/// whoever was told of a fire near them is told that it is out, too.
 class NeighbourAlertScreen extends StatefulWidget {
   const NeighbourAlertScreen({super.key, required this.areaId, this.api});
 
@@ -53,9 +58,11 @@ class NeighbourAlertScreen extends StatefulWidget {
   State<NeighbourAlertScreen> createState() => _NeighbourAlertScreenState();
 }
 
-class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
+class _NeighbourAlertScreenState extends State<NeighbourAlertScreen>
+    with ShowsFire {
   late final ApiClient _api = widget.api ?? ApiClient();
   final SosLocation _location = SosLocation.instance;
+  Timer? _poll;
 
   Map<String, dynamic>? _area;
   String? _street;
@@ -69,6 +76,36 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
 
   Position? get _me => _location.position.value;
 
+  /// An alert said it is out while this page was open: true at once, however
+  /// slow the signal, and whatever an older read still says.
+  bool _heardOut = false;
+
+  /// How the fire ended ([residentOver]); null while it is live.
+  String? get _ended {
+    final status = residentStatus(
+      _area?['status'] as String?,
+      declinedAt: _area?['declined_at'],
+    );
+    return residentOver(status)
+        ? status
+        : _heardOut
+        ? 'fire_out'
+        : null;
+  }
+
+  @override
+  String get fireShown => widget.areaId;
+
+  @override
+  bool get asks => _ended == null;
+
+  @override
+  bool onFireNews(FireNews news) {
+    setState(() => _heardOut |= news.type == 'nearby_fire_out');
+    unawaited(_load());
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -79,10 +116,14 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     _location.warmUp();
     _load();
     _loadAnswer();
+    // As the fire's own page does: a fire that is not confirmed ends without
+    // an alert to its neighbours.
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _location.position.removeListener(_rebuild);
     super.dispose();
   }
@@ -96,8 +137,9 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
       final area = await _api.getArea(widget.areaId);
       if (!mounted) return;
       setState(() => _area = area);
+      if (_ended != null) _poll?.cancel();
       final c = _centre;
-      if (c == null || AreaView(area).place != null) return;
+      if (c == null || _street != null || AreaView(area).place != null) return;
       final marks = await geo.placemarkFromCoordinates(c.latitude, c.longitude);
       for (final m in marks) {
         for (final s in [m.thoroughfare, m.street]) {
@@ -300,52 +342,34 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
   Widget build(BuildContext context) => FullBleed(child: _fullScreen(context));
 
   Widget _fullScreen(BuildContext context) {
-    final pal = context.pal;
-    final asking = _choices.isNotEmpty || _answer != null;
+    final ended = _ended;
     return Scaffold(
-      backgroundColor: pal.background,
+      backgroundColor: context.pal.background,
       body: SafeArea(
         child: FootedScroll(
           padding: const EdgeInsets.fromLTRB(24, 36, 24, 30),
           gap: 24,
           content: [
-            _badges(),
+            _badges(ended),
             const SizedBox(height: 16),
-            _proximityMap(),
+            _proximityMap(ended),
             const SizedBox(height: 16),
-            SafetyPromptCard(
-              eyebrow: _where,
-              // Near *you*: the server finds neighbours by where their phone
-              // last was, not by a home address.
-              title: t('Fire reported near you'),
-              place: _place,
-              onReport: _yes,
-              onIgnore: _no,
-              ignoring: _sending,
-              onSafety: asking ? _say : null,
-              choices: _choices,
-              answer: _answer,
-              answeredAt: _answeredAt == null ? null : clockText(_answeredAt!),
-              pendingAnswer: _sendingAnswer,
-              safetyError: _answerError,
-              onCall911: _call911,
-            ),
-            // A server that does not take "I need help" yet: 911 is the way.
-            if (_answer == null &&
-                _choices.isNotEmpty &&
-                !_choices.contains(SafetyAnswer.needHelp))
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextLink(t('Need help now? Call 911'), onTap: _call911),
+            AnimatedSwitcher(
+              duration: Motion.of(context).state,
+              layoutBuilder: (now, before) => Stack(
+                alignment: Alignment.topCenter,
+                children: [...before, ?now],
               ),
-            const SizedBox(height: 12),
-            Text(
-              _footnote,
-              style: context.type.caption.copyWith(color: pal.label),
+              child: Column(
+                key: ValueKey(ended),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: ended == null ? _questions() : _over(ended),
+              ),
             ),
           ],
-          // Answered, the card says what happened; this takes them on.
-          footer: _answer == null
+          // Answered, or over, the card says what happened; this takes them
+          // on.
+          footer: _answer == null && ended == null
               ? const SizedBox.shrink()
               : AppButton.secondary(
                   t('Back to map'),
@@ -356,9 +380,54 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
     );
   }
 
+  Widget _call911Link() => Align(
+    alignment: Alignment.centerLeft,
+    child: TextLink(t('Need help now? Call 911'), onTap: _call911),
+  );
+
+  List<Widget> _questions() {
+    final asking = _choices.isNotEmpty || _answer != null;
+    return [
+      SafetyPromptCard(
+        eyebrow: _where,
+        // Near *you*: the server finds neighbours by where their phone last
+        // was, not by a home address.
+        title: t('Fire reported near you'),
+        place: _place,
+        onReport: _yes,
+        onIgnore: _no,
+        ignoring: _sending,
+        onSafety: asking ? _say : null,
+        choices: _choices,
+        answer: _answer,
+        answeredAt: _answeredAt == null ? null : clockText(_answeredAt!),
+        pendingAnswer: _sendingAnswer,
+        safetyError: _answerError,
+        onCall911: _call911,
+      ),
+      // A server that does not take "I need help" yet: 911 is the way.
+      if (_answer == null &&
+          _choices.isNotEmpty &&
+          !_choices.contains(SafetyAnswer.needHelp))
+        _call911Link(),
+      const SizedBox(height: 12),
+      Text(
+        _footnote,
+        style: context.type.caption.copyWith(color: context.pal.label),
+      ),
+    ];
+  }
+
+  /// How it ended. Whoever had asked for help may still need it.
+  List<Widget> _over(String ended) => [
+    NearbyOverCard(status: ended, eyebrow: _where, place: _place),
+    if (_answer == SafetyAnswer.needHelp) _call911Link(),
+  ];
+
   /// "Nearby alert", and BFP's alarm level beside it once there is one
-  /// (22 Nov 2026: the alarm status is seen everywhere).
-  Widget _badges() {
+  /// (22 Nov 2026: the alarm status is seen everywhere). The card says that a
+  /// fire is out, larger.
+  Widget _badges(String? ended) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
@@ -366,21 +435,25 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          StatusBadge(t('Nearby alert'), tone: context.pal.accent),
-          AlarmBadge(AlarmStatus.of(_area)),
+          StatusBadge(
+            t('Nearby alert'),
+            tone: ended == null ? context.pal.accent : context.pal.muted,
+          ),
+          if (ended == null) AlarmBadge(AlarmStatus.of(_area)),
         ],
       ),
     );
   }
 
   /// The fire's 100 m, the fire and you (Figma CIT-10).
-  Widget _proximityMap() {
+  Widget _proximityMap(String? ended) {
     final me = _me;
     return ProximityMap(
       fire: _centre,
       you: me == null ? null : LatLng(me.latitude, me.longitude),
       metres: kNeighbourAlertMetres,
       label: _streetName ?? t('Incident'),
+      live: ended == null,
     );
   }
 }

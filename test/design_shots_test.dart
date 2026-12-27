@@ -1071,6 +1071,28 @@ void main() {
         );
       });
     }
+    // v2.0.12: the same page once the fire is over.
+    for (final (name, status, wire) in const [
+      ('04e_alert_out', 'post_incident_report', null),
+      ('04f_alert_out_help', 'fire_out', 'need_help'),
+      ('04g_alert_not_confirmed', 'rejected', null),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        alertResponse = wire;
+        final before = followed['a9']!['status'];
+        followed['a9']!['status'] = status;
+        addTearDown(() {
+          alertResponse = null;
+          followed['a9']!['status'] = before;
+        });
+        await shoot(
+          tester,
+          name,
+          NeighbourAlertScreen(areaId: 'a9', api: api()),
+          light: light,
+        );
+      });
+    }
     // Figma C11d: a resident near the fire needs help.
     testWidgets('11 coordinator help ($mode)', skip: skip, (tester) async {
       PlaceNames.clear();

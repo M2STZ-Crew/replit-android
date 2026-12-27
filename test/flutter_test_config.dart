@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:replit/alerts/ringer.dart';
 import 'package:replit/api/api_cache.dart';
 import 'package:replit/api/live_hub.dart';
 import 'package:replit/location/last_place.dart';
@@ -33,6 +34,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // ...and as a phone that has never had a fix: the map starts on Pasay
   // unless a test gives it a last spot (LastPlace).
   setUp(LastPlace.reset);
+  // ...and with no alert ringing from the test before (v2.0.12).
+  setUp(() => Ringer.instance = Ringer());
   await testMain();
 }
 

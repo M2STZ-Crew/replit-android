@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../alerts/fire_on_screen.dart';
 import '../screens/area_detail_screen.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
 import '../screens/live_update_screen.dart';
@@ -74,6 +75,7 @@ const fireNewsTypes = {
   'incident_update',
   'responder_dispatch',
   'fire_alert',
+  'nearby_fire_out',
   'fire_verified',
   'alarm_raised',
   'alarm_request_answered',
@@ -121,8 +123,10 @@ NotificationTarget targetFor(String? type, Map<String, dynamic>? me) {
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.nearbyFire;
-    // A verified fire, told to every resident (backend v1.12.38).
+    // A verified fire, told to every resident (backend v1.12.38), and the
+    // end of one, told to those who were alerted near it (backend v1.12.65).
     case 'fire_verified':
+    case 'nearby_fire_out':
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.verifiedFire;
@@ -211,6 +215,8 @@ class NotificationRouter {
       }
       switch (target) {
         case NotificationTarget.nearbyFire:
+          // They were on that page already as they left the app.
+          if (ShowsFire.inFront(areaId)?.asks ?? false) return true;
           nav.push(
             MaterialPageRoute<void>(
               builder: (_) => NeighbourAlertScreen(areaId: areaId!),

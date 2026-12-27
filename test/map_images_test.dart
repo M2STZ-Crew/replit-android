@@ -452,6 +452,15 @@ void main() {
       return (shown, gone);
     }
 
+    /// Until a tile shows something, and a moment more: a busy computer needs
+    /// a while to decode an image.
+    Future<void> decoded(List<int> shown) async {
+      for (var i = 0; i < 500 && shown.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+
     Future<void> settle(WidgetTester tester) => tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 60)),
     );
@@ -471,7 +480,7 @@ void main() {
         server.answer('16/0/0');
         await Future<void>.delayed(const Duration(milliseconds: 20));
         server.answer('16/8/0');
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await decoded(shown);
         expect(shown, [255], reason: 'the image, not an empty one');
       });
     });
@@ -490,7 +499,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(server.asked.where((name) => name == '16/8/0'), hasLength(1));
         server.answer('16/8/0');
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await decoded(shown);
         expect(shown, [255]);
         expect(first[8].$1, isNot(contains(255)));
       });
@@ -503,7 +512,7 @@ void main() {
         final (shown, _) = tile(1);
         await Future<void>.delayed(const Duration(milliseconds: 20));
         server.fail('16/1/0');
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await decoded(shown);
         expect(shown, [255]);
         expect(store.put.values.single.etag, '"yesterday"');
         expect(store.put.values.single.isStale, isTrue);

@@ -94,4 +94,9 @@ dependencies {
     // FileProvider, which hands a downloaded update to Android's installer
     // (MainActivity.installUpdate, lib/updates/app_updates.dart).
     implementation("androidx.core:core-ktx:1.16.0")
+    // AlertService.kt extends the messaging plugin's service. The version is
+    // the plugin's own (firebase_core's FirebaseSDKVersion), which it does not
+    // pass on to the app; if they ever differ, Gradle takes the newer.
+    implementation(platform("com.google.firebase:firebase-bom:34.15.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

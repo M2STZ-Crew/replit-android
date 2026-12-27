@@ -85,19 +85,32 @@
               />
         </activity>
         <!-- How a push is shown when the server names no channel, or one
-             this phone does not have (v1.12.42: general_v1, which plays the
-             residents' recording, never the phone's tone), and the icon and
-             tint every RepLiT notification uses. The channels are made in
-             MainActivity.kt. -->
+             this phone does not have (v2.0.12: silent_ping, which vibrates;
+             it was general_v1, which said "Nearby incident"), and the icon
+             and tint every RepLiT notification uses. The channels are made
+             in AlertChannels.kt. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="general_v1" />
+            android:value="silent_ping" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_replit" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/notification_accent" />
+        <!-- Shows the alerts that come while the app is closed, one after the
+             other (AlertService.kt, v2.0.12), in place of the messaging
+             plugin's service, which it extends. -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".AlertService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Check for updates (v1.12.48): DownloadManager says the update it
              downloaded in the background is done; "The update is
              downloaded" goes up (UpdateDownloads.kt). Exported, as the

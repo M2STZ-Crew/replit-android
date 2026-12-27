@@ -11,6 +11,44 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.12 — 27 December 2026 — Every stage of a fire is heard, in its own voice
+
+From 27 December 2026: "the sound isn't responsive to every cycle (especially in
+notification and in the app itself). and make the notification strictly on the
+lifecycle only (please hear the voices to match their sound specifically on that
+function only". With server v1.12.65.
+
+- **A recording plays for what it says, and for nothing else** (`AlertSound`, the
+  server's table). A second crew on its way said "Nearby incident" to whoever had
+  reported the fire; a call for help, a request for water and a "no" from BFP rang as
+  a new fire. An alert without a recording of its own now only vibrates, in two
+  shorter beats, and the answer to a map change is only in Notifications.
+- **Each alert is heard to its end.** A new one cut off the recording of the one
+  before, so of Report acknowledged, On route and On scene within a few seconds only
+  the last was heard. It now waits for its turn (`Ringer`), its vibration and its
+  banner with it. The banner of a fire's next stage takes the place of the one before.
+- **With the app closed too.** RepLiT shows its alerts itself (`AlertService.kt`)
+  where Firebase did, with the same words, icon and tap. They wait for each other, and
+  those about a live fire say that they are alarms: a phone with Android's
+  notification cooldown plays an alert within a minute of the last one at 30% of the
+  volume, and one right after that not at all, unless it is an alarm. "Do not disturb"
+  keeps RepLiT quiet as before. If an alert cannot be made this way, Firebase shows it.
+- **Whoever was alerted to a fire near them hears that it is out**, and the page that
+  asked "Do you see it too?" says so. It went on asking for as long as it was open, and
+  again whenever an old alert was opened. It now also finds out by itself that a fire was
+  not confirmed or was joined to another, which no alert says.
+- **That page opens once.** Whoever is near a fire is alerted every minute until they
+  answer, up to ten times, and with the app open each alert opened the page again on top
+  of the last. Each is still heard.
+- **An iPhone hears each stage, and sooner.** No push reaches it, so the open app read
+  its inbox every 15 seconds and rang once, for the newest item. It now reads the
+  moment the server says that a fire changed, and rings for each stage in its order.
+- No rings go out from a fire that is over, on its own page and on the neighbour's.
+- The channel "Other notifications" is gone. It said "Nearby incident" for whatever
+  this phone had no channel for; that now vibrates.
+- "Android release", run by hand on another branch, builds an APK to try out and
+  sends it to nobody (docs/ci-release.md).
+
 ## v2.0.11 — 26 December 2026 — Zooming a map goes by the fingers; risk zones wait until they are turned on
 
 From 26 December 2026, with a video: "we need to check the zooming in and zooming

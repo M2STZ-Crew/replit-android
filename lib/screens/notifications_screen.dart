@@ -149,7 +149,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       AppIcons.localFireDepartment,
       context.pal.live,
     ),
-    'incident_update' => (
+    // Of their own report, or that the fire near them is out.
+    'incident_update' || 'nearby_fire_out' => (
       t('Incident update'),
       AppIcons.campaign,
       context.pal.accent,
