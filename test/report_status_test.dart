@@ -142,7 +142,28 @@ void main() {
     expect(find.text('A new incident — the first report here'), findsOneWidget);
   });
 
-  testWidgets('accepted: responders are on the way', (tester) async {
+  testWidgets('accepted, and nobody has left yet: it is being checked', (
+    tester,
+  ) async {
+    await pump(tester, api(status: 'verified'), size: roomForTheRing);
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('70%'), findsOneWidget);
+    expect(find.text('ACKNOWLEDGED'), findsOneWidget);
+    await see(tester, find.text('Accepted'));
+    expect(
+      find.text('A responding organization is checking it'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Responders are on the way'),
+      findsNothing,
+      reason: 'no one may wait for a truck that was never sent',
+    );
+  });
+
+  testWidgets('accepted, and a crew has left: responders are on the way', (
+    tester,
+  ) async {
     await pump(tester, api(status: 'en_route'), size: roomForTheRing);
     // It counts up to there (v2.0.9).
     await tester.pump(const Duration(milliseconds: 1200));
@@ -150,6 +171,24 @@ void main() {
     expect(find.text('ON THE WAY'), findsOneWidget);
     await see(tester, find.text('Accepted'));
     expect(find.text('Responders are on the way'), findsOneWidget);
+    expect(find.textContaining('is checking it'), findsNothing);
+  });
+
+  testWidgets('while the page is open, it says so once a crew leaves', (
+    tester,
+  ) async {
+    final areas = {'a1': 'verified'};
+    await pump(tester, api(areas: areas), size: roomForTheRing);
+    expect(
+      find.text('A responding organization is checking it'),
+      findsOneWidget,
+    );
+
+    areas['a1'] = 'en_route';
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Responders are on the way'), findsOneWidget);
+    expect(find.textContaining('is checking it'), findsNothing);
   });
 
   testWidgets('on scene: fire out is the open step', (tester) async {

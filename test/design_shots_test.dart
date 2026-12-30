@@ -1061,6 +1061,15 @@ void main() {
         light: light,
       );
     });
+    // Accepted, and nobody has left for it yet (v2.0.15).
+    testWidgets('03d accepted ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '03d_accepted',
+        ReportStatusScreen.of(report('a1'), api: api()),
+        light: light,
+      );
+    });
     testWidgets('03c no fire found ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
