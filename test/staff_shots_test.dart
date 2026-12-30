@@ -739,6 +739,21 @@ void main() {
         light: light,
       );
     });
+    // A long name stands in full, and the buttons under it (v2.0.14).
+    testWidgets('r11l field map with a long name ($mode)', skip: skip, (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        'r11l_field_map_long_name',
+        (c) => ResponderShell(
+          me: {...responder, 'organization_name': 'Testing Fire Volunteers'},
+          api: c,
+          startOn: ResponderTab.map,
+        ),
+        light: light,
+      );
+    });
     // A fire that comes in while the map is open (v2.0.9).
     testWidgets('r11n new fire ($mode)', skip: skip, (tester) async {
       LivePosition.instance.here.value = const LatLng(14.5378, 121.0014);

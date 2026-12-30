@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -40,6 +39,7 @@ import '../widgets/skeleton.dart';
 import '../widgets/responsive_frame.dart';
 import '../location/closed_alerts.dart';
 import '../location/last_place.dart';
+import '../location/place_names.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_map.dart';
 import '../i18n/fire_names.dart';
@@ -776,22 +776,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  /// The phone's geocoder, reduced to a street name. Android answers with a
-  /// Plus Code ("8Q7X+2F") where it knows no street; that is not a street.
-  static Future<String?> _streetAt(LatLng p) async {
-    try {
-      final marks = await geo.placemarkFromCoordinates(p.latitude, p.longitude);
-      for (final m in marks) {
-        for (final s in [m.thoroughfare, m.street]) {
-          final v = s?.trim() ?? '';
-          if (v.isNotEmpty && !v.contains('+')) return v;
-        }
-      }
-    } catch (_) {
-      // No geocoder, or no signal for it.
-    }
-    return null;
-  }
+  static Future<String?> _streetAt(LatLng p) async =>
+      (await PlaceNames.of(p.latitude, p.longitude)).street;
 
   /// Great-circle metres. Distances are measured on the phone because no
   /// endpoint takes a radius — the server returns the city, the phone measures.
@@ -965,6 +951,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         MapLocationButtons(
           follow: _follow,
           alignment: const Alignment(1, -0.1),
+          cover: _cover,
         ),
       ],
     );

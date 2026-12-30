@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 
 import '../../api/api_client.dart';
 import '../../api/live_refresh.dart';
@@ -102,7 +101,7 @@ class _SubAdminIncidentReportScreenState
     super.initState();
     final lat = _lat;
     final lng = _lng;
-    if (lat != null && lng != null) _reverseGeocode(lat, lng);
+    if (lat != null && lng != null) _nameThePlace(lat, lng);
     _loadDetail();
     _live.start();
   }
@@ -141,24 +140,10 @@ class _SubAdminIncidentReportScreenState
     }
   }
 
-  Future<void> _reverseGeocode(double lat, double lng) async {
-    try {
-      final placemarks = await geo.placemarkFromCoordinates(lat, lng);
-      if (placemarks.isEmpty) return;
-      final p = placemarks.first;
-      final around = PlaceNames.around(p, lat, lng);
-      final parts = [
-        p.street,
-        around.district,
-        around.city,
-        p.administrativeArea,
-      ].where((s) => s != null && s.isNotEmpty).cast<String>().toList();
-      if (mounted && parts.isNotEmpty) {
-        setState(() => _address = parts.take(3).join(', '));
-      }
-    } catch (_) {
-      // address stays null → shows "---"; coordinates are still shown
-    }
+  /// Without a name it shows "---"; the coordinates are still there.
+  Future<void> _nameThePlace(double lat, double lng) async {
+    final place = (await PlaceNames.of(lat, lng)).line;
+    if (mounted && place != null) setState(() => _address = place);
   }
 
   // ----------------------------------------------------------- formatting ---

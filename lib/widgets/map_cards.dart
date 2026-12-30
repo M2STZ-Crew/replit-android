@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
@@ -14,7 +16,8 @@ import 'skeleton.dart';
 /// Area row): the resident's map, the Coordinator's and the Responder's.
 
 /// Where you are, or who you are, over a map (04 · Map place card): a 44 px
-/// coral plate, a name in capitals and one line under it.
+/// coral plate, a name in capitals and one line under it. A long name takes
+/// a second line: it was cut, "PRESIDENT DIOSDADO MACAPA…" (v2.0.14).
 class MapPlaceCard extends StatelessWidget {
   const MapPlaceCard({
     super.key,
@@ -38,35 +41,50 @@ class MapPlaceCard extends StatelessWidget {
   static const double _padding = 14;
   static const double _plate = 44;
 
-  /// How tall it is at the phone's text size, for what a map draws under it.
-  static double heightOf(BuildContext context) {
+  static const double _side = 18;
+  static const double _gap = 14;
+
+  /// How tall it is at the phone's text size, for what a map draws under it:
+  /// with [title] on it, between the 24 px edges of the map.
+  static double heightOf(BuildContext context, [String title = '']) {
     final scaler = MediaQuery.textScalerOf(context);
-    double lines(TextStyle s) => scaler.scale(s.fontSize!) * s.height!;
-    final text = lines(AppText.subtitle) + 4 + lines(AppText.caption);
-    return 2 + 2 * _padding + (text > _plate ? text : _plate);
+    final name = TextPainter(
+      text: TextSpan(text: title.toUpperCase(), style: AppText.subtitle),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    );
+    name.layout(
+      maxWidth: math.max(
+        0,
+        MediaQuery.sizeOf(context).width - 2 * (24 + 1 + _side) - _plate - _gap,
+      ),
+    );
+    const caption = AppText.caption;
+    final text =
+        name.height + 4 + scaler.scale(caption.fontSize!) * caption.height!;
+    name.dispose();
+    return 2 + 2 * _padding + math.max(text, _plate);
   }
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return MapGlassPanel(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: _padding),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _side,
+        vertical: _padding,
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           CoralPlate(icon, size: _plate, radius: AppRadius.control),
-          const SizedBox(width: 14),
+          const SizedBox(width: _gap),
           Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  title.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.type.subtitle,
-                ),
+                Text(title.toUpperCase(), style: context.type.subtitle),
                 const SizedBox(height: 4),
                 if (finding)
                   const SkeletonShimmer(

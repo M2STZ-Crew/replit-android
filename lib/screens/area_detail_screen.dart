@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -91,7 +90,6 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
   String? _error;
   String? _street;
   String? _place;
-  bool _geocoded = false;
 
   /// Whether one of this person's own reports is in the area. Null until
   /// /reports/mine answers.
@@ -203,7 +201,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
         _area = area;
         _error = null;
       });
-      if (!_geocoded) _lookUpPlace();
+      if (_street == null && _place == null) unawaited(_lookUpPlace());
       unawaited(_loadVote());
     } catch (_) {
       if (mounted && _area == null) {
@@ -243,32 +241,13 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
   Future<void> _lookUpPlace() async {
     final c = _centre;
     if (c == null || _said != null) return;
-    _geocoded = true;
-    try {
-      final marks = await geo.placemarkFromCoordinates(c.latitude, c.longitude);
-      if (marks.isEmpty) return;
-      final m = marks.first;
-      String? clean(String? s) {
-        final v = s?.trim() ?? '';
-        // Android answers with a Plus Code where it knows no street.
-        return v.isEmpty || v.contains('+') ? null : v;
-      }
-
-      final street = clean(m.thoroughfare) ?? clean(m.street);
-      final around = PlaceNames.around(m, c.latitude, c.longitude);
-      final place = [
-        around.district,
-        around.city,
-      ].whereType<String>().join(', ');
-      if (mounted) {
-        setState(() {
-          _street = street;
-          _place = place.isEmpty ? null : place;
-        });
-      }
-    } catch (_) {
-      // No geocoder or no signal — the area keeps its designation as its name.
-    }
+    // Nothing known: the area keeps its designation as its name.
+    final name = await PlaceNames.of(c.latitude, c.longitude);
+    if (!mounted) return;
+    setState(() {
+      _street = name.street;
+      _place = name.place;
+    });
   }
 
   /// Its street, barangay and city in the server's words (v2.0.5).

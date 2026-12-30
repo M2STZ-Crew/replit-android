@@ -21,9 +21,11 @@ import 'package:replit/screens/coordinator/coordinator_shell.dart';
 import 'package:replit/screens/responder/responder_incident_screen.dart';
 import 'package:replit/screens/responder/responder_shell.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/map_cards.dart';
 import 'package:replit/widgets/map_marker.dart';
 import 'package:replit/widgets/new_fire_card.dart';
 import 'package:replit/widgets/photo_viewer.dart';
+import 'package:replit/widgets/you_are_here.dart';
 
 import 'photo_http.dart';
 import 'sent_names.dart';
@@ -153,6 +155,7 @@ void main() {
     bool still = false,
     double scale = 1,
     bool map = true,
+    String team = 'Hercules Fire Brigade',
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -172,12 +175,12 @@ void main() {
         ),
         home: crew
             ? ResponderShell(
-                me: responder,
+                me: {...responder, 'organization_name': team},
                 api: client,
                 startOn: map ? ResponderTab.map : ResponderTab.duty,
               )
             : CoordinatorShell(
-                me: coordinator,
+                me: {...coordinator, 'organization_name': team},
                 api: client,
                 startOn: map ? CoordinatorTab.map : CoordinatorTab.queue,
               ),
@@ -222,6 +225,24 @@ void main() {
 
   for (final crew in [false, true]) {
     final who = crew ? 'a responder' : 'a coordinator';
+
+    testCard('$who whose team has a long name: the buttons of the map stay '
+        'under it (v2.0.14)', (tester) async {
+      await pump(
+        tester,
+        crew: crew,
+        size: const Size(360, 690),
+        team: 'Testing Fire Volunteers Pasay',
+      );
+      final name = tester.getRect(find.byType(MapPlaceCard));
+      final buttons = find.byType(MapControlButton);
+      expect(buttons, findsWidgets);
+      for (var i = 0; i < buttons.evaluate().length; i++) {
+        final button = tester.getRect(buttons.at(i));
+        expect(button.left, lessThan(name.right), reason: 'they would touch');
+        expect(button.top, greaterThan(name.bottom + 8));
+      }
+    });
 
     testCard('$who with the map open: it goes to the new fire, and the '
         'card tells of it', (tester) async {
@@ -570,9 +591,10 @@ void main() {
         'text x$scale, in Tagalog', (tester) async {
       LanguageChoice.current.value = AppLanguage.tl;
       await pump(tester, size: size, scale: scale);
-      // On the map: right of the cards over it, above the drawer.
+      // On the map: under the cards over it, above the drawer.
+      final under = tester.getRect(find.byType(MapPlaceCard)).bottom + 16;
       await tester.dragFrom(
-        Offset(size.width * 0.75, 150),
+        Offset(size.width * 0.75, under),
         const Offset(-30, 10),
       );
       await settle(tester, 400);

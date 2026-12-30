@@ -715,6 +715,7 @@ class MapLocationButtons extends StatelessWidget {
     this.alignment = Alignment.centerRight,
     this.padding = const EdgeInsets.all(16),
     this.above = const [],
+    this.cover,
   });
 
   final MapFollow follow;
@@ -724,14 +725,21 @@ class MapLocationButtons extends StatelessWidget {
   /// Over them, as Figma COO-08 stacks them: Map layers, then the rotation.
   final List<Widget> above;
 
+  /// How much of the map a drawer covers ([MapCover]). With it they never lie
+  /// under the drawer: on a short phone it hid half of one (v2.0.14).
+  final ValueListenable<double>? cover;
+
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
     final controller = MapController.of(context);
     final turn = camera.rotation % 360;
     final turned = turn > 0.5 && turn < 359.5;
-    return Align(
-      alignment: alignment,
+    return CustomSingleChildLayout(
+      delegate: _ClearOfDrawer(
+        alignment.resolve(Directionality.of(context)),
+        cover,
+      ),
       child: Padding(
         padding: padding,
         child: ListenableBuilder(
@@ -800,6 +808,30 @@ class MapLocationButtons extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Its child where [alignment] puts it, or as much higher as the drawer over
+/// the map needs.
+class _ClearOfDrawer extends SingleChildLayoutDelegate {
+  _ClearOfDrawer(this.alignment, this.cover) : super(relayout: cover);
+
+  final Alignment alignment;
+  final ValueListenable<double>? cover;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final at = alignment.inscribe(child, Offset.zero & size).topLeft;
+    final lowest = size.height - (cover?.value ?? 0) - child.height;
+    return Offset(at.dx, math.max(0, math.min(at.dy, lowest)));
+  }
+
+  @override
+  bool shouldRelayout(_ClearOfDrawer old) =>
+      old.alignment != alignment || old.cover != cover;
 }
 
 /// A map control (04 · Icon button, Overlay): a 48 px glass square with a

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:latlong2/latlong.dart';
 
 import '../../api/api_client.dart';
@@ -153,7 +152,7 @@ class _SubAdminIncidentCommandScreenState
       setState(() => _loading = false);
       _syncStreaming();
       final c = _centroid;
-      if (c != null) _reverseGeocode(c);
+      if (c != null) _nameThePlace(c);
       _computeEta();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -180,23 +179,9 @@ class _SubAdminIncidentCommandScreenState
     }
   }
 
-  Future<void> _reverseGeocode(LatLng p) async {
-    try {
-      final marks = await geo.placemarkFromCoordinates(p.latitude, p.longitude);
-      if (marks.isEmpty) return;
-      final m = marks.first;
-      final around = PlaceNames.around(m, p.latitude, p.longitude);
-      final parts = [
-        m.street,
-        around.district,
-        around.city,
-      ].where((s) => s != null && s.isNotEmpty).cast<String>().toList();
-      if (mounted && parts.isNotEmpty) {
-        setState(() => _address = parts.take(2).join(', '));
-      }
-    } catch (_) {
-      // address stays null
-    }
+  Future<void> _nameThePlace(LatLng p) async {
+    final place = (await PlaceNames.of(p.latitude, p.longitude)).short;
+    if (mounted && place != null) setState(() => _address = place);
   }
 
   static double _haversineM(LatLng a, LatLng b) {

@@ -269,8 +269,12 @@ void main() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
-  Future<void> pump(WidgetTester tester, {double scale = 1}) async {
-    tester.view.physicalSize = const Size(402, 874);
+  Future<void> pump(
+    WidgetTester tester, {
+    double scale = 1,
+    Size size = const Size(402, 874),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -784,6 +788,18 @@ void main() {
       );
       expect(find.text('Fire 12').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on a short phone the location button stays above them '
+        '(v2.0.14)', (tester) async {
+      served = twelve();
+      await pump(tester, size: const Size(360, 640));
+      final cover = tester.widget<MapCover>(find.byType(MapCover)).cover.value;
+      expect(cover, greaterThan(300));
+      expect(
+        tester.getRect(find.byType(MapControlButton).last).bottom,
+        lessThanOrEqualTo(640 - cover),
+      );
     });
 
     testWidgets('pulled down from its top, the list folds the sheet', (

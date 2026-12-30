@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:geocoding/geocoding.dart' as geo;
 
 import '../models/hotline.dart' show MetroCity;
@@ -28,33 +29,79 @@ class PlaceName {
     final parts = [street, place].whereType<String>();
     return parts.isEmpty ? null : parts.join(', ');
   }
+
+  /// Its two closest parts, as a report says where it is from (Figma CIT-07):
+  /// "F. Victor Street, Barangay 76", or "Barangay 76, Pasay" with no street.
+  String? get short {
+    final parts = [?street, ...?place?.split(', ')].take(2);
+    return parts.isEmpty ? null : parts.join(', ');
+  }
 }
 
 /// Looks each point up once per run: a queue of a dozen Areas re-read every
 /// few seconds must not ask the geocoder a dozen times a poll.
+///
+/// Every screen asks here (v2.0.14). Six had a look-up of their own, and
+/// three of those showed Android's Plus Codes for a street.
 abstract final class PlaceNames {
   static final Map<String, Future<PlaceName>> _cache = {};
+
+  /// When a point's look-up failed, mostly for want of a signal. It is asked
+  /// again after [_patience]: not at every rebuild, nor only after a restart.
+  static final Map<String, DateTime> _failed = {};
+  static const Duration _patience = Duration(seconds: 30);
 
   /// How a point is looked up. Replaceable in tests, which have no geocoder.
   static Future<PlaceName> Function(double lat, double lng) lookUp = _geocode;
 
-  static Future<PlaceName> of(double lat, double lng) => _cache.putIfAbsent(
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
+  static Future<PlaceName> of(double lat, double lng) {
     // ~11 m: an Area's centre moves a little as reports join it.
-    '${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}',
-    () => lookUp(lat, lng).catchError((_) => PlaceName.none),
-  );
+    final key = '${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}';
+    final failed = _failed[key];
+    if (failed != null && now().difference(failed) >= _patience) {
+      _failed.remove(key);
+      _cache.remove(key);
+    }
+    return _cache.putIfAbsent(
+      key,
+      () => lookUp(lat, lng).catchError((_) {
+        _failed[key] = now();
+        return PlaceName.none;
+      }),
+    );
+  }
 
   /// For tests.
-  static void clear() => _cache.clear();
+  static void clear() {
+    _cache.clear();
+    _failed.clear();
+  }
 
-  static Future<PlaceName> _geocode(double lat, double lng) async {
-    final marks = await geo.placemarkFromCoordinates(lat, lng);
-    if (marks.isEmpty) return PlaceName.none;
-    final m = marks.first;
-    final (:district, :city) = around(m, lat, lng);
+  static Future<PlaceName> _geocode(double lat, double lng) async =>
+      said(await geo.placemarkFromCoordinates(lat, lng), lat, lng);
+
+  /// The name in the geocoder's answers for a point, the nearest first.
+  ///
+  /// Android's first is often a Plus Code alone ("GXWP+MC9"), with the road
+  /// in one behind it. Of those only a road counts: their first line can be a
+  /// district or a postcode.
+  @visibleForTesting
+  static PlaceName said(List<geo.Placemark> marks, double lat, double lng) {
+    final nearest = marks.firstOrNull;
+    if (nearest == null) return PlaceName.none;
+    final (:district, :city) = around(nearest, lat, lng);
     final place = [district, city].whereType<String>().toSet().join(', ');
+    final line = _clean(nearest.street);
+    final isDistrict =
+        line == _clean(nearest.subLocality) || line == _clean(nearest.locality);
     return PlaceName(
-      street: _clean(m.thoroughfare) ?? _clean(m.street),
+      street:
+          _clean(nearest.thoroughfare) ??
+          (isDistrict ? null : line) ??
+          marks.map((m) => _clean(m.thoroughfare)).nonNulls.firstOrNull,
       place: place.isEmpty ? null : place,
       city: city,
     );
@@ -80,8 +127,9 @@ abstract final class PlaceNames {
 
   static String? _clean(String? s) {
     final v = s?.trim() ?? '';
-    // Android answers with a Plus Code where it knows no street.
-    return v.isEmpty || v.contains('+') ? null : v;
+    // Android answers with a Plus Code where it knows no street, and with
+    // "Unnamed Road" where the road has no name.
+    return v.isEmpty || v.contains('+') || v.startsWith('Unnamed') ? null : v;
   }
 }
 
