@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,6 +9,7 @@ import '../alerts/fire_on_screen.dart';
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../diagnostics/report_timing.dart';
+import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/area_view.dart';
 import '../models/field_ops.dart';
@@ -140,18 +140,10 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen>
       if (_ended != null) _poll?.cancel();
       final c = _centre;
       if (c == null || _street != null || AreaView(area).place != null) return;
-      final marks = await geo.placemarkFromCoordinates(c.latitude, c.longitude);
-      for (final m in marks) {
-        for (final s in [m.thoroughfare, m.street]) {
-          final v = s?.trim() ?? '';
-          if (v.isNotEmpty && !v.contains('+')) {
-            if (mounted) setState(() => _street = v);
-            return;
-          }
-        }
-      }
+      final name = await PlaceNames.of(c.latitude, c.longitude);
+      if (mounted) setState(() => _street = name.street);
     } catch (_) {
-      // Without the area or a geocoder the screen still asks the question.
+      // Without the area the screen still asks the question.
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:replit/api/api_client.dart';
+import 'package:replit/location/place_names.dart';
 import 'package:replit/models/area_view.dart';
 import 'package:replit/screens/area_detail_screen.dart';
 import 'package:replit/theme.dart';
@@ -102,6 +103,25 @@ void main() {
       },
     );
   }
+
+  testWidgets('a fire without a place in its name: the phone says the street', (
+    tester,
+  ) async {
+    final real = PlaceNames.lookUp;
+    addTearDown(() {
+      PlaceNames.lookUp = real;
+      PlaceNames.clear();
+    });
+    PlaceNames.clear();
+    PlaceNames.lookUp = (_, _) async =>
+        const PlaceName(street: 'Taft Avenue', place: 'Barangay 76, Pasay');
+    await pump(
+      tester,
+      AreaDetailScreen(areaId: 'a1', here: here30m, api: api()),
+    );
+    expect(find.text('TAFT AVENUE'), findsOneWidget);
+    expect(find.text('Barangay 76, Pasay'), findsOneWidget);
+  });
 
   testWidgets('from 2 km away it explains instead of offering', (tester) async {
     await pump(

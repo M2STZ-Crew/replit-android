@@ -418,7 +418,7 @@ class _MapTabState extends State<MapTab> {
             top:
                 MediaQuery.paddingOf(context).top +
                 64 +
-                MapPlaceCard.heightOf(context) +
+                MapPlaceCard.heightOf(context, _team) +
                 10,
             right: 24,
           ),
@@ -457,17 +457,20 @@ class _MapTabState extends State<MapTab> {
     );
   }
 
+  String get _team {
+    final team = (widget.feed.me['organization_name'] as String?)?.trim();
+    return team == null || team.isEmpty
+        ? responderAgencyLabel(widget.feed.agency)
+        : team;
+  }
+
   Widget _teamCard(List<AreaView> areas) {
-    final me = widget.feed.me;
-    final team = (me['organization_name'] as String?)?.trim();
     final live = areas.where((a) => a.live).length;
     return Align(
       alignment: Alignment.centerLeft,
       child: MapPlaceCard(
         icon: AppIcons.locationOn,
-        title: team == null || team.isEmpty
-            ? responderAgencyLabel(widget.feed.agency)
-            : team,
+        title: _team,
         // The sheet says when nothing is running.
         line: live == 0
             ? t('Monitoring Metro Manila')

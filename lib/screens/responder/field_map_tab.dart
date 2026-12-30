@@ -411,7 +411,7 @@ class _FieldMapTabState extends State<FieldMapTab> {
             top:
                 MediaQuery.paddingOf(context).top +
                 64 +
-                MapPlaceCard.heightOf(context) +
+                MapPlaceCard.heightOf(context, widget.feed.unit) +
                 10,
             right: 24,
           ),

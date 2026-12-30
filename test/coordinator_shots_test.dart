@@ -976,6 +976,15 @@ void main() {
 
     // Map: COO-08; with Fires off and all the water on, COO-19.
     draw('c08_map', (c) => shell(c, CoordinatorTab.map));
+    // A long name stands in full, and the buttons under it (v2.0.14).
+    draw(
+      'c08l_map_long_name',
+      (c) => CoordinatorShell(
+        me: {...me, 'organization_name': 'Testing Fire Volunteers Pasay'},
+        api: c,
+        startOn: CoordinatorTab.map,
+      ),
+    );
     draw(
       'c08r_map_risk',
       (c) => shell(c, CoordinatorTab.map),

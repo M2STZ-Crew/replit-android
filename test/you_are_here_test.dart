@@ -32,8 +32,12 @@ void main() {
     MapLocationSource.headings = () => const Stream.empty();
   });
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(402, 874);
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(402, 874),
+    ValueNotifier<double>? cover,
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     map = MapController();
@@ -50,7 +54,11 @@ void main() {
             follow: follow,
             children: [
               YouAreHereLayer(follow: follow),
-              MapLocationButtons(follow: follow),
+              MapLocationButtons(
+                follow: follow,
+                alignment: const Alignment(1, -0.1),
+                cover: cover,
+              ),
             ],
           ),
         ),
@@ -72,6 +80,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  testWidgets('the location button never lies under the drawer', (
+    tester,
+  ) async {
+    final cover = ValueNotifier<double>(0);
+    addTearDown(cover.dispose);
+    await pump(tester, size: const Size(360, 640), cover: cover);
+    Rect button() => tester.getRect(
+      find.ancestor(
+        of: find.byIcon(AppIcons.locationSearching),
+        matching: find.byType(MapControlButton),
+      ),
+    );
+    final usual = button();
+
+    // The citizen's drawer on a short phone (v2.0.14): it hid half of it.
+    cover.value = 351;
+    await tester.pump();
+    expect(usual.bottom, greaterThan(640 - 351));
+    expect(button().bottom, 640 - 351 - 16);
+    expect(button().left, usual.left);
+
+    // Folded down again, it is where it always is.
+    cover.value = 120;
+    await tester.pump();
+    expect(button(), usual);
+
+    // And never off the top.
+    cover.value = 640;
+    await tester.pump();
+    expect(button().top, 16);
+  });
 
   testWidgets('the location button follows you as you move', (tester) async {
     await pump(tester);

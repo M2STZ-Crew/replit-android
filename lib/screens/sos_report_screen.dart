@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import '../api/reporting_standing.dart';
 import '../api/session.dart';
 import '../api/report_queue.dart';
 import '../diagnostics/report_timing.dart';
+import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
 import '../theme.dart';
@@ -112,6 +114,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
   void initState() {
     super.initState();
     ReportComposer.enter();
+    unawaited(_nameThePlace());
     _location.position.addListener(_rebuild);
     _location.problem.addListener(_rebuild);
     if (_practice) {
@@ -131,7 +134,17 @@ class _SosReportScreenState extends State<SosReportScreen> {
   }
 
   void _rebuild() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    unawaited(_nameThePlace());
+  }
+
+  /// The place in words, when the photo was taken before the phone had it.
+  Future<void> _nameThePlace() async {
+    final at = _position;
+    if (at == null || _address != null) return;
+    final place = (await PlaceNames.of(at.latitude, at.longitude)).short;
+    if (mounted && place != null) setState(() => _address = place);
   }
 
   /// The practice's choice of who responds, back to Fire alone.
@@ -406,6 +419,14 @@ class _SosReportScreenState extends State<SosReportScreen> {
             final roomy = FitPage.roominess(context, box.maxHeight);
             double ease(double short, double tall) =>
                 short + (tall - short) * roomy;
+            final cramped = FitPage.cramped(context, box.maxHeight);
+            final back = BackWell(
+              onTap: _submitting ? () {} : () => Navigator.of(context).pop(),
+            );
+            final title = Text(
+              t('REPORT A FIRE'),
+              style: context.type.heading1,
+            );
             return FitPage(
               padding: EdgeInsets.fromLTRB(24, ease(6, 26), 24, ease(12, 30)),
               gap: ease(10, 32),
@@ -413,23 +434,33 @@ class _SosReportScreenState extends State<SosReportScreen> {
               flexMax: 180,
               // On the shortest phones the preview gives way before the page
               // scrolls: the photo is already taken, a tap retakes it.
-              flexFloor: 72,
+              flexFloor: cramped ? 56 : 72,
               keepFlex: true,
               top: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Figma CIT-07: the back button alone; where the report
-                  // is from sits over Send.
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: BackWell(
-                      onTap: _submitting
-                          ? () {}
-                          : () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  SizedBox(height: ease(8, 20)),
-                  Text(t('REPORT A FIRE'), style: context.type.heading1),
+                  if (cramped)
+                    // As on the camera, the step before.
+                    Row(
+                      children: [
+                        back,
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: title,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    // Figma CIT-07: the back button alone; where the report
+                    // is from sits over Send.
+                    Align(alignment: Alignment.centerLeft, child: back),
+                    SizedBox(height: ease(8, 20)),
+                    title,
+                  ],
                   SizedBox(height: ease(6, 10)),
                   Text(
                     // C23 / R20: a Coordinator or Responder reporting.
@@ -549,7 +580,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// Geotagged, F. Victor Street, Barangay 76" — or that it is still being
   /// found, or cannot be (Send says why). (The old frame's "Location already sent" would be untrue: the
   /// location goes with the report, on "Send report".) With one line to say
-  /// it in, only "Geotagged, F. Victor Street, Barangay 76".
+  /// it in, only "Geotagged, F. Victor Street, Barangay 76"; a longer place
+  /// takes the lines it needs (v2.0.14).
   Widget _locationLine({int lines = 2}) {
     final pos = _position;
     if (pos == null) {
@@ -569,15 +601,11 @@ class _SosReportScreenState extends State<SosReportScreen> {
         ],
       );
     }
-    final place =
-        _address ??
-        '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+    final place = _address ?? degrees(pos.latitude, pos.longitude);
     return Text(
       lines == 1
           ? t('Geotagged, {place}', {'place': place})
           : t('Location locked · Geotagged, {place}', {'place': place}),
-      maxLines: lines,
-      overflow: TextOverflow.ellipsis,
       style: context.type.bodySm.copyWith(color: context.pal.textSoft),
     );
   }

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 
 import '../alerts/touch.dart';
@@ -133,7 +132,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     final p = _position;
     if (p != null && !identical(p, _geocodedFor)) {
       _geocodedFor = p;
-      _reverseGeocode(p.latitude, p.longitude);
+      _nameThePlace(p.latitude, p.longitude);
     }
   }
 
@@ -222,32 +221,15 @@ class _CameraCaptureState extends State<_CameraCapture>
   }
 
   // ---------------------------------------------------------- location ---
-  Future<void> _reverseGeocode(double lat, double lng) async {
-    try {
-      final placemarks = await geo.placemarkFromCoordinates(lat, lng);
-      if (placemarks.isEmpty) return;
-      final p = placemarks.first;
-      final around = PlaceNames.around(p, lat, lng);
-      final parts = [
-        p.street,
-        around.district,
-        around.city,
-      ].where((s) => s != null && s.trim().isNotEmpty).cast<String>().toList();
-      if (mounted && parts.isNotEmpty) {
-        setState(() => _address = parts.take(2).join(', '));
-      }
-    } catch (_) {
-      // address stays null; coordinates are still shown
-    }
+  /// Without a name the coordinates are still shown.
+  Future<void> _nameThePlace(double lat, double lng) async {
+    final place = (await PlaceNames.of(lat, lng)).short;
+    if (mounted && place != null) setState(() => _address = place);
   }
 
   String _coords() {
     final p = _position;
-    if (p == null) return '—';
-    final ns = p.latitude >= 0 ? 'N' : 'S';
-    final ew = p.longitude >= 0 ? 'E' : 'W';
-    return '${p.latitude.abs().toStringAsFixed(4)}° $ns, '
-        '${p.longitude.abs().toStringAsFixed(4)}° $ew';
+    return p == null ? '—' : degrees(p.latitude, p.longitude);
   }
 
   void _toast(String message) {
@@ -573,12 +555,8 @@ class _CameraCaptureState extends State<_CameraCapture>
               children: [
                 Eyebrow(t('Geotagged'), color: context.pal.accent),
                 const SizedBox(height: 6),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.type.cardTitle.copyWith(fontSize: 15),
-                ),
+                // In full, on a second line if it must be (v2.0.14).
+                Text(title, style: context.type.subtitle),
                 const SizedBox(height: 5),
                 Text(
                   _position == null && problem != null

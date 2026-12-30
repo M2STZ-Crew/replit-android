@@ -1797,11 +1797,18 @@ class FitPage extends StatelessWidget {
   /// to 1 on a tall one (840 or more), for a page to ease its spacing
   /// between the two. A larger font counts as less room; the keyboard does
   /// not count, so the page keeps its spacing while it is up (and scrolls).
-  static double roominess(BuildContext context, double height) {
+  static double roominess(BuildContext context, double height) =>
+      ((_room(context, height) - 680) / 160).clamp(0.0, 1.0);
+
+  /// Whether a page of [height] is too short to give its back button a line
+  /// of its own (v2.0.14): it then stands beside the title.
+  static bool cramped(BuildContext context, double height) =>
+      _room(context, height) < 660;
+
+  static double _room(BuildContext context, double height) {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final screen = height + MediaQuery.viewInsetsOf(context).bottom;
-    final room = screen / math.max(1.0, scale);
-    return ((room - 680) / 160).clamp(0.0, 1.0);
+    return screen / math.max(1.0, scale);
   }
 
   @override

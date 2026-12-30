@@ -57,6 +57,7 @@ import 'package:replit/screens/login_screen.dart';
 import 'package:replit/screens/register_screen.dart';
 import 'package:replit/screens/report_status_screen.dart';
 import 'package:replit/screens/sos_report_screen.dart';
+import 'package:replit/screens/camera_capture_screen.dart';
 import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
 
@@ -981,6 +982,28 @@ void main() {
       );
       SosLocation.instance.position.value = null;
     });
+    // A long street stands in full (v2.0.14).
+    for (final (name, screen) in [
+      ('01l_map_long_street', MapScreen(api: api(), feed: FakeMapFeed())),
+      ('07l_camera_long_street', const CameraCaptureScreen()),
+      ('08l_report_long_street', const SosReportScreen(photoBytes: [])),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        final before = PlaceNames.lookUp;
+        addTearDown(() {
+          PlaceNames.lookUp = before;
+          PlaceNames.clear();
+        });
+        PlaceNames.clear();
+        PlaceNames.lookUp = (_, _) async => const PlaceName(
+          street: 'President Diosdado Macapagal Boulevard',
+          place: 'Barangay 76, Pasay',
+        );
+        SosLocation.instance.position.value = fix(14.5385, 121.0014);
+        await shoot(tester, name, screen, light: light);
+        SosLocation.instance.position.value = null;
+      });
+    }
     testWidgets('09 detail ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,

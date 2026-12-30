@@ -11,6 +11,25 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.14 — 31 December 2026 — A street by its name, in full
+
+Seen on 28 December 2026, in the first whole test fire on the live system: the camera
+called a street in Pasay "GXWP+MC9", and the map cut a long name short.
+
+- **No code for a street any more.** Where Android knows no street it answers with a
+  Plus Code. Six screens looked a place up by themselves, and the camera, the report form
+  and two of a unit's incident pages showed the code. They all ask `PlaceNames` now: it
+  takes the road in the answer behind the code, or says the barangay and the city.
+- **A look-up that failed is asked again** after half a minute, not only once the app
+  has been closed. A photo taken before the phone knew the place gets its street on the
+  report form.
+- **A long name stands in full**, on a second line if it must be: the street on the map,
+  the camera and the report form, and a crew's name on its map.
+- **The report form fits very short phones**, in Tagalog too, where it scrolled: there its
+  back button stands beside the title, as on the camera.
+- **The map's location button never lies under the drawer.** On a short phone, or with
+  Android's display size set to large, half of it was hidden.
+
 ## v2.0.13 — 27 December 2026 — Your own city's fires first
 
 RepLiT will soon have stations in more than one city, and a new fire alerted every one
