@@ -745,6 +745,8 @@ const Map<String, String> kTagalog = {
   'Closed by a coordinator': 'Isinara ng isang coordinator',
   'Responders reached the scene': 'Nakarating na sa lugar ang mga responder',
   'Responders are on the way': 'Papunta na ang mga responder',
+  'A responding organization is checking it':
+      'Sinusuri na ito ng isang organisasyon',
   'Open it from Your reports to follow it':
       'Buksan ito sa Ang mga report mo para masundan',
   'Your report is done': 'Tapos na ang report mo',

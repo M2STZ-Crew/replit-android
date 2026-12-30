@@ -11,6 +11,16 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.15 — 31 December 2026 — "On the way" only once a crew has left
+
+Seen on 31 December 2026, in the test fires for v2.0.14: a coordinator accepted a report,
+nobody had left yet, and the citizen already read "Responders are on the way".
+
+- **An accepted report says that it is being checked** until a crew leaves: "A responding
+  organization is checking it", as Live tracking and Your reports already said. No one
+  should wait for a truck that was never sent. The page turns to "Responders are on the
+  way" by itself.
+
 ## v2.0.14 — 31 December 2026 — A street by its name, in full
 
 Seen on 28 December 2026, in the first whole test fire on the live system: the camera

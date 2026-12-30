@@ -403,6 +403,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
       _noFire ||
       const {'verified', 'en_route', 'arrived', 'fire_out'}.contains(_stage);
 
+  /// A crew has left for it. An accepted report nobody has left for yet is
+  /// only being checked, and says so: no one may wait for a truck that was
+  /// never sent (v2.0.15).
+  bool get _onTheWay => _stage == 'en_route';
+
   bool get _onScene =>
       _noFire || const {'arrived', 'fire_out'}.contains(_stage);
 
@@ -541,8 +546,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
             ? t('Closed by a coordinator')
             : _onScene
             ? t('Responders reached the scene')
-            : _accepted
+            : _onTheWay
             ? t('Responders are on the way')
+            : _accepted
+            ? t('A responding organization is checking it')
             : _areaId == null && !widget.practice
             ? t('Open it from Your reports to follow it')
             : t('Now'),
