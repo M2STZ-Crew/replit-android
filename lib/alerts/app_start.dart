@@ -10,6 +10,9 @@ import 'dart:async';
 abstract final class AppStart {
   static Completer<Map<String, dynamic>?>? _start;
 
+  /// Neither home nor the sign-in page is up yet.
+  static bool get going => _start != null;
+
   /// The app is starting (main.dart).
   static void begin() => _start = Completer<Map<String, dynamic>?>();
 

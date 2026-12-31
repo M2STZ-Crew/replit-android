@@ -257,11 +257,15 @@ class ListLoadError extends StatefulWidget {
   const ListLoadError({
     super.key,
     required this.onRetry,
+    this.title,
     this.retryKey,
     this.gap = 12,
   });
 
   final Future<void> Function() onRetry;
+
+  /// What did not load; "Couldn't load this list" when null.
+  final String? title;
 
   /// The button's key, for tests.
   final Key? retryKey;
@@ -289,7 +293,7 @@ class _ListLoadErrorState extends State<ListLoadError> {
     children: [
       InlineAlert(
         tone: AlertTone.danger,
-        title: t("Couldn't load this list"),
+        title: widget.title ?? t("Couldn't load this list"),
         body: t('Check your connection, then try again.'),
         icon: AppIcons.warning,
       ),
@@ -303,5 +307,24 @@ class _ListLoadErrorState extends State<ListLoadError> {
         onPressed: _asking ? null : () => unawaited(_retry()),
       ),
     ],
+  );
+}
+
+/// [ListLoadError] as all a tab has to show, under its header.
+class TabLoadError extends StatelessWidget {
+  const TabLoadError({super.key, required this.title, required this.onRetry});
+
+  final String title;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: EdgeInsets.fromLTRB(
+      24,
+      8,
+      24,
+      MediaQuery.paddingOf(context).bottom + 24,
+    ),
+    children: [ListLoadError(title: title, onRetry: onRetry)],
   );
 }

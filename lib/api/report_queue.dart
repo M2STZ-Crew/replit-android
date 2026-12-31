@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_cache.dart';
 import 'api_client.dart';
+import 'session.dart';
+import 'session_end.dart';
 
 /// A report that could not reach the server, saved on the phone to send later.
 @immutable
@@ -20,6 +23,7 @@ class QueuedReport {
     required this.queuedAt,
     required this.photoPath,
     this.accuracyM,
+    this.testing,
   });
 
   final String id;
@@ -31,6 +35,10 @@ class QueuedReport {
   final DateTime queuedAt;
   final String photoPath;
 
+  /// Written with a testing account (`is_practice`, v2.0.16). Null when that
+  /// was not known, as for a report from before.
+  final bool? testing;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'lat': lat,
@@ -40,6 +48,7 @@ class QueuedReport {
     'notes': notes,
     'queued_at': queuedAt.toUtc().toIso8601String(),
     'photo_path': photoPath,
+    'testing': testing,
   };
 
   static QueuedReport fromJson(Map<String, dynamic> j) => QueuedReport(
@@ -51,6 +60,7 @@ class QueuedReport {
     notes: (j['notes'] as String?) ?? '',
     queuedAt: DateTime.parse(j['queued_at'] as String).toLocal(),
     photoPath: j['photo_path'] as String,
+    testing: j['testing'] as bool?,
   );
 }
 
@@ -58,10 +68,19 @@ class QueuedReport {
 /// Figma: "Your report and photo are saved on this phone. They send themselves
 /// the second you get signal."
 ///
-/// A report goes in only when the server could not be reached at all; one the
-/// server *refused* is not queued, because sending it again would be refused
-/// again. The photo is written to the app's documents directory and the rest
-/// to SharedPreferences, so a queued report survives the app being closed.
+/// A report goes in only when the server has not taken a stand on it: it could
+/// not be reached, it is down, or this phone has to sign in again first
+/// (v2.0.16). One the server *refused* is not queued, because sending it again
+/// would be refused again. The photo is written to the app's documents
+/// directory and the rest to SharedPreferences, so a queued report survives
+/// the app being closed.
+///
+/// What the server has against the *account* never costs a report: signed in
+/// on another phone meanwhile, say, it waits until somebody signs in here.
+///
+/// A testing account's report stays among the testing accounts, whoever signs
+/// in next ([QueuedReport.testing]): a real one drops it, so a test never
+/// alerts real people, and a real report waits for a real account.
 ///
 /// `/reports/submit` has no idempotency key, and a retry after a response was
 /// lost in transit would file the same report twice — counting one resident as
@@ -82,8 +101,8 @@ class ReportQueue {
   /// True when the last attempt could not reach the server.
   final ValueNotifier<bool> offline = ValueNotifier(false);
 
-  /// Set when the server turned a queued report down (a 4xx other than 401),
-  /// so the UI can say so instead of the report vanishing without a word.
+  /// Set when the server turned a queued report down, so the UI can say so
+  /// instead of the report vanishing without a word.
   final ValueNotifier<String?> lastRejection = ValueNotifier(null);
 
   /// Fires once per queued report that reaches the server.
@@ -154,7 +173,15 @@ class ReportQueue {
     );
   }
 
-  /// Save a report that could not be sent, and start retrying it.
+  /// Whether the account signed in here is a testing one, or null when that
+  /// is not known.
+  static bool? get testingAccount {
+    final me = ApiCache.instance.peek<Map<String, dynamic>>(ApiCache.me);
+    return me == null ? null : me['is_practice'] == true;
+  }
+
+  /// Save a report that could not be sent, and start retrying it. [reached]:
+  /// the server was, and could not take it for now.
   Future<QueuedReport> enqueue({
     required double lat,
     required double lng,
@@ -162,6 +189,8 @@ class ReportQueue {
     required List<String> agencies,
     required String notes,
     required List<int> photoBytes,
+    bool? testing,
+    bool reached = false,
   }) async {
     await load();
     final now = DateTime.now();
@@ -178,9 +207,10 @@ class ReportQueue {
       notes: notes,
       queuedAt: now,
       photoPath: photo.path,
+      testing: testing,
     );
     pending.value = List.unmodifiable([...pending.value, report]);
-    offline.value = true;
+    offline.value = !reached;
     await _save();
     _schedule();
     return report;
@@ -217,6 +247,15 @@ class ReportQueue {
     var sent = 0;
     try {
       for (final report in List.of(pending.value)) {
+        final account = testingAccount;
+        if (report.testing == true && account == false) {
+          await _remove(report);
+          continue;
+        }
+        // Not known yet, right after signing in: a real report does not wait
+        // for that, a test does.
+        if (report.testing == true && account == null) continue;
+        if (report.testing == false && account == true) continue;
         final outcome = await _deliver(report);
         if (outcome == _Outcome.unreachable) {
           offline.value = true;
@@ -230,7 +269,8 @@ class ReportQueue {
         } else if (outcome == _Outcome.refused) {
           await _remove(report);
         }
-        // _Outcome.later: signed out or a server error — keep it and move on.
+        // _Outcome.later: signed out, or the server can't take it for now —
+        // keep it and move on.
       }
     } finally {
       _flushing = false;
@@ -239,8 +279,15 @@ class ReportQueue {
   }
 
   Future<_Outcome> _deliver(QueuedReport report) async {
+    final asked = Session.instance.current;
     try {
-      if (await _alreadyLanded(report)) return _Outcome.sent;
+      try {
+        if (await _alreadyLanded(report)) return _Outcome.sent;
+      } on ApiException catch (e) {
+        // Nothing about the report yet, only about the account.
+        if (e.statusCode == 401) await SessionEnd.of(asked);
+        return _Outcome.later;
+      }
       final bytes = await File(report.photoPath).readAsBytes();
       await _api.submitReport(
         lat: report.lat,
@@ -252,7 +299,14 @@ class ReportQueue {
       );
       return _Outcome.sent;
     } on ApiException catch (e) {
-      if (e.statusCode == 401 || e.statusCode >= 500) return _Outcome.later;
+      if (e.statusCode == 401) {
+        await SessionEnd.of(asked);
+        return _Outcome.later;
+      }
+      if (noAnswerFrom(e) || hasItsOwnPage(e)) return _Outcome.later;
+      if (e.statusCode == 409 && await _landedMeanwhile(report)) {
+        return _Outcome.sent;
+      }
       lastRejection.value = e.message;
       return _Outcome.refused;
     } on FileSystemException {
@@ -261,6 +315,17 @@ class ReportQueue {
       return _Outcome.refused;
     } catch (_) {
       return _Outcome.unreachable;
+    }
+  }
+
+  /// Refused for a report that is open already: it may be this one. The form
+  /// gives up on a slow connection, and what it sent can still arrive after
+  /// the look before this attempt (v2.0.16).
+  Future<bool> _landedMeanwhile(QueuedReport report) async {
+    try {
+      return await _alreadyLanded(report);
+    } catch (_) {
+      return false;
     }
   }
 

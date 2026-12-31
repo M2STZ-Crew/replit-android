@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../alerts/app_start.dart';
+import '../api/account_check.dart';
 import '../api/api_client.dart';
 import '../api/report_queue.dart';
 import '../api/session.dart';
@@ -44,9 +45,10 @@ import '../i18n/i18n.dart';
 class RoleGate extends StatefulWidget {
   const RoleGate({super.key, this.initialMe});
 
-  /// The account as the splash already loaded it (GET /auth/me), so opening
-  /// the app goes straight to home. Null right after signing in: then the
-  /// account loads here, over the skeleton.
+  /// The account as the splash already loaded it (GET /auth/me), or as the
+  /// phone last knew it when the server can't be reached ([AccountCheck]), so
+  /// opening the app goes straight to home. Null right after signing in: then
+  /// the account loads here, over the skeleton.
   final Map<String, dynamic>? initialMe;
 
   @override
@@ -93,6 +95,8 @@ class _RoleGateState extends State<RoleGate> {
   }
 
   Future<void> _load() async {
+    // Asked here, with the answer on the page: nothing to ask behind it.
+    AccountCheck.instance.stop();
     setState(() {
       _error = null;
       _slow = false;
@@ -389,6 +393,9 @@ class _ResumeReportState extends State<_ResumeReport> {
   }
 
   Future<void> _offerTutorial() async {
+    // Opened without internet: there may be a fire to report. The next start
+    // offers it.
+    if (AccountCheck.instance.waiting.value) return;
     final account = Session.instance.email;
     if (account == null || !await LitTutorial.shouldOffer(account)) return;
     if (!mounted) return;

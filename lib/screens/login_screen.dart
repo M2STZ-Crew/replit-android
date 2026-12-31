@@ -20,6 +20,7 @@ import 'role_gate.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/i18n.dart';
 import '../widgets/no_emoji.dart';
+import '../widgets/saved_report_note.dart';
 import '../widgets/toast.dart';
 
 /// "02 Sign in" from the REPLIT-OVERHAUL Figma.
@@ -48,6 +49,11 @@ class LoginScreen extends StatefulWidget {
   /// Opens a page in the phone's browser; a test's stand-in.
   final Future<bool> Function(Uri uri)? openLink;
 
+  static int _shown = 0;
+
+  /// The sign-in page is up, in front or under a page opened from it.
+  static bool get isShowing => _shown > 0;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -70,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    LoginScreen._shown++;
     unawaited(_api.wakeServer());
     final notice = widget.notice;
     if (notice != null) {
@@ -81,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    LoginScreen._shown--;
     _slowTimer?.cancel();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
@@ -384,6 +392,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               style: context.type.body,
             ),
+            const SavedReportNote(padding: EdgeInsets.only(top: 20)),
             const SizedBox(height: 44),
             LabeledField(
               key: ValueKey(_byEmail),

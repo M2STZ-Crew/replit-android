@@ -595,6 +595,24 @@ void main() {
       );
     });
 
+    // Opened without internet (v2.0.16): every tab, with nothing to show yet.
+    for (final tab in ResponderTab.values) {
+      testWidgets('r00 no internet ${tab.name} ($mode)', skip: skip, (
+        tester,
+      ) async {
+        await shoot(
+          tester,
+          'r00_no_internet_${tab.name}',
+          (c) => ResponderShell(me: responder, api: c, startOn: tab),
+          client: ApiClient(
+            client: MockClient(
+              (_) async => throw http.ClientException('no signal'),
+            ),
+          ),
+          light: light,
+        );
+      });
+    }
     // Responder · Journey 1 — Duty: pick up an incident.
     testWidgets('r01 duty ($mode)', skip: skip, (tester) async {
       await shoot(

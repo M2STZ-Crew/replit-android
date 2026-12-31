@@ -800,6 +800,8 @@ void main() {
         tester.getRect(find.byType(MapControlButton).last).bottom,
         lessThanOrEqualTo(640 - cover),
       );
+      // map_sheet_credit_test.dart
+      expect(find.byType(CreditedHandle), findsOneWidget);
     });
 
     testWidgets('pulled down from its top, the list folds the sheet', (

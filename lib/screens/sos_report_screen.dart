@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../alerts/touch.dart';
+import '../api/account_check.dart';
 import '../api/api_client.dart';
 import '../api/notification_router.dart';
 import '../api/reporting_standing.dart';
 import '../api/session.dart';
+import '../api/session_end.dart';
 import '../api/report_queue.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/place_names.dart';
@@ -107,6 +109,10 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// Opened in the LIT tutorial's practice report: Send is "Submit
   /// Practice Report", and sends nothing.
   final bool _practice = Practice.active;
+
+  /// How long sending may take in an app that has not reached the server
+  /// since it was opened. After that the report is saved, and goes on trying.
+  static const Duration _patience = Duration(seconds: 15);
 
   Position? get _position => _location.position.value;
 
@@ -220,6 +226,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
 
     final timing = ReportTiming.instance;
     timing.mark('send_pressed');
+    final session = Session.instance.current;
     setState(() {
       _submitting = true;
       _waitingForFix = _position == null;
@@ -241,7 +248,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
         return;
       }
       timing.mark('upload_started');
-      final data = await _api.submitReport(
+      final sending = _api.submitReport(
         lat: pos.latitude,
         lng: pos.longitude,
         accuracyM: pos.accuracy,
@@ -249,6 +256,12 @@ class _SosReportScreenState extends State<SosReportScreen> {
         notes: _notes.text.trim(),
         photoBytes: _photo,
       );
+      // Opened without an answer from the server, and still none (v2.0.16): a
+      // connection that isn't there can take two minutes to say so, and
+      // nobody waits that long in front of a fire.
+      final data = await (AccountCheck.instance.waiting.value
+          ? sending.timeout(_patience)
+          : sending);
       timing.mark('server_ack');
       timing.finish(outcome: 'sent');
       if (!mounted) return;
@@ -257,6 +270,25 @@ class _SosReportScreenState extends State<SosReportScreen> {
       // (v1.12.23). The first recording plays when the incident is verified.
       await _showSuccess(data, agencies, pos);
     } on ApiException catch (e) {
+      // Nothing against the report: the server is down, or something about
+      // the account comes first. It is saved like one without a signal
+      // (v2.0.16); before, it stayed here with a message, or went with this
+      // page.
+      final at = pos;
+      final signedOut = e.statusCode == 401;
+      final left = hasItsOwnPage(e);
+      if (at != null && (signedOut || left || noAnswerFrom(e))) {
+        return await _saveForLater(
+          at,
+          agencies,
+          reached: true,
+          then: signedOut
+              ? () => SessionEnd.now(session)
+              : left
+              ? () async => true
+              : null,
+        );
+      }
       timing.finish(outcome: 'rejected');
       // Paused after prank reports (backend v1.12.41): when they can report
       // again, why, and 911 — not a toast.
@@ -298,7 +330,14 @@ class _SosReportScreenState extends State<SosReportScreen> {
     }
   }
 
-  Future<void> _saveForLater(Position pos, List<String> agencies) async {
+  /// [then] goes to the page that comes after, in place of the map. False when
+  /// it can't.
+  Future<void> _saveForLater(
+    Position pos,
+    List<String> agencies, {
+    bool reached = false,
+    Future<bool> Function()? then,
+  }) async {
     final timing = ReportTiming.instance;
     try {
       await ReportQueue.instance.enqueue(
@@ -308,6 +347,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
         agencies: agencies,
         notes: _notes.text.trim(),
         photoBytes: _photo,
+        testing: ReportComposer.testing,
+        reached: reached,
       );
     } catch (_) {
       timing.finish(outcome: 'failed');
@@ -320,6 +361,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
     if (!mounted) return;
     // It has not gone out yet.
     Touch.problem();
+    if (then != null && await then()) return;
+    if (!mounted) return;
     AppNavBar.switchTo(context, AppTab.map);
   }
 

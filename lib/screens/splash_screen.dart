@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../alerts/app_start.dart';
+import '../api/account_check.dart';
 import '../api/api_client.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
@@ -31,6 +32,11 @@ import 'role_gate.dart';
 /// account (GET /auth/me) and hands it to [RoleGate], so opening the app never
 /// shows a skeleton. A slow or failed load is answered here, at the foot, with
 /// the same words and ways out RoleGate gives after signing in.
+///
+/// Unless the phone still knows the account (v2.0.16). Then the app opens with
+/// that when the server can't be reached, or has not answered within
+/// [ApiClient.slowAfter]: a fire can be reported without internet, and the
+/// report sends itself later. [AccountCheck] goes on asking behind it.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.api});
 
@@ -114,13 +120,18 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _loadAccount() async {
+    final known = AccountCheck.remembered;
     _slowTimer?.cancel();
-    _slowTimer = Timer(ApiClient.slowAfter, () {
-      if (mounted) setState(() => _slow = true);
-    });
+    if (known == null) {
+      _slowTimer = Timer(ApiClient.slowAfter, () {
+        if (mounted) setState(() => _slow = true);
+      });
+    }
     Widget? next;
     try {
-      final me = await _api.getMe().timeout(ApiClient.signInTimeout);
+      final me = await _api.getMe().timeout(
+        known == null ? ApiClient.signInTimeout : ApiClient.slowAfter,
+      );
       if (WebOnly.account(me)) {
         // An Admin kept signed in by an older app: the web console is its
         // place (WebOnly). Signed out, and its phone no longer told.
@@ -140,7 +151,14 @@ class _SplashScreenState extends State<SplashScreen>
       await Session.instance.clear();
       next = const LoginScreen();
     } catch (e) {
-      if (mounted) {
+      if (known != null && noAnswerFrom(e)) {
+        AccountCheck.instance.begin(
+          _api,
+          known,
+          offline: e is! TimeoutException && e is! ApiException,
+        );
+        next = RoleGate(initialMe: known);
+      } else if (mounted) {
         setState(() {
           _failed = true;
           _why = frozenOrganization(e) ? (e as ApiException).message : null;

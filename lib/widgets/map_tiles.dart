@@ -77,10 +77,15 @@ class MapTiles {
     tileUpdateTransformer: MapFlight.tiles,
   );
 
-  /// The credit line itself, for a screen that covers the map's corners and
+  /// The credit line itself.
+  static String get credit => credits.join(' ');
+
+  /// The credit, name by name, for a screen that covers the map's corners and
   /// has to show it somewhere else (the citizen map's areas sheet).
-  static String get credit =>
-      hasToken ? '© Mapbox © OpenStreetMap' : '© OpenStreetMap';
+  static List<String> get credits => [
+    if (hasToken) '© Mapbox',
+    '© OpenStreetMap',
+  ];
 
   /// Attribution is a licence condition for both providers, not decoration.
   /// [alignment] moves it off a corner a screen uses for something else.

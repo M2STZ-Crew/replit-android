@@ -4,6 +4,8 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
+import '../../widgets/loading.dart';
+import '../../widgets/skeleton.dart' show TabLoadError;
 import 'responder_feed.dart';
 import 'responder_incident_screen.dart';
 import 'responder_shell.dart';
@@ -13,7 +15,8 @@ import '../../i18n/i18n.dart';
 /// responder is going to, on scene at, or was stood down from.
 ///
 /// With no run, it says how one starts and sends them to Duty; nothing is
-/// shown that is not theirs.
+/// shown that is not theirs. Until the incidents are read nobody knows
+/// whether they have one, and it doesn't say so (v2.0.16).
 class RunTab extends StatelessWidget {
   const RunTab({super.key, required this.feed, required this.shell});
 
@@ -34,24 +37,14 @@ class RunTab extends StatelessWidget {
               children: [
                 TabHeader(eyebrow: feed.unit, title: t('Run')),
                 Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      bottom: MediaQuery.paddingOf(context).bottom,
-                    ),
-                    child: EmptyState(
-                      icon: AppIcons.fireTruck,
-                      tone: context.pal.accentInk,
-                      title: t('No run'),
-                      body: t(
-                        'Tap I am going on an incident, and your run shows '
-                        'here.',
-                      ),
-                      action: AppButton.secondary(
-                        t('Open duty'),
-                        onPressed: () => shell.show(ResponderTab.duty),
-                      ),
-                    ),
-                  ),
+                  child: feed.loaded
+                      ? _noRun(context)
+                      : feed.error == null
+                      ? const LoadingView()
+                      : TabLoadError(
+                          title: t("Couldn't load your run"),
+                          onRetry: feed.load,
+                        ),
                 ),
               ],
             ),
@@ -73,4 +66,18 @@ class RunTab extends StatelessWidget {
       },
     );
   }
+
+  Widget _noRun(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+    child: EmptyState(
+      icon: AppIcons.fireTruck,
+      tone: context.pal.accentInk,
+      title: t('No run'),
+      body: t('Tap I am going on an incident, and your run shows here.'),
+      action: AppButton.secondary(
+        t('Open duty'),
+        onPressed: () => shell.show(ResponderTab.duty),
+      ),
+    ),
+  );
 }

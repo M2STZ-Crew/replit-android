@@ -16,10 +16,16 @@ import 'email_gate.dart';
 import 'phone_gate.dart';
 import 'reporting_standing.dart';
 import 'session.dart';
+import 'session_end.dart';
 import '../i18n/i18n.dart';
 
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message, {this.code, this.details});
+
+  /// [code] when the answer was not RepLiT's at all: another page in its
+  /// place, such as a host's own error page or a Wi-Fi's sign-in page.
+  static const String notRepLiT = 'not_replit';
+
   final int statusCode;
   final String message;
 
@@ -51,6 +57,27 @@ class SessionExpiredException extends ApiException {
     : super(401, t('Your session has ended. Sign in again.'));
 }
 
+/// Whether [e] means the server has not said anything about what it was
+/// asked (v2.0.16): no connection, no answer in time, a server that is down
+/// or too busy, or another page in its place. What the phone knew before
+/// still stands then, and the same request may go through later.
+bool noAnswerFrom(Object e) =>
+    e is! ApiException ||
+    e.statusCode >= 500 ||
+    e.statusCode == 408 ||
+    e.statusCode == 429 ||
+    e.code == ApiException.notRepLiT;
+
+/// Whether [e] is about the account and has taken the app to a page of its
+/// own already: signed in on another phone, set to be deleted, or an email or
+/// number to confirm first. Whatever was asked for has not been judged.
+bool hasItsOwnPage(ApiException e) => const {
+  ApiClient.elsewhereCode,
+  AccountFreeze.errorCode,
+  EmailGate.errorCode,
+  PhoneGate.errorCode,
+}.contains(e.code);
+
 class ApiClient {
   ApiClient({http.Client? client}) : _raw = client ?? http.Client();
 
@@ -66,6 +93,12 @@ class ApiClient {
   /// this to put up the warning and Exit; it is called once per sign-in.
   static void Function()? onSignedInElsewhere;
   static bool _toldElsewhere = false;
+
+  /// The server's `error` for it.
+  static const String elsewhereCode = 'signed_in_elsewhere';
+
+  /// The warning is up, or was the last thing this phone was told.
+  static bool get isElsewhere => _toldElsewhere;
 
   /// A response said `signed_in_elsewhere`: tell the app, once.
   static void signedInElsewhere() {
@@ -257,29 +290,46 @@ class ApiClient {
     String photoFilename = 'sos.jpg',
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/reports/submit');
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] =
-          'Bearer ${Session.instance.accessToken ?? ''}'
-      ..fields['device_lat'] = lat.toString()
-      ..fields['device_lng'] = lng.toString()
-      ..fields['selected_agencies'] = agencies.join(',');
-    if (accuracyM != null) {
-      request.fields['device_gps_accuracy_m'] = accuracyM.toString();
-    }
-    if (notes != null && notes.isNotEmpty) request.fields['notes'] = notes;
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'photo',
-        photoBytes,
-        filename: photoFilename,
-        contentType: MediaType('image', 'jpeg'),
-      ),
-    );
-    // Through the shared client (not request.send(), which opens a new one):
-    // the connection is reused, and a test can stand in for the server.
-    final streamed = await _client.send(request);
-    final resp = await http.Response.fromStream(streamed);
+    final resp = await _upload(() {
+      final request = http.MultipartRequest('POST', uri)
+        ..headers['Authorization'] =
+            'Bearer ${Session.instance.accessToken ?? ''}'
+        ..fields['device_lat'] = lat.toString()
+        ..fields['device_lng'] = lng.toString()
+        ..fields['selected_agencies'] = agencies.join(',');
+      if (accuracyM != null) {
+        request.fields['device_gps_accuracy_m'] = accuracyM.toString();
+      }
+      if (notes != null && notes.isNotEmpty) request.fields['notes'] = notes;
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'photo',
+          photoBytes,
+          filename: photoFilename,
+          contentType: MediaType('image', 'jpeg'),
+        ),
+      );
+      return request;
+    });
     return _decode(resp);
+  }
+
+  /// Sends the upload that [build] makes, and once more when the first went
+  /// out with a lapsed access token (v2.0.16).
+  ///
+  /// [_client] renews the token but can't replay an upload, whose bytes are
+  /// gone once sent, so the first one after an hour came back refused and had
+  /// to be sent again by hand. An app opened without internet has not asked
+  /// the server anything yet: there a fire's report is that first one.
+  ///
+  /// Through the shared client (not request.send(), which opens a new one):
+  /// the connection is reused, and a test can stand in for the server.
+  Future<http.Response> _upload(http.MultipartRequest Function() build) async {
+    final token = Session.instance.accessToken;
+    final first = await http.Response.fromStream(await _client.send(build()));
+    final now = Session.instance.accessToken;
+    if (first.statusCode != 401 || now == null || now == token) return first;
+    return http.Response.fromStream(await _client.send(build()));
   }
 
   /// Read one incident area (citizen-accessible): GET /areas/{id}.
@@ -675,36 +725,32 @@ class ApiClient {
     final uri = Uri.parse(
       '${ApiConfig.baseUrl}/verification/national-id/manual',
     );
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] =
-          'Bearer ${Session.instance.accessToken ?? ''}'
-      ..fields['philsys_consent'] = 'true';
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'id_image',
-        idBytes,
-        filename: idFilename,
-        contentType: MediaType('image', 'jpeg'),
-      ),
+    final resp = await _upload(
+      () => http.MultipartRequest('POST', uri)
+        ..headers['Authorization'] =
+            'Bearer ${Session.instance.accessToken ?? ''}'
+        ..fields['philsys_consent'] = 'true'
+        ..files.addAll([
+          http.MultipartFile.fromBytes(
+            'id_image',
+            idBytes,
+            filename: idFilename,
+            contentType: MediaType('image', 'jpeg'),
+          ),
+          http.MultipartFile.fromBytes(
+            'selfie_image',
+            selfieBytes,
+            filename: selfieFilename,
+            contentType: MediaType('image', 'jpeg'),
+          ),
+          http.MultipartFile.fromBytes(
+            'qr_image',
+            qrBytes,
+            filename: qrFilename,
+            contentType: MediaType('image', 'jpeg'),
+          ),
+        ]),
     );
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'selfie_image',
-        selfieBytes,
-        filename: selfieFilename,
-        contentType: MediaType('image', 'jpeg'),
-      ),
-    );
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'qr_image',
-        qrBytes,
-        filename: qrFilename,
-        contentType: MediaType('image', 'jpeg'),
-      ),
-    );
-    final streamed = await _client.send(request);
-    final resp = await http.Response.fromStream(streamed);
     return _decode(resp);
   }
 
@@ -983,23 +1029,23 @@ class ApiClient {
     List<int>? photoBytes,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/incidents/$id/decline');
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] =
-          'Bearer ${Session.instance.accessToken ?? ''}'
-      ..fields['category'] = category
-      ..fields['narrative'] = narrative;
-    if (photoBytes != null) {
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'photo',
-          photoBytes,
-          filename: 'decline.jpg',
-          contentType: MediaType('image', 'jpeg'),
-        ),
-      );
-    }
-    final streamed = await _client.send(request);
-    return _decode(await http.Response.fromStream(streamed));
+    final resp = await _upload(
+      () => http.MultipartRequest('POST', uri)
+        ..headers['Authorization'] =
+            'Bearer ${Session.instance.accessToken ?? ''}'
+        ..fields['category'] = category
+        ..fields['narrative'] = narrative
+        ..files.addAll([
+          if (photoBytes != null)
+            http.MultipartFile.fromBytes(
+              'photo',
+              photoBytes,
+              filename: 'decline.jpg',
+              contentType: MediaType('image', 'jpeg'),
+            ),
+        ]),
+    );
+    return _decode(resp);
   }
 
   /// Say what is burning, on scene (PRD v14 §4.5.3):
@@ -1693,7 +1739,14 @@ class ApiClient {
     return _decode(resp);
   }
 
-  /// Trade the stored refresh token for a new session. True when it worked.
+  /// Trade the stored refresh token for a new session. True when it worked,
+  /// false when the server says this sign-in is over.
+  ///
+  /// Anything else says nothing about the sign-in: the signal went, or the
+  /// server is down. It is thrown, and the request that needed the token
+  /// fails with it (v2.0.16; the console has the same rule since v1.12.61).
+  /// It counted as over before, so a weak signal at the wrong moment signed
+  /// people out of the app they needed.
   ///
   /// Supabase rotates the refresh token on every use, so two concurrent
   /// refreshes would race and one would present a token the server has already
@@ -1714,19 +1767,35 @@ class ApiClient {
     if (await _adoptNewerStoredSession()) return true;
     final token = Session.instance.refreshToken;
     if (token == null || token.isEmpty) return false;
+    // Everything asked meanwhile waits for this one: not for ever.
+    final resp = await _raw
+        .post(
+          Uri.parse('${ApiConfig.baseUrl}/auth/refresh'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'refresh_token': token}),
+        )
+        .timeout(signInTimeout);
+    Object? answer;
     try {
-      final resp = await _raw.post(
-        Uri.parse('${ApiConfig.baseUrl}/auth/refresh'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh_token': token}),
-      );
-      if (resp.statusCode >= 400) return false;
-      _storeSession(jsonDecode(resp.body) as Map<String, dynamic>);
-      await Session.instance.persist();
-      return true;
+      answer = jsonDecode(resp.body);
     } catch (_) {
-      return false;
+      // Another page in the server's place.
     }
+    if (answer is Map<String, dynamic>) {
+      if (resp.statusCode < 400) {
+        _storeSession(answer);
+        await Session.instance.persist();
+        return true;
+      }
+      if (const {400, 401, 422}.contains(resp.statusCode)) return false;
+    }
+    throw ApiException(
+      resp.statusCode,
+      t('Request failed ({code}).', {'code': resp.statusCode}),
+      code: answer is Map<String, dynamic>
+          ? answer['error'] as String?
+          : ApiException.notRepLiT,
+    );
   }
 
   /// True when storage holds a different refresh token from this isolate's,
@@ -1756,10 +1825,15 @@ class ApiClient {
   /// leaving dead credentials on the device is what made this stick once —
   /// and [SessionExpiredException] is thrown for the caller to route to
   /// login. Used by the calls the app starts up with (/auth/me and friends).
+  ///
+  /// A caller that has no such route (the live feed asks from behind the map)
+  /// left the person on a page that had stopped: [SessionEnd] takes them to
+  /// sign in then (v2.0.16).
   Future<http.Response> _authed(Future<http.Response> Function() send) async {
+    final asked = Session.instance.current;
     final resp = await send();
     if (resp.statusCode == 401) {
-      await Session.instance.clear();
+      await SessionEnd.of(asked);
       throw SessionExpiredException();
     }
     return resp;
@@ -1789,6 +1863,7 @@ class ApiClient {
         resp.statusCode,
         'The server at ${ApiConfig.host} did not reply with RepLiT data. '
         'This build points at the wrong address — install the latest version.',
+        code: ApiException.notRepLiT,
       );
     }
     if (resp.statusCode >= 400) {
@@ -1888,10 +1963,13 @@ class ApiClient {
 /// Now a 401 on a request that carried a token spends the refresh token once
 /// (shared by every request that hit it, since Supabase rotates it), and the
 /// request is replayed with the new token. A multipart upload cannot be
-/// replayed; it still renews, so its retry goes through.
+/// replayed; it still renews, so sending it again goes through
+/// ([ApiClient._upload]).
 ///
-/// When renewing fails the 401 comes back saying the session has ended, in
-/// words a person can act on, rather than the server's note about a header.
+/// When the server will not renew it the 401 comes back saying the session
+/// has ended, in words a person can act on, rather than the server's note
+/// about a header. When it could not be asked, the request fails as it would
+/// have without a signal.
 class _RenewingClient extends http.BaseClient {
   _RenewingClient(this._inner, this._renew);
 
@@ -1914,7 +1992,7 @@ class _RenewingClient extends http.BaseClient {
       final body = await first.stream.toBytes();
       if (utf8
           .decode(body, allowMalformed: true)
-          .contains('"signed_in_elsewhere"')) {
+          .contains('"${ApiClient.elsewhereCode}"')) {
         ApiClient.signedInElsewhere();
       }
       return http.StreamedResponse(

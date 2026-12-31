@@ -20,6 +20,13 @@ class Session {
 
   bool get isAuthenticated => accessToken != null && accessToken!.isNotEmpty;
 
+  int _forgotten = 0;
+
+  /// Which sign-in this is: another one after every [clear], null while
+  /// nobody is signed in. An answer that comes late must not end the sign-in
+  /// that came after the one it was asked with (v2.0.16).
+  int? get current => isAuthenticated ? _forgotten : null;
+
   /// Whose the tokens are: the access token's subject (the account's id),
   /// or the email when the token cannot be read. What [ApiCache] keeps its
   /// answers under.
@@ -75,6 +82,7 @@ class Session {
   }
 
   Future<void> clear() async {
+    _forgotten++;
     accessToken = null;
     refreshToken = null;
     email = null;

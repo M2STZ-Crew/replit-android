@@ -205,7 +205,7 @@ class _SheetTop extends StatelessWidget {
         ? const SheetHandle(key: SheetGrip.handleKey, margin: EdgeInsets.zero)
         : Container(
             key: SheetGrip.handleKey,
-            width: 80,
+            width: SheetHandle.width,
             height: 4,
             decoration: BoxDecoration(
               color: color,

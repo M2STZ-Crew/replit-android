@@ -13,6 +13,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/api/account_check.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/report_queue.dart';
 import 'package:replit/api/session.dart';
@@ -772,6 +773,37 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// A phone without internet.
+  ApiClient gone() => ApiClient(
+    client: MockClient((_) async => throw http.ClientException('no signal')),
+  );
+
+  /// Opened with the account the phone remembers, and [reports] on it.
+  void openedOffline({bool offline = true, int reports = 0}) {
+    ReportQueue.instance.pending.value = [
+      for (var i = 0; i < reports; i++)
+        QueuedReport(
+          id: '$i',
+          lat: 14.5378,
+          lng: 121.0014,
+          agencies: const ['fire_volunteer'],
+          notes: '',
+          queuedAt: DateTime.now().subtract(const Duration(minutes: 2)),
+          photoPath: '',
+        ),
+    ];
+    AccountCheck.instance.begin(
+      ApiClient(client: MockClient((_) => Completer<http.Response>().future)),
+      const {'id': 'u1', 'role': 'general_user'},
+      offline: offline,
+    );
+  }
+
+  void answered() {
+    AccountCheck.instance.stop();
+    ReportQueue.instance.reset();
+  }
+
   for (final light in [false, true]) {
     final mode = light ? 'light' : 'dark';
     testWidgets('01 map ($mode)', skip: skip, (tester) async {
@@ -875,9 +907,36 @@ void main() {
         light: light,
       );
     });
+    // Opened without internet (v2.0.16), and with a report that waits.
+    for (final (name, waiting) in [('n no internet', 0), ('w waiting', 1)]) {
+      testWidgets('01$name ($mode)', skip: skip, (tester) async {
+        openedOffline(reports: waiting);
+        await shoot(
+          tester,
+          '01${name.replaceAll(' ', '_')}',
+          MapScreen(api: gone(), feed: FakeMapFeed()),
+          light: light,
+        );
+        answered();
+      });
+    }
     testWidgets('02 sos ($mode)', skip: skip, (tester) async {
       await shoot(tester, '02_sos', const HomeScreen(), light: light);
     });
+    for (final (name, offline) in [('n no signal', true), ('c slow', false)]) {
+      testWidgets('02$name ($mode)', skip: skip, (tester) async {
+        openedOffline(offline: offline);
+        await shoot(
+          tester,
+          '02${name.replaceAll(' ', '_')}',
+          const HomeScreen(),
+          light: light,
+        );
+        answered();
+        // The question that got no answer has given up by then.
+        await tester.pump(AccountCheck.patience);
+      });
+    }
     // A quarter of a beat apart (v2.0.9).
     for (final (i, ms) in [0, 200, 500, 800].indexed) {
       testWidgets('02b sos beating $i ($mode)', skip: skip, (tester) async {
@@ -1289,6 +1348,20 @@ void main() {
     testWidgets('a02 sign in ($mode)', skip: skip, (tester) async {
       await shoot(tester, 'a02_sign_in', LoginScreen(api: api()), light: light);
     });
+    // A report on the phone, and nobody signed in to send it (v2.0.16).
+    testWidgets('a02s sign in to send a report ($mode)', skip: skip, (
+      tester,
+    ) async {
+      openedOffline(reports: 1);
+      AccountCheck.instance.stop();
+      await shoot(
+        tester,
+        'a02s_sign_in_to_send',
+        LoginScreen(api: api()),
+        light: light,
+      );
+      answered();
+    });
     testWidgets('a03 create account ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
@@ -1315,6 +1388,21 @@ void main() {
         light: light,
       );
     });
+    testWidgets(
+      'a25s opened on another phone, report here ($mode)',
+      skip: skip,
+      (tester) async {
+        openedOffline(reports: 1);
+        AccountCheck.instance.stop();
+        await shoot(
+          tester,
+          'a25s_opened_elsewhere_report',
+          const SignedInElsewhereScreen(),
+          light: light,
+        );
+        answered();
+      },
+    );
     testWidgets('a26 delete my account ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,

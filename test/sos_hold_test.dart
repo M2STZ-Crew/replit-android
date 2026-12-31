@@ -171,7 +171,8 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    tester.view.physicalSize = const Size(360, 560);
+    // Shorter than any phone: the dial makes room first (v2.0.16).
+    tester.view.physicalSize = const Size(360, 480);
     await tester.pump(const Duration(milliseconds: 300));
     final finger = await scrollFrom(tester, dial(), by: const Offset(0, -80));
     expect(
@@ -186,6 +187,28 @@ void main() {
     await run(tester, 2500);
     expect(find.byType(CameraCaptureScreen), findsNothing);
     expect(told, ['hum', 'tone start', 'hush', 'tone stop']);
+  });
+
+  testWidgets('the smaller dial of a short phone is held alike (v2.0.16)', (
+    tester,
+  ) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(360, 600);
+    await tester.pump(const Duration(milliseconds: 300));
+    final circle = tester.getRect(dial());
+    expect(circle.width, lessThan(250));
+    // A thumb near its edge, which drifts across.
+    final thumb = await tester.startGesture(
+      circle.center + Offset(circle.width * 0.4, 0),
+    );
+    await run(tester, 600);
+    await thumb.moveBy(Offset(-circle.width * 0.8, 10));
+    await run(tester, 1500);
+    expect(told, ['hum', 'tone start', 'held', 'tone bells']);
+    await thumb.up();
+    await run(tester, 600);
+    expect(find.byType(CameraCaptureScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('letting go early ends the hum and the tone', (tester) async {

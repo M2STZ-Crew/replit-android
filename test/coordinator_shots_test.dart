@@ -803,6 +803,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 520));
     }
 
+    // Opened without internet (v2.0.16): every tab, with nothing to show yet.
+    for (final tab in CoordinatorTab.values) {
+      if (tab == CoordinatorTab.report) continue;
+      draw(
+        'c00_no_internet_${tab.name}',
+        (c) => shell(c, tab),
+        client: () => ApiClient(
+          client: MockClient(
+            (_) async => throw http.ClientException('no signal'),
+          ),
+        ),
+      );
+    }
     // Queue: COO-01 to COO-03 and its states.
     draw('c01_queue', shell);
     draw(
