@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
+import 'api/account_check.dart';
 import 'api/account_freeze.dart';
 import 'api/email_gate.dart';
 import 'api/api_client.dart';
@@ -23,6 +24,7 @@ import 'location/location_beacon.dart';
 import 'privacy/contact_mask.dart';
 import 'security/developer_mode.dart';
 import 'api/session.dart';
+import 'api/session_end.dart';
 import 'models/active_report.dart';
 import 'screens/login_screen.dart';
 import 'screens/email_gate_screen.dart';
@@ -33,6 +35,7 @@ import 'alerts/app_start.dart';
 import 'alerts/inbox_watcher.dart';
 import 'location/last_place.dart';
 import 'screens/signed_in_elsewhere_screen.dart';
+import 'screens/start_over.dart';
 import 'widgets/toast.dart';
 
 Future<void> main() async {
@@ -144,6 +147,11 @@ Future<void> main() async {
       ),
     );
   };
+  // The sign-in is over and nobody was told: to the sign-in page. Opened
+  // without internet, and the server says something else about the account
+  // than the phone knew: from RoleGate again (v2.0.16).
+  SessionEnd.onTrip = StartOver.signIn;
+  AccountCheck.onChanged = StartOver.account;
   // An update Android downloaded in the background (v1.12.48): its
   // "downloaded" notification opens Check for updates, which installs it.
   AppUpdates.onOpenRequested = () {
@@ -199,6 +207,8 @@ class _RepLitAppState extends State<RepLitApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) LocationBeacon.stopOpen();
     if (state != AppLifecycleState.resumed) return;
+    // Opened without internet: there may be some now.
+    unawaited(AccountCheck.instance.ask());
     _keepLocationFresh();
     unawaited(_syncClosedReports());
     // Back to the front: a newer release? (At most every 15 minutes.)

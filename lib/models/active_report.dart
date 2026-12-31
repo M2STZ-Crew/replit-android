@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
+import '../api/report_queue.dart';
 import '../api/session.dart';
 import 'resident_status.dart';
 
@@ -292,7 +293,17 @@ abstract final class ReportComposer {
 
   static bool get active => _open > 0;
 
-  static void enter() => _open++;
+  /// Whether it is written with a testing account, as known when the camera
+  /// opened: the sign-in may end before the report is sent, and the account
+  /// goes with it (v2.0.16). Null when that was not known.
+  static bool? get testing => _testing;
+  static bool? _testing;
+
+  static void enter() {
+    if (_open == 0) _testing = null;
+    _testing ??= ReportQueue.testingAccount;
+    _open++;
+  }
 
   static void leave() {
     if (_open > 0) _open--;

@@ -145,6 +145,47 @@ class FieldNote extends StatelessWidget {
   }
 }
 
+/// What stays on the page for as long as it holds, on the alert red's tint:
+/// "You're offline" on the map (QA G-12, v1.12.44), and a report that waits
+/// for a sign-in ([SavedReportNote], v2.0.16).
+class StandingNote extends StatelessWidget {
+  const StandingNote(this.text, {super.key, required this.icon});
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: pal.statusTint(pal.live),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: pal.statusMark(pal.live).withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: pal.live),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: context.type.caption.copyWith(color: pal.label),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The plate a map card leads with: where a resident is, a team, a unit
 /// (Map place card, pass 5). One treatment for every role, on
 /// color/brand/primary-solid: on dark the solid #B56648 with a white glyph
@@ -1310,9 +1351,11 @@ class SheetHandle extends StatelessWidget {
 
   final EdgeInsets margin;
 
+  static const double width = 80;
+
   @override
   Widget build(BuildContext context) => Container(
-    width: 80,
+    width: width,
     height: 4,
     margin: margin,
     decoration: BoxDecoration(
@@ -1756,7 +1799,8 @@ class _RenderFootedLayout extends RenderBox
 /// With less room than [flexMin] it is left out, or held at [flexMin] when
 /// [keepFlex]; only when even that does not fit (the keyboard up, a very
 /// large font) does the page scroll. Room the page does not need goes above
-/// the footer, which sits at the foot of the screen.
+/// the footer, which sits at the foot of the screen, or, [centred], above and
+/// below the page alike.
 ///
 /// Laid out for real, like [FootedScroll] with room above, rather than from
 /// intrinsic heights.
@@ -1773,6 +1817,7 @@ class FitPage extends StatelessWidget {
     this.flexMax = double.infinity,
     this.keepFlex = false,
     this.flexFloor,
+    this.centred = false,
   });
 
   final Widget top;
@@ -1792,6 +1837,10 @@ class FitPage extends StatelessWidget {
   /// [FirstThatFits]); then the [gap] closes to 8 and [flex] shrinks to
   /// this; only then does the page scroll.
   final double? flexFloor;
+
+  /// Stands in the middle of a screen taller than it needs (v2.0.16, the SOS
+  /// page).
+  final bool centred;
 
   /// How roomy a page of [height] is, from 0 on a short phone (680 or less)
   /// to 1 on a tall one (840 or more), for a page to ease its spacing
@@ -1823,6 +1872,7 @@ class FitPage extends StatelessWidget {
           flexMax: flexMax,
           keepFlex: keepFlex,
           flexFloor: flexFloor,
+          centred: centred,
           children: [top, flex, bottom, footer],
         ),
       ),
@@ -1839,6 +1889,7 @@ class _FitLayout extends MultiChildRenderObjectWidget {
     required this.flexMax,
     required this.keepFlex,
     required this.flexFloor,
+    required this.centred,
     required super.children,
   });
 
@@ -1848,6 +1899,7 @@ class _FitLayout extends MultiChildRenderObjectWidget {
   final double flexMax;
   final bool keepFlex;
   final double? flexFloor;
+  final bool centred;
 
   @override
   _RenderFitLayout createRenderObject(BuildContext context) => _RenderFitLayout(
@@ -1857,6 +1909,7 @@ class _FitLayout extends MultiChildRenderObjectWidget {
     flexMax: flexMax,
     keepFlex: keepFlex,
     flexFloor: flexFloor,
+    centred: centred,
   );
 
   @override
@@ -1867,7 +1920,8 @@ class _FitLayout extends MultiChildRenderObjectWidget {
       ..flexMin = flexMin
       ..flexMax = flexMax
       ..keepFlex = keepFlex
-      ..flexFloor = flexFloor;
+      ..flexFloor = flexFloor
+      ..centred = centred;
   }
 }
 
@@ -1882,12 +1936,14 @@ class _RenderFitLayout extends RenderBox
     required double flexMax,
     required bool keepFlex,
     required double? flexFloor,
+    required bool centred,
   }) : _minHeight = minHeight,
        _gap = gap,
        _flexMin = flexMin,
        _flexMax = flexMax,
        _keepFlex = keepFlex,
-       _flexFloor = flexFloor;
+       _flexFloor = flexFloor,
+       _centred = centred;
 
   double _minHeight;
   set minHeight(double value) {
@@ -1928,6 +1984,13 @@ class _RenderFitLayout extends RenderBox
   set flexFloor(double? value) {
     if (value == _flexFloor) return;
     _flexFloor = value;
+    markNeedsLayout();
+  }
+
+  bool _centred;
+  set centred(bool value) {
+    if (value == _centred) return;
+    _centred = value;
     markNeedsLayout();
   }
 
@@ -1998,10 +2061,11 @@ class _RenderFitLayout extends RenderBox
     _flexShown = flex > 0;
     _flex.layout(BoxConstraints.tightFor(width: width, height: flex));
     final height = _height(constraints, used + gap + flex);
-    _place(_top, 0);
-    _place(_flex, _top.size.height);
-    _place(_bottom, _top.size.height + flex);
-    _place(_footer, height - _footer.size.height);
+    final lead = _centred ? (height - used - gap - flex) / 2 : 0.0;
+    _place(_top, lead);
+    _place(_flex, lead + _top.size.height);
+    _place(_bottom, lead + _top.size.height + flex);
+    _place(_footer, height - _footer.size.height - lead);
     size = Size(width, height);
   }
 

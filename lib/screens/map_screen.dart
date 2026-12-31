@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../api/account_check.dart';
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
 import '../api/live_hub.dart';
@@ -304,14 +305,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _orderWaited = false;
   Timer? _orderTimer;
 
+  /// Opened without internet, the map says so from its first frame (v2.0.16).
   bool get _isOffline =>
-      _offline || (_queue.pending.value.isNotEmpty && _queue.offline.value);
+      _offline ||
+      (_queue.offline.value &&
+          (_queue.pending.value.isNotEmpty ||
+              AccountCheck.instance.waiting.value));
 
   @override
   void initState() {
     super.initState();
     _queue.pending.addListener(_rebuild);
     _queue.offline.addListener(_rebuild);
+    AccountCheck.instance.waiting.addListener(_rebuild);
     _queue.lastRejection.addListener(_onRejection);
     // Distances follow the resident as they move, not the fix the map opened
     // with.
@@ -335,6 +341,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _orderTimer?.cancel();
     _queue.pending.removeListener(_rebuild);
     _queue.offline.removeListener(_rebuild);
+    AccountCheck.instance.waiting.removeListener(_rebuild);
     _queue.lastRejection.removeListener(_onRejection);
     LivePosition.instance.here.removeListener(_onMoved);
     LivePosition.instance.release();
@@ -449,8 +456,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _areasLoaded = true;
         _offline = false;
       });
-      // The signal is back; do not make a queued report wait out its timer.
+      // The signal is back; do not make a queued report wait out its timer,
+      // nor the account of an app opened without internet.
       if (_queue.pending.value.isNotEmpty) unawaited(_queue.flush());
+      unawaited(AccountCheck.instance.ask());
     } on ApiException {
       // The server answered, so this is not "offline". Keep the last areas.
       if (mounted) setState(() => _offline = false);
@@ -1297,22 +1306,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              const SheetHandle(margin: EdgeInsets.zero),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  MapTiles.credit,
-                  style: context.type.captionSm.copyWith(
-                    fontSize: 9,
-                    color: context.pal.faint,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          CreditedHandle(credits: MapTiles.credits),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -1905,43 +1899,20 @@ class _OfflineNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
     final saved = savedAt;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        key: const ValueKey('map-offline-note'),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: pal.statusTint(pal.live),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: pal.statusMark(pal.live).withValues(alpha: 0.35),
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(AppIcons.cloudOff, size: 18, color: pal.live),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                saved == null
-                    ? t(
-                        "You're offline. Reports send themselves once there "
-                        "is signal.",
-                      )
-                    : t(
-                        "You're offline. This map was saved {ago}. Reports "
-                        "send themselves once there is signal.",
-                        {'ago': tAgo(saved)},
-                      ),
-                style: context.type.caption.copyWith(color: pal.label),
-              ),
+    return StandingNote(
+      saved == null
+          ? t(
+              "You're offline. Reports send themselves once there "
+              "is signal.",
+            )
+          : t(
+              "You're offline. This map was saved {ago}. Reports "
+              "send themselves once there is signal.",
+              {'ago': tAgo(saved)},
             ),
-          ],
-        ),
-      ),
+      key: const ValueKey('map-offline-note'),
+      icon: AppIcons.cloudOff,
     );
   }
 }

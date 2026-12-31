@@ -7,7 +7,7 @@ import '../models/alarm_status.dart';
 import '../theme.dart';
 import 'alarm_status_banner.dart';
 import 'app_icon.dart';
-import 'design.dart' show CoralPlate;
+import 'design.dart' show CoralPlate, SheetHandle;
 import 'map_glass.dart';
 import 'row_origin.dart';
 import 'skeleton.dart';
@@ -337,4 +337,67 @@ class MapRowWord extends StatelessWidget {
       color: colour ?? context.pal.muted,
     ),
   );
+}
+
+/// The handle of a sheet over a map, with the map's credit on its line: the
+/// sheet covers the corner a map has it in. It stands at the right end
+/// (CIT-04). On a narrow phone, or with larger text, it ran into the handle
+/// there: then a name stands at either end (v2.0.16).
+class CreditedHandle extends StatelessWidget {
+  const CreditedHandle({super.key, required this.credits});
+
+  /// Who the map is by, name by name (`MapTiles.credits`).
+  final List<String> credits;
+
+  /// The least space between the handle and a name.
+  static const double gap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.type.captionSm.copyWith(
+      fontSize: 9,
+      color: context.pal.faint,
+    );
+    final whole = credits.join(' ');
+    return LayoutBuilder(
+      builder: (context, box) {
+        final line = TextPainter(
+          text: TextSpan(text: whole, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final apart =
+            credits.length > 1 &&
+            line.width > (box.maxWidth - SheetHandle.width) / 2 - gap;
+        line.dispose();
+        // Too long even so, with the largest text on the narrowest phone:
+        // smaller rather than cut, the licence asks for all of it.
+        Widget name(String text, Alignment at) => Align(
+          alignment: at,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(text, style: style),
+          ),
+        );
+        return Row(
+          children: [
+            Expanded(
+              child: apart
+                  ? name(credits.first, Alignment.centerLeft)
+                  : const SizedBox.shrink(),
+            ),
+            const SizedBox(width: gap),
+            const SheetHandle(margin: EdgeInsets.zero),
+            const SizedBox(width: gap),
+            Expanded(
+              child: name(
+                apart ? credits.skip(1).join(' ') : whole,
+                Alignment.centerRight,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

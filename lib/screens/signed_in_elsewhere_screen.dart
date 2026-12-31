@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../api/report_queue.dart';
 import '../api/session.dart';
 import '../i18n/i18n.dart';
 import '../location/responder_tracker.dart';
@@ -8,6 +9,7 @@ import '../security/developer_mode.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/design.dart';
+import '../widgets/saved_report_note.dart';
 import '../widgets/staff_shell.dart' show StaffAccount;
 import 'login_screen.dart';
 
@@ -20,6 +22,9 @@ import 'login_screen.dart';
 /// Exit forgets the session on this phone — without signing out on the
 /// server, which would sign the newer phone out too — and closes the app; an
 /// iPhone, which apps may not close, goes to the sign-in screen instead.
+///
+/// So does a phone with a report still saved on it, on a button that says so
+/// (v2.0.16): only signing in here again sends it.
 class SignedInElsewhereScreen extends StatelessWidget {
   const SignedInElsewhereScreen({super.key});
 
@@ -32,7 +37,10 @@ class SignedInElsewhereScreen extends StatelessWidget {
     }
     await Session.instance.clear();
     StaffAccount.current = null;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    final waiting = ReportQueue.instance.pending.value.isNotEmpty;
+    if (!waiting &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
       await DeveloperMode.exit();
       return;
     }
@@ -79,10 +87,13 @@ class SignedInElsewhereScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                AppButton(
-                  t('Exit').toUpperCase(),
-                  run: true,
-                  onPressed: () => _exit(context),
+                ValueListenableBuilder(
+                  valueListenable: ReportQueue.instance.pending,
+                  builder: (context, waiting, _) => AppButton(
+                    (waiting.isEmpty ? t('Exit') : t('Sign in')).toUpperCase(),
+                    run: true,
+                    onPressed: () => _exit(context),
+                  ),
                 ),
               ],
             ),
@@ -134,6 +145,7 @@ class SignedInElsewhereScreen extends StatelessWidget {
         textAlign: TextAlign.center,
         style: context.type.body.copyWith(color: pal.textSoft),
       ),
+      const SavedReportNote(padding: EdgeInsets.only(top: 24)),
     ];
   }
 }

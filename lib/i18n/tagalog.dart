@@ -727,7 +727,7 @@ const Map<String, String> kTagalog = {
   'Confirming': 'Kinukumpirma',
   'FIRE OUT': 'PATAY NA ANG SUNOG',
   'NOT CONFIRMED': 'HINDI NAKUMPIRMA',
-  'GETTING YOU HELP': 'PINAPADALHAN KA NG TULONG',
+  'GETTING YOU HELP': 'IKINUKUHA KA NG TULONG',
   'Responders put the fire out. Thank you for reporting.':
       'Napatay na ng mga responder ang sunog. Salamat sa pag-report.',
   'A coordinator could not confirm it. Still happening? Report again or call a hotline.':
@@ -2863,6 +2863,8 @@ const Map<String, String> kTagalog = {
   'Reports appear here as soon as they come in.':
       'Lalabas dito ang mga report pagdating ng mga ito.',
   "Couldn't load this list": 'Hindi ma-load ang listahang ito',
+  "Couldn't load live incidents": 'Hindi ma-load ang mga live na insidente',
+  "Couldn't load your run": 'Hindi ma-load ang run mo',
   'Check your connection, then try again.':
       'Tingnan ang iyong koneksyon, saka subukan ulit.',
   // Stage 3 (v1.12.71): the Responder and Coordinator redesign.
@@ -3242,6 +3244,10 @@ const Map<String, String> kTagalog = {
   'Declined by your Admin': 'Tinanggihan ng Admin mo',
   'Open now': 'Bukas ngayon',
   'Your saved report was sent.': 'Naipadala na ang naka-save mong report.',
+  'Your report is saved on this phone, not sent yet. Sign in to send it.':
+      'Naka-save ang report mo sa phone na ito, hindi pa naipapadala. Mag-sign in para maipadala ito.',
+  'Your {n} reports are saved on this phone, not sent yet. Sign in to send them.':
+      'Naka-save ang {n} report mo sa phone na ito, hindi pa naipapadala. Mag-sign in para maipadala ang mga ito.',
   'Please enter your email.': 'Ilagay ang email mo.',
   'Please enter your password.': 'Ilagay ang password mo.',
   'Could not send the reset email. Check your connection.':

@@ -45,6 +45,7 @@ import '../../widgets/map_marker.dart';
 import '../../widgets/map_layers.dart';
 import '../../widgets/map_tiles.dart';
 import '../../widgets/sheet_grip.dart';
+import '../../widgets/skeleton.dart' show TabLoadError;
 import '../../widgets/staff_shell.dart' show StaffAccount;
 import '../../widgets/top_banner.dart';
 import '../../widgets/used_water_row.dart';
@@ -138,7 +139,14 @@ class LiveTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TabHeader(eyebrow: t('Live'), title: t('Nothing under way')),
+                // Nobody knows until the lists are read (v2.0.16): without a
+                // signal it said "Nothing under way", and loaded for ever.
+                feed.loaded
+                    ? TabHeader(
+                        eyebrow: t('Live'),
+                        title: t('Nothing under way'),
+                      )
+                    : TabHeader(eyebrow: feed.team, title: t('Live')),
                 Expanded(
                   child: feed.loaded
                       ? EmptyState(
@@ -146,7 +154,12 @@ class LiveTab extends StatelessWidget {
                           title: t('No incident is live'),
                           body: t('Accepted incidents show here.'),
                         )
-                      : const LoadingView(),
+                      : feed.error == null
+                      ? const LoadingView()
+                      : TabLoadError(
+                          title: t("Couldn't load live incidents"),
+                          onRetry: feed.load,
+                        ),
                 ),
               ],
             ),

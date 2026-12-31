@@ -11,6 +11,47 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.16 — 31 December 2026 — The app opens without internet
+
+Seen while testing on 31 December 2026: opened without internet, the app stopped at
+"Could not load your account". The hotlines were all it offered, though the phone had
+everything a report needs. Asked about it, the user chose: "Yes, in 2.0.16".
+
+- **The app opens with the account the phone remembers** when the server can't be
+  reached, or hasn't answered within 6 seconds. The map says that there is no signal, SOS
+  works, and the report is saved on the phone and sends itself. Behind it the app goes on
+  asking (`AccountCheck`): with the same account it simply goes on; with another role, or
+  a suspended organization, it starts again with that. A phone nobody has signed in on
+  still shows the sign-in page and the hotlines.
+- **LIVE and RUN say when they couldn't load.** Without a signal they said "Nothing under
+  way" and "No run", as if they knew. Now they say so and offer Try again, like Queue and
+  Duty.
+- **A weak signal signs nobody out.** A sign-in has to be renewed every hour, and when
+  that failed for want of a signal the app took it for over. Only the server's own no
+  ends it now.
+- **A sign-in that is over leads to the sign-in page**, also when it ends behind the map.
+  The app stayed open there and could send nothing until it was started again.
+- **What the server has against the account costs no report.** A saved report was thrown
+  away when the account had been opened on another phone meanwhile, and one being sent went
+  with the form. Both wait on the phone now. The sign-in page says that one is waiting,
+  and it goes out after signing in.
+- **The first report after an hour goes out at once.** Its sign-in had to be renewed
+  first, and Send had to be pressed again. The same for a National ID and for the photo
+  of a declined report.
+- **A testing account's report stays among the testing accounts**, whoever signs in next
+  on the phone.
+
+And three small faults, seen while testing v2.0.14 and v2.0.15.
+
+- **The SOS page fits a short phone.** At 360 × 640 the tab bar covered half of "Only for
+  real emergencies"; in Tagalog nearly all of it, and a part even at 375 × 667. The words
+  keep their size and the button takes the room left, its face never under 90 px. Only
+  where even that doesn't fit, with large text on a small phone, does the page scroll.
+- **The map's credit keeps clear of the handle of its list.** On a 360 px phone, and with
+  larger text on wider ones, they touched. There a name stands at either end now.
+- **Tagalog: "Ikinukuha ka ng tulong"** heads the page of a report. It read "Pinapadalhan
+  ka ng tulong", which says that help is already being sent.
+
 ## v2.0.15 — 31 December 2026 — "On the way" only once a crew has left
 
 Seen on 31 December 2026, in the test fires for v2.0.14: a coordinator accepted a report,

@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/push_service.dart';
+import '../api/account_check.dart';
 import '../api/report_queue.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/location_ask.dart';
@@ -78,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ReportQueue.instance.offline.addListener(_rebuild);
+    AccountCheck.instance.waiting.addListener(_rebuild);
     _checkLocation();
     HoldTone.instance.ready();
     if (_practice) {
@@ -116,6 +120,7 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ReportQueue.instance.offline.removeListener(_rebuild);
+    AccountCheck.instance.waiting.removeListener(_rebuild);
     if (_hold.isAnimating) _quiet();
     _hold.dispose();
     _held.dispose();
@@ -210,17 +215,13 @@ class _HomeScreenState extends State<HomeScreen>
       body: ReadingSafeArea(
         bottom: false,
         child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - 32).clamp(
-                  0,
-                  double.infinity,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+          builder: (context, box) {
+            const padding = EdgeInsets.fromLTRB(24, 16, 24, 16);
+            return FitPage(
+              padding: padding,
+              centred: true,
+              gap: 0,
+              top: Column(
                 children: [
                   _statusPill(),
                   const SizedBox(height: 12),
@@ -238,40 +239,61 @@ class _HomeScreenState extends State<HomeScreen>
                     textAlign: TextAlign.center,
                     style: context.type.body,
                   ),
-                  const SizedBox(height: 20),
-                  // CIT-06 / SOS hold control, 354 × 340: the 320px dial
-                  // stage, its readout tucked 16px into the halo's lower
-                  // edge. On a phone narrower than the column it scales down
-                  // rather than clip.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: 354,
-                      height: 340,
-                      child: Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          _sosDial(),
-                          Positioned(
-                            top: 304,
-                            left: 0,
-                            right: 0,
-                            child: _holdLabel(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _cautionCard(),
                 ],
               ),
-            ),
-          ),
+              // The words keep their size and the dial takes the room left:
+              // up to v2.0.15 the tab bar covered half of the warning on a
+              // short phone.
+              flex: _holdControl(),
+              flexMin: _controlHeight(_leastDial),
+              flexMax: _controlHeight(
+                math.min(1, (box.maxWidth - padding.horizontal) / 354),
+              ),
+              keepFlex: true,
+              bottom: _cautionCard(),
+              footer: const SizedBox.shrink(),
+            );
+          },
         ),
       ),
     );
   }
+
+  /// The least of its size the dial is drawn at, its face 90 px across; on a
+  /// phone with less room than that the page scrolls.
+  static const double _leastDial = 0.45;
+
+  /// The height of [_holdControl] with its dial at [scale]: 20 px above it,
+  /// the dial down to where the readout begins, and 25 px under the readout
+  /// all scale; the readout does not.
+  double _controlHeight(double scale) => 349 * scale + _readoutHeight;
+
+  double get _readoutHeight =>
+      MediaQuery.textScalerOf(context).scale(_readoutLine) + 12;
+
+  /// CIT-06 / SOS hold control: the 320 px dial, its readout tucked 16 px
+  /// into the halo's lower edge. Figma draws it in a 354 px column; the dial
+  /// is smaller on a narrower phone, and on a shorter one.
+  Widget _holdControl() => LayoutBuilder(
+    builder: (context, box) {
+      final scale = math.min(
+        math.min(1.0, box.maxWidth / 354),
+        (box.maxHeight - _readoutHeight) / 349,
+      );
+      return Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          Positioned(
+            top: 20 * scale,
+            width: 320 * scale,
+            height: 320 * scale,
+            child: FittedBox(child: _sosDial()),
+          ),
+          Positioned(top: 324 * scale, left: 0, right: 0, child: _holdLabel()),
+        ],
+      );
+    },
+  );
 
   /// What the phone can actually do right now, in one line.
   Widget _statusPill() {
@@ -289,6 +311,12 @@ class _HomeScreenState extends State<HomeScreen>
       _ when offline => (
         context.pal.warn,
         t('No signal — reports will wait'),
+        null,
+      ),
+      // Opened before the server answered (v2.0.16).
+      _ when AccountCheck.instance.waiting.value => (
+        context.pal.warn,
+        t('Connecting to RepLiT'),
         null,
       ),
       true => (context.pal.ok, t('Connected, location on'), null),
@@ -412,6 +440,9 @@ class _HomeScreenState extends State<HomeScreen>
     ),
   );
 
+  /// A line of the readout under the dial.
+  static const double _readoutLine = 15;
+
   Widget _holdLabel() {
     return AnimatedBuilder(
       animation: _hold,
@@ -422,7 +453,8 @@ class _HomeScreenState extends State<HomeScreen>
             ? t('Keep holding')
             : t('Release');
         // Hold readout: 12px Regular in the accent, over the 106 × 4 hold
-        // bar (the selected tint, filling in the selected edge).
+        // bar (the selected tint, filling in the selected edge): 12 px more
+        // than its line ([_readoutHeight]).
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -431,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen>
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(
                 fontSize: 12,
-                height: 15 / 12,
+                height: _readoutLine / 12,
                 color: context.pal.accent,
               ),
             ),

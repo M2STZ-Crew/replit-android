@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/session.dart';
+import 'package:replit/i18n/i18n.dart';
 import 'package:replit/models/active_report.dart';
 import 'package:replit/screens/report_status_screen.dart';
 import 'package:replit/theme.dart';
@@ -172,6 +173,33 @@ void main() {
     await see(tester, find.text('Accepted'));
     expect(find.text('Responders are on the way'), findsOneWidget);
     expect(find.textContaining('is checking it'), findsNothing);
+  });
+
+  // v2.0.16: "PINAPADALHAN KA NG TULONG", help is being sent to you, stood
+  // over every report from the moment it was sent.
+  testWidgets('in Tagalog too, no help is promised before a crew leaves', (
+    tester,
+  ) async {
+    LanguageChoice.current.value = AppLanguage.tl;
+    addTearDown(() => LanguageChoice.current.value = AppLanguage.en);
+    final sending = find.textContaining(
+      RegExp('pinapadal|papunta', caseSensitive: false),
+    );
+    final areas = {'a1': 'reported'};
+    await pump(tester, api(areas: areas), size: roomForTheRing);
+    expect(find.text('IKINUKUHA KA NG TULONG'), findsOneWidget);
+    expect(sending, findsNothing);
+
+    areas['a1'] = 'verified';
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Sinusuri na ito ng isang organisasyon'), findsOneWidget);
+    expect(sending, findsNothing);
+
+    areas['a1'] = 'en_route';
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Papunta na ang mga responder'), findsOneWidget);
   });
 
   testWidgets('while the page is open, it says so once a crew leaves', (

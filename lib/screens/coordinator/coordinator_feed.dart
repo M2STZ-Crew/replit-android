@@ -7,6 +7,7 @@ import '../../api/live_refresh.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../i18n/i18n.dart';
+import '../responder/responder_status.dart' show responderAgencyLabel;
 
 /// What the coordinator's tabs share: the live Areas their agency sees, the
 /// reports their team still owes, the overlaps waiting on a decision and,
@@ -25,6 +26,12 @@ class CoordinatorFeed extends ChangeNotifier {
   String get myId => me['id'] as String? ?? '';
   String? get agency => me['agency_type'] as String?;
   bool get isBfp => agency == 'bfp';
+
+  /// The organization, over a tab's title; its agency when it has no name.
+  String get team {
+    final org = (me['organization_name'] as String?)?.trim();
+    return org == null || org.isEmpty ? responderAgencyLabel(agency) : org;
+  }
 
   /// Live Areas (reported through arrived), newest first; those of other
   /// cities that have not alerted this station after them (v2.0.13).

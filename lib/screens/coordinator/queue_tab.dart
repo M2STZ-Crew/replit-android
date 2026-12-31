@@ -8,7 +8,6 @@ import '../../widgets/design.dart';
 import '../../widgets/felt.dart';
 import '../../widgets/glide_rows.dart';
 import '../bfp/bfp_alarm_requests_screen.dart';
-import '../responder/responder_status.dart';
 import '../subadmin/post_incident_report_screen.dart';
 import 'area_decision_screen.dart';
 import 'coordinator_feed.dart';
@@ -56,12 +55,6 @@ class _QueueTabState extends State<QueueTab> {
   };
 
   /// "Pasay Fire Volunteers · Team 2": whose queue this is.
-  String get _team {
-    final org = (_feed.me['organization_name'] as String?)?.trim();
-    final agency = responderAgencyLabel(_feed.agency);
-    return org == null || org.isEmpty ? agency : org;
-  }
-
   Future<void> _decide(AreaView area) async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -117,7 +110,7 @@ class _QueueTabState extends State<QueueTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TabHeader(eyebrow: _team, title: t('Queue')),
+            TabHeader(eyebrow: _feed.team, title: t('Queue')),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: _segments(),
