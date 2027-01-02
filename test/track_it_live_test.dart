@@ -106,6 +106,8 @@ void main() {
   late int trackingReads;
   late bool reporter;
   late String areaStatus;
+  // Holds back the answers about the fire itself.
+  Completer<void>? slow;
   late Map<String, dynamic> served;
   late List<Map<String, dynamic>> shelters;
 
@@ -132,11 +134,13 @@ void main() {
       if (path.endsWith('/reports/mine')) {
         return http.Response('[]', 200);
       }
+      final said = areaStatus;
+      await slow?.future;
       return http.Response(
         jsonEncode({
           'id': 'a1',
           'designation': 'Area 1.2',
-          'status': areaStatus,
+          'status': said,
           'report_count': 2,
           'centroid_lat': _fireLat,
           'centroid_lng': _fireLng,
@@ -151,6 +155,7 @@ void main() {
     trackingReads = 0;
     reporter = true;
     areaStatus = 'en_route';
+    slow = null;
     served = snapshot();
     shelters = [];
     SharedPreferences.setMockInitialValues({});
@@ -471,11 +476,14 @@ void main() {
     expect(find.text('A crew is on the way'), findsOneWidget);
   });
 
-  testWidgets('the status follows the socket and never steps back', (
+  testWidgets('a read older than what the socket said does not undo it', (
     tester,
   ) async {
     final feed = FakeFeed()..liveNow.value = true;
     await pump(tester, feed);
+    // Asked for before the crew arrived, and answered long after.
+    slow = Completer();
+    await tester.pump(const Duration(seconds: 31));
     await push(
       tester,
       feed,
@@ -485,12 +493,9 @@ void main() {
       find.text('ON SCENE'),
       findsNWidgets(2),
     ); // the status, and the rail's step (Figma CIT-09)
-    // A slower area read, still saying on route, lands afterwards.
-    await tester.pump(const Duration(seconds: 31));
-    expect(
-      find.text('ON SCENE'),
-      findsNWidgets(2),
-    ); // the status, and the rail's step (Figma CIT-09)
+    slow!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('ON SCENE'), findsNWidgets(2));
   });
 
   testWidgets('with the socket down it polls; with it up it does not', (

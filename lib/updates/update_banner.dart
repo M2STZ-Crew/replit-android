@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/last_answer.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/no_connection.dart';
 import 'app_updates.dart';
 import 'play_updates.dart';
 import 'update_nudge.dart';
@@ -42,6 +44,8 @@ class UpdateBanner extends StatelessWidget {
 /// Queue, the responder's Duty), with the banner above it while one is
 /// waiting and [visible]. The screen moves down rather than being covered, and
 /// stays the same screen: its state survives the banner coming and going.
+///
+/// v2.0.17: without a connection that is said there instead, over every tab.
 class UpdateBannerSlot extends StatelessWidget {
   const UpdateBannerSlot({super.key, required this.child, this.visible = true});
 
@@ -52,11 +56,17 @@ class UpdateBannerSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AvailableRelease?>(
-      valueListenable: UpdateNudge.waiting,
+    return ListenableBuilder(
+      listenable: Listenable.merge([UpdateNudge.waiting, CrewLine.lostSince]),
       child: child,
-      builder: (context, release, child) {
-        final show = visible && release != null;
+      builder: (context, child) {
+        final release = UpdateNudge.waiting.value;
+        final Widget? above = CrewLine.lostSince.value != null
+            ? CrewOffline(says: t('New incidents cannot reach you.'))
+            : visible && release != null
+            ? _UpdateCard(release: release)
+            : null;
+        final show = above != null;
         return Column(
           children: [
             if (show)
@@ -64,7 +74,7 @@ class UpdateBannerSlot extends StatelessWidget {
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                  child: _UpdateCard(release: release),
+                  child: above,
                 ),
               ),
             Expanded(

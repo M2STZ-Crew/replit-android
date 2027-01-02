@@ -15,6 +15,7 @@ import '../../widgets/staff_shell.dart';
 import '../subadmin/coordinator_nav.dart';
 import '../../widgets/loading.dart';
 import '../../i18n/i18n.dart';
+import '../../widgets/no_connection.dart';
 import '../../widgets/no_emoji.dart';
 import '../../widgets/toast.dart';
 
@@ -61,6 +62,10 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
   Timer? _poll;
 
   List<AlarmRequest> _requests = const [];
+
+  /// The list came at least once. Without a connection it stays, an empty one
+  /// too, and the line over it says since when (v2.0.17).
+  bool _loaded = false;
   bool _loading = true;
   bool _answered = false;
 
@@ -98,6 +103,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
             AlarmRequest(r),
         ];
         _error = null;
+        _loaded = true;
         _loading = false;
       });
     } catch (e) {
@@ -105,7 +111,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
       setState(() {
         // Keep the last good list on a failed refresh; say so only when
         // there is nothing to show.
-        if (_requests.isEmpty) {
+        if (!_loaded) {
           _error = e is ApiException
               ? e.message
               : t('Could not load the alarm escalations. Check your signal.');
@@ -290,7 +296,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
   }
 
   Widget _body() {
-    if (_loading && _requests.isEmpty) {
+    if (_loading && !_loaded) {
       return const LoadingView();
     }
     if (_error != null) {
@@ -314,6 +320,7 @@ class _BfpAlarmRequestsScreenState extends State<BfpAlarmRequestsScreen> {
             MediaQuery.paddingOf(context).bottom + kScrollFadeEndPadding,
           ),
           children: [
+            const CrewOffline(padding: EdgeInsets.only(bottom: 12)),
             if (rows.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 48),

@@ -287,6 +287,8 @@ void main() {
       expect(sent, isNotNull);
       final body = utf8.decode(sent!.bodyBytes, allowMalformed: true);
       expect(body, contains('fire_volunteer,medical'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.uploadLimit);
     });
 
     testWidgets('waits for a fix still arriving, then sends with it', (
@@ -322,6 +324,8 @@ void main() {
       final body = utf8.decode(sent!.bodyBytes, allowMalformed: true);
       expect(body, contains('14.5378'));
       expect(body, contains('121.0014'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.uploadLimit);
     });
   });
 

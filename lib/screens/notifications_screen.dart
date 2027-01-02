@@ -155,6 +155,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       AppIcons.campaign,
       context.pal.accent,
     ),
+    // No station could be reached, or none has answered (v2.0.17).
+    'report_unanswered' => (t('Your report'), AppIcons.call, context.pal.live),
     'responder_dispatch' => (
       t('Dispatched unit'),
       AppIcons.localShipping,

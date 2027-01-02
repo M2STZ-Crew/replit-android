@@ -203,6 +203,8 @@ void main() {
             'responder_id': 'me',
             'status': 'active',
             'vehicle_name': 'Tanker 1',
+            // The only crew: the fire was reached when it arrived.
+            'arrived_at': incident['arrived_at'],
           },
         ]);
       }

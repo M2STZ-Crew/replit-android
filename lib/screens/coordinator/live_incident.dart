@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import '../../models/field_ops.dart'
 import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
 import '../../widgets/app_icons.dart';
+import '../../widgets/cannot_go_sheet.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/field_ops.dart'
@@ -780,10 +782,21 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
     );
   }
 
+  /// "I can't go" (v2.0.17): the fire stays here, with "I am going" again.
+  Future<void> _cannotGo(AreaView area) async {
+    if (_busy || !await confirmCannotGo(context, area) || !mounted) return;
+    await _act(
+      _Sending.other,
+      () => _api.withdraw(widget.areaId),
+      t('You are no longer going.'),
+    );
+  }
+
   Future<void> _route() async {
     final area = _area;
     if (area == null) return;
-    final going = _mine != null && area.status == 'en_route';
+    final mine = _mine;
+    final going = area.live && mine != null && mine['arrived_at'] == null;
     final nav = Navigator.of(context);
     final changed = widget.onChanged;
     var declined = false;
@@ -991,6 +1004,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       reports = const [];
     }
     if (!mounted) return;
+    final seen = math.max(area.reports, reports.length);
     final choice = await showFrameSheet<RejectChoice>(
       context,
       builder: (_) => RejectSheet(area: area, reports: reports),
@@ -1003,6 +1017,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         choice.reason,
         prank: choice.prank,
         serious: choice.serious,
+        reportsSeen: seen,
       ),
       choice.prank
           ? t('{name} rejected as a prank. The reporter gets a strike.', {
@@ -1064,22 +1079,33 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
 
   // -------------------------------------------------------------- units ---
   List<_Unit> _units() {
-    final groups = <String, List<Map<String, dynamic>>>{};
+    // By organization and vehicle: two may each have a "Tanker 1", and were
+    // one truck that jumped from street to street (v2.0.17).
+    final groups = <({Object? org, String name}), List<Map<String, dynamic>>>{};
     for (final d in _dispatches) {
       if (d['status'] != 'active') continue;
       final vehicle = (d['vehicle_name'] as String?)?.trim();
       final name = vehicle == null || vehicle.isEmpty
           ? ((d['responder_name'] as String?)?.trim() ?? t('Responder'))
           : vehicle;
-      groups.putIfAbsent(name, () => []).add(d);
+      groups
+          .putIfAbsent((org: d['organization_id'], name: name), () => [])
+          .add(d);
     }
     final byResponder = {
       for (final l in _locations) l['responder_id'] as String?: l,
     };
+    final names = [for (final unit in groups.keys) unit.name];
+    String say(String name, Map<String, dynamic> one) {
+      final org = (one['organization_name'] as String?)?.trim();
+      final alone = names.where((n) => n == name).length == 1;
+      return alone || org == null || org.isEmpty ? name : '$name, $org';
+    }
+
     return [
-      for (final MapEntry(key: name, value: crew) in groups.entries)
+      for (final MapEntry(key: unit, value: crew) in groups.entries)
         _Unit(
-          name: name,
+          name: say(unit.name, crew.first),
           crew: crew,
           fix: _newestFix([
             for (final d in crew) ?byResponder[d['responder_id']],
@@ -1306,6 +1332,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
                         ),
                       ],
                     ),
+                    Cautions(area, padding: const EdgeInsets.only(top: 12)),
                     // A resident near the fire who needs help comes
                     // first (Figma C11d): where they are, how to call.
                     for (final h in _help) ...[
@@ -1530,8 +1557,10 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         ],
       ];
     }
+    // Their own arrival, whoever else is there (v2.0.17).
+    final underWay = mine['arrived_at'] == null;
     return [
-      if (area.status != 'arrived') ...[
+      if (underWay) ...[
         AppButton(
           t('Mark arrived'),
           run: true,
@@ -1545,7 +1574,18 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         icon: AppIcons.directions,
         onPressed: _route,
       ),
-      const SizedBox(height: 10),
+      if (underWay) ...[
+        const SizedBox(height: 4),
+        Center(
+          child: TextLink(
+            t("I can't go"),
+            color: context.pal.textSoft,
+            onTap: () => _cannotGo(area),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ] else
+        const SizedBox(height: 10),
     ];
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,12 +15,15 @@ import '../location/location_beacon.dart';
 import '../alerts/alert_sound.dart';
 import '../alerts/app_start.dart';
 import '../alerts/fire_on_screen.dart';
+import '../alerts/inbox_watcher.dart';
+import '../alerts/phone_alerts.dart';
 import '../alerts/ringer.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/toast.dart';
 import 'api_cache.dart';
 import 'api_client.dart';
 import 'notification_router.dart';
+import 'report_queue.dart';
 import 'session.dart';
 
 /// Background FCM handler — must be a top-level, entry-point function.
@@ -60,8 +64,29 @@ class PushService {
   /// The longest the GPS may take for one report of where the phone is.
   static const Duration _positionWait = Duration(minutes: 1);
 
-  final ApiClient _api = ApiClient();
+  ApiClient _api = ApiClient();
   String? _token;
+
+  /// Google's address for this phone's alerts. Replaceable in tests.
+  @visibleForTesting
+  Future<String?> Function() askToken = _googles;
+  static Future<String?> _googles() => FirebaseMessaging.instance.getToken();
+
+  /// As if RepLiT had just been installed, talking to [api]; for tests.
+  @visibleForTesting
+  void configureForTest({ApiClient? api, Future<String?> Function()? token}) {
+    _api = api ?? ApiClient();
+    askToken = token ?? _googles;
+    _token = null;
+    _registered = false;
+    _toldShown = null;
+    _triedAt = null;
+    _noToken = 0;
+  }
+
+  /// As if half a minute had gone by since the last try; for tests.
+  @visibleForTesting
+  void forgetTryForTest() => _triedAt = null;
 
   /// Sent with the device, so the server knows which build each phone runs.
   /// A Google Play copy adds " play" (v1.12.44): Play updates it, so the
@@ -91,6 +116,14 @@ class PushService {
     }
   }
 
+  /// The same as switching them on, for who does not wait for the phone to be
+  /// registered and located, which can take a minute (v2.0.17).
+  Future<void> turnOn() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kEnabledKey, true);
+    unawaited(syncForUser());
+  }
+
   /// One-time listener setup — call once in main() after Firebase.initializeApp.
   void initListeners() {
     if (_listenersReady) return;
@@ -110,16 +143,8 @@ class PushService {
     if (!Session.instance.isAuthenticated) return;
     if (!await isEnabled()) return;
     try {
-      final messaging = FirebaseMessaging.instance;
-      await PhoneQuestion.ask(messaging.requestPermission);
-      final token = await messaging.getToken();
-      if (token == null) return;
-      _token = token;
-      await _api.registerDevice(
-        fcmToken: token,
-        deviceName: 'RepLiT Android',
-        appVersion: _version,
-      );
+      await PhoneQuestion.ask(PhoneAlerts.question);
+      if (!await _register(shown: await PhoneAlerts.shown())) return;
       await _pushLocation();
     } catch (_) {
       // FCM unconfigured / offline — push simply stays inactive.
@@ -137,6 +162,85 @@ class PushService {
     }
     // Reports while the app is closed, where location is allowed for it.
     await LocationBeacon.syncClosed(alertsOn: true);
+  }
+
+  /// Whether the server knows this phone, and what it was told of its alerts
+  /// (`alerts_on`).
+  bool _registered = false;
+  bool? _toldShown;
+  DateTime? _triedAt;
+  bool _registering = false;
+
+  /// How often Google gave this phone no address for alerts, with the internet
+  /// there.
+  int _noToken = 0;
+
+  /// Nothing sent to this phone arrives: an iPhone's copy of RepLiT, or an
+  /// Android without Google Play services (v2.0.17).
+  bool get unreachable => InboxWatcher.needed || _noToken >= 2;
+
+  /// A registration that failed is tried again after this long.
+  static const Duration _again = Duration(seconds: 30);
+
+  /// Registers this phone once more if that failed the last time, or if it
+  /// shows alerts now and did not before, or the other way round (v2.0.17).
+  /// Signed in with a weak signal, it stayed unknown to the server until
+  /// RepLiT was started again. Asked with every look ([PhoneAlerts.look]).
+  Future<void> keepRegistered({required bool? shown}) async {
+    if (!Session.instance.isAuthenticated || _registering) return;
+    if (_registered && (shown == null || shown == _toldShown)) return;
+    final tried = _triedAt;
+    if (tried != null && DateTime.now().difference(tried) < _again) return;
+    if (!await isEnabled()) return;
+    await _register(shown: shown);
+  }
+
+  /// Tells the server of this phone: where its alerts go, and whether it shows
+  /// them. False when it could not.
+  Future<bool> _register({required bool? shown}) async {
+    if (_registering) return false;
+    _registering = true;
+    _triedAt = DateTime.now();
+    try {
+      final token = await _address();
+      if (token == null) return false;
+      _token = token;
+      await _api.registerDevice(
+        fcmToken: token,
+        deviceName: 'RepLiT Android',
+        appVersion: _version,
+        alertsOn: shown,
+      );
+      _registered = true;
+      _toldShown = shown;
+      return true;
+    } catch (_) {
+      _registered = false;
+      return false;
+    } finally {
+      _registering = false;
+    }
+  }
+
+  /// Where Google delivers this phone's alerts. Without one, they ring from
+  /// the inbox while RepLiT is open ([InboxWatcher]).
+  Future<String?> _address() async {
+    String? token;
+    try {
+      token = await askToken();
+    } on FirebaseException catch (e) {
+      // Not set up at all (tests): that says nothing about the phone.
+      if (e.plugin != 'firebase_messaging') return null;
+      if ('${e.message}'.contains('MISSING_INSTANCEID_SERVICE')) _noToken++;
+    }
+    if (token != null) {
+      _noToken = 0;
+      if (!InboxWatcher.needed) InboxWatcher.instance.stop();
+      return token;
+    }
+    if (!ReportQueue.instance.offline.value) _noToken++;
+    if (unreachable) InboxWatcher.instance.start(force: true);
+    return null;
   }
 
   /// Re-send the current GPS so this user stays locatable for nearby-incident
@@ -174,16 +278,10 @@ class PushService {
 
   Future<void> _onTokenRefresh(String token) async {
     _token = token;
-    if (!Session.instance.isAuthenticated) return;
-    try {
-      await _api.registerDevice(
-        fcmToken: token,
-        deviceName: 'RepLiT Android',
-        appVersion: _version,
-      );
-    } catch (_) {
-      // ignore
-    }
+    // Refused or late, it is registered with the next look.
+    _registered = false;
+    if (!Session.instance.isAuthenticated || !await isEnabled()) return;
+    await _register(shown: await PhoneAlerts.shown());
   }
 
   /// A push that came while the app is open. Public for tests.
@@ -320,11 +418,13 @@ class PushService {
     final token = _token ?? await _safeToken();
     if (token != null) await _api.unregisterDevice(token);
     _token = null;
+    _registered = false;
+    _toldShown = null;
   }
 
   Future<String?> _safeToken() async {
     try {
-      return await FirebaseMessaging.instance.getToken();
+      return await askToken();
     } catch (_) {
       return null;
     }

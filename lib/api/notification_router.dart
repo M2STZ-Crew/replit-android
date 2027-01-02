@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../alerts/fire_on_screen.dart';
+import '../models/active_report.dart';
 import '../screens/area_detail_screen.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
 import '../screens/live_update_screen.dart';
 import '../screens/neighbour_alert_screen.dart';
+import '../screens/report_status_screen.dart';
 import '../screens/reporting_paused_screen.dart';
 import '../screens/responder/responder_incident_screen.dart';
 import '../screens/subadmin/coordinator_nav.dart';
@@ -29,6 +31,10 @@ enum NotificationTarget {
 
   /// The live tracker of the resident's own report.
   myReport,
+
+  /// Their report's own page, which no station has answered (backend
+  /// v1.12.74): it says to call 911, with the button for it.
+  unanswered,
 
   /// The incident itself, where staff verify and respond.
   staffIncident,
@@ -63,6 +69,9 @@ const fireAlertTypes = {
   'alarm_raised',
   // A resident at the fire needs help (backend v1.12.55): as urgent.
   'help_requested',
+  // "Call 911 now": no station could be reached, or none has answered
+  // (backend v1.12.74).
+  'report_unanswered',
 };
 
 /// News of one fire, which a page about that fire says itself while it is in
@@ -83,6 +92,7 @@ const fireNewsTypes = {
   'fire_code',
   'help_requested',
   'under_control_withdrawn',
+  'report_unanswered',
 };
 
 /// Whoever works incidents in this app: every responder and every
@@ -135,6 +145,10 @@ NotificationTarget targetFor(String? type, Map<String, dynamic>? me) {
       return staff
           ? NotificationTarget.staffIncident
           : NotificationTarget.myReport;
+    case 'report_unanswered':
+      return staff
+          ? NotificationTarget.staffIncident
+          : NotificationTarget.unanswered;
     // The hub's answer about a National ID.
     case 'national_id_reviewed':
       return NotificationTarget.verification;
@@ -240,17 +254,13 @@ class NotificationRouter {
               ),
             ),
           );
+        case NotificationTarget.unanswered:
+          final report = await ActiveReportStore.recover(api: _api);
+          if (!nav.mounted) return false;
+          if (report?.areaId != areaId) return await _track(nav, areaId!);
+          unawaited(ReportStatusScreen.open(nav.context, report!));
         case NotificationTarget.myReport:
-          final area = await _api.getArea(areaId!);
-          final lat = (area['centroid_lat'] as num?)?.toDouble();
-          final lng = (area['centroid_lng'] as num?)?.toDouble();
-          if (lat == null || lng == null) return false;
-          nav.push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  LiveUpdateScreen(areaId: areaId, lat: lat, lng: lng),
-            ),
-          );
+          return await _track(nav, areaId!);
         case NotificationTarget.staffIncident:
           return await openStaffIncident(nav, areaId!, me);
         case NotificationTarget.alarmRequests:
@@ -282,6 +292,20 @@ class NotificationRouter {
     } catch (_) {
       return false;
     }
+  }
+
+  /// The live tracker of the signed-in citizen's own report.
+  Future<bool> _track(NavigatorState nav, String areaId) async {
+    final area = await _api.getArea(areaId);
+    final lat = (area['centroid_lat'] as num?)?.toDouble();
+    final lng = (area['centroid_lng'] as num?)?.toDouble();
+    if (lat == null || lng == null || !nav.mounted) return false;
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveUpdateScreen(areaId: areaId, lat: lat, lng: lng),
+      ),
+    );
+    return true;
   }
 
   /// A responder lands on the incident, where Verify, Respond, On route and

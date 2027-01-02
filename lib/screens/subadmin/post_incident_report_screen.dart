@@ -229,7 +229,7 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
 
     final prefill = PostIncidentPrefill.fromDispatches([
       ...?dispatches?.whereType<Map<String, dynamic>>(),
-    ]);
+    ], team: StaffAccount.current?['primary_org_id'] as String?);
     final items = [...?register?.whereType<Map<String, dynamic>>()];
     // A unit registered twice under one name is one choice.
     final units = <String, ReportUnit>{

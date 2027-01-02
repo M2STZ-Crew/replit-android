@@ -22,7 +22,8 @@ import 'ringer.dart';
 /// [every] and, for anything new, plays the sound the push would have —
 /// the report's stage, the agency's alarm, the fire near you — vibrates, and
 /// says it ([PushService.tell]). On Android, Firebase delivers to the open
-/// app and PushService does the same, so this stays off there.
+/// app and PushService does the same, so this stays off there, except on a
+/// phone without Google Play services (v2.0.17, [PushService.unreachable]).
 ///
 /// v2.0.12: also the moment the server says a fire changed ([LiveRefresh]), so
 /// a stage is heard within a second or two and not up to 15 seconds later; and
@@ -83,7 +84,7 @@ class InboxWatcher with WidgetsBindingObserver {
     _resume();
   }
 
-  @visibleForTesting
+  /// Push reaches this phone after all.
   void stop() {
     _pause();
     if (_started) WidgetsBinding.instance.removeObserver(this);

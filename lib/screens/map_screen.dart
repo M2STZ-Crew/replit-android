@@ -16,6 +16,7 @@ import '../api/map_cache.dart';
 import '../api/report_queue.dart';
 import '../location/live_position.dart';
 import '../location/location_ask.dart';
+import '../models/area_view.dart' show whenText;
 import '../models/facility.dart';
 import '../models/hotline.dart';
 import '../theme.dart';
@@ -36,7 +37,9 @@ import '../widgets/map_tiles.dart';
 import 'area_detail_screen.dart';
 import 'directions_screen.dart';
 import '../widgets/you_are_here.dart';
+import '../widgets/saved_report_note.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/still_burning.dart';
 import '../widgets/responsive_frame.dart';
 import '../location/closed_alerts.dart';
 import '../location/last_place.dart';
@@ -468,17 +471,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
+  /// The saved copy at once, then what the server has.
   Future<void> _loadEvac() async {
-    List<dynamic>? rows;
-    try {
-      rows = await _api.getEvacuationSites();
-      unawaited(_save('evac', rows));
-    } catch (_) {
-      rows = await MapCache.instance.get('evac');
+    if (_evac.isEmpty) {
+      final saved = await MapCache.instance.get('evac');
+      if (saved != null && mounted && _evac.isEmpty) {
+        setState(() => _evac = _located(_shelters, saved));
+      }
     }
-    if (rows == null || !mounted) return;
-    final located = _located(_shelters, rows);
-    setState(() => _evac = located);
+    try {
+      final rows = await _api.getEvacuationSites();
+      unawaited(_save('evac', rows));
+      if (mounted) setState(() => _evac = _located(_shelters, rows));
+    } catch (_) {
+      // No signal: the saved copy stands.
+    }
   }
 
   Future<void> _save(String layer, List<dynamic> rows) async {
@@ -561,10 +568,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Future<void> _fetchBarangays() async {
     try {
-      final rows = (await _api.getBarangays()).cast<Map<String, dynamic>>();
+      final rows = await _api.getBarangays();
       if (rows.isEmpty) return;
       unawaited(_save('barangays', rows));
-      if (mounted) setState(() => _barangayRows = rows);
+      if (mounted) setState(() => _barangayRows = rows.cast());
     } catch (_) {
       // Offline or failing: the saved copy stands.
     }
@@ -1203,6 +1210,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// "1 report waiting" — takes the chips' place while anything is queued.
   Widget _queueCard(List<QueuedReport> queued) {
     final n = queued.length;
+    // Not sent before somebody says that it is still burning (v2.0.17).
+    final old = queued.every((r) => r.mayBeOver) ? queued.first : null;
     return MapGlassPanel(
       radius: AppRadius.panel,
       color: MapGlass.strong(context),
@@ -1229,7 +1238,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _queue.offline.value
+                      old != null
+                          ? t('Written {when}', {
+                              'when': whenText(old.queuedAt),
+                            })
+                          : _queue.offline.value
                           ? t('Retrying every 15 seconds')
                           : t(
                               'Waiting on the server — retrying every 15 seconds',
@@ -1245,26 +1258,38 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           const Divider(),
           const SizedBox(height: 14),
           Text(
-            t('Saved on this phone. It sends itself when the signal is back.'),
+            old != null ? t('Is it still burning?') : savedReportText(),
             style: context.type.detail.copyWith(color: context.pal.label),
           ),
           const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: _QueueAction(
-                  label: t('Try now'),
-                  busy: _retrying,
-                  onTap: _retrying ? null : _retryNow,
-                ),
+                child: old != null
+                    ? _QueueAction(
+                        label: t('Yes, send it'),
+                        onTap: () =>
+                            unawaited(StillBurning.answer(old, burning: true)),
+                      )
+                    : _QueueAction(
+                        label: t('Try now'),
+                        busy: _retrying,
+                        onTap: _retrying ? null : _retryNow,
+                      ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _QueueAction(
-                  label: t('Call 911'),
-                  icon: AppIcons.call,
-                  onTap: _call911,
-                ),
+                child: old != null
+                    ? _QueueAction(
+                        label: t('No, delete it'),
+                        onTap: () =>
+                            unawaited(StillBurning.answer(old, burning: false)),
+                      )
+                    : _QueueAction(
+                        label: t('Call 911'),
+                        icon: AppIcons.call,
+                        onTap: _call911,
+                      ),
               ),
             ],
           ),

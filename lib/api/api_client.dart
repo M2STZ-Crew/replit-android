@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -13,6 +14,7 @@ import 'account_freeze.dart';
 import 'api_cache.dart';
 import 'api_config.dart';
 import 'email_gate.dart';
+import 'map_cache.dart';
 import 'phone_gate.dart';
 import 'reporting_standing.dart';
 import 'session.dart';
@@ -86,7 +88,28 @@ class ApiClient {
 
   /// Every other request goes over this one: a lapsed access token is renewed
   /// and the request replayed, whichever call it was ([_RenewingClient]).
-  late final http.Client _client = _RenewingClient(_raw, _refreshSession);
+  late final http.Client _client = _within(answerLimit);
+
+  http.Client _within(Duration limit) =>
+      _RenewingClient(_raw, _refreshSession, limit);
+
+  /// How long an answer may take, and how long it may stop on the way
+  /// (v2.0.17). A phone can have signal bars, or a Wi-Fi, and still get no
+  /// answer: "I am going", a crew's position and a saved report then waited
+  /// for ever, without a word. After this it counts as no connection, which
+  /// every page knows how to say. Where nobody is signed in yet it is
+  /// [signInTimeout]: the server may have to wake up first.
+  static const Duration answerLimit = Duration(seconds: 25);
+
+  /// The same with a photo to send first.
+  static const Duration uploadLimit = Duration(seconds: 75);
+
+  /// For a report saved on the phone, which nobody stands and waits for: a
+  /// photo needs minutes over the weakest signal, and it has to get through.
+  static const Duration savedReportLimit = Duration(minutes: 3);
+
+  /// A crew's position: five seconds later there is a newer one.
+  static const Duration positionLimit = Duration(seconds: 10);
 
   /// The account was signed in on another phone (backend v1.12.27,
   /// app/services/one_device.py: the newest sign-in wins). main.dart sets
@@ -143,17 +166,15 @@ class ApiClient {
     required String password,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/auth/login');
-    final resp = await _client
-        .post(
-          uri,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'email': ?email,
-            'phone': ?phone,
-            'password': password,
-          }),
-        )
-        .timeout(signInTimeout);
+    final resp = await _client.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'email': ?email,
+        'phone': ?phone,
+        'password': password,
+      }),
+    );
     _storeSession(_decode(resp));
     signedInHere();
   }
@@ -288,9 +309,12 @@ class ApiClient {
     String? notes,
     required List<int> photoBytes,
     String photoFilename = 'sos.jpg',
+    bool byHand = false,
+    Duration? waited,
+    Duration within = uploadLimit,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/reports/submit');
-    final resp = await _upload(() {
+    final resp = await _upload(within: within, () {
       final request = http.MultipartRequest('POST', uri)
         ..headers['Authorization'] =
             'Bearer ${Session.instance.accessToken ?? ''}'
@@ -301,6 +325,10 @@ class ApiClient {
         request.fields['device_gps_accuracy_m'] = accuracyM.toString();
       }
       if (notes != null && notes.isNotEmpty) request.fields['notes'] = notes;
+      // What staff read about it (backend v1.12.74): its place was set on the
+      // map, and how long it waited here for a signal.
+      if (byHand) request.fields['place'] = 'by_hand';
+      if (waited != null) request.fields['waited_s'] = '${waited.inSeconds}';
       request.files.add(
         http.MultipartFile.fromBytes(
           'photo',
@@ -324,12 +352,16 @@ class ApiClient {
   ///
   /// Through the shared client (not request.send(), which opens a new one):
   /// the connection is reused, and a test can stand in for the server.
-  Future<http.Response> _upload(http.MultipartRequest Function() build) async {
+  Future<http.Response> _upload(
+    http.MultipartRequest Function() build, {
+    Duration within = uploadLimit,
+  }) async {
+    final client = _within(within);
     final token = Session.instance.accessToken;
-    final first = await http.Response.fromStream(await _client.send(build()));
+    final first = await http.Response.fromStream(await client.send(build()));
     final now = Session.instance.accessToken;
     if (first.statusCode != 401 || now == null || now == token) return first;
-    return http.Response.fromStream(await _client.send(build()));
+    return http.Response.fromStream(await client.send(build()));
   }
 
   /// Read one incident area (citizen-accessible): GET /areas/{id}.
@@ -362,23 +394,7 @@ class ApiClient {
   }
 
   /// List evacuation sites (citizen-accessible): GET /map/evacuation-sites.
-  Future<List<dynamic>> getEvacuationSites() async {
-    final resp = await _client.get(
-      Uri.parse('${ApiConfig.baseUrl}/map/evacuation-sites'),
-      headers: {
-        'Authorization': 'Bearer ${Session.instance.accessToken ?? ''}',
-      },
-    );
-    if (resp.statusCode >= 400) {
-      throw ApiException(
-        resp.statusCode,
-        t('Failed to load evacuation sites.'),
-      );
-    }
-    final sites = jsonDecode(resp.body) as List<dynamic>;
-    ApiCache.instance.put(ApiCache.evacuationSites, sites);
-    return sites;
-  }
+  Future<List<dynamic>> getEvacuationSites() => _mapLayer('evacuation-sites');
 
   /// List incident areas (citizen-accessible): GET /areas.
   ///
@@ -422,12 +438,14 @@ class ApiClient {
   ///
   /// Returns role, full_name, email, phone, verified_percent (0–100), and badge
   /// (yellow | light_green | green | green_check).
+  ///
+  /// The app starts up with this one, so like signing in it outlasts a server
+  /// that was asleep.
   Future<Map<String, dynamic>> getMe() async {
     final resp = await _authed(
-      () => _client.get(
-        Uri.parse('${ApiConfig.baseUrl}/auth/me'),
-        headers: _auth,
-      ),
+      () => _within(
+        signInTimeout,
+      ).get(Uri.parse('${ApiConfig.baseUrl}/auth/me'), headers: _auth),
     );
     final me = _decode(resp);
     ApiCache.instance.put(ApiCache.me, me, onPhone: true);
@@ -521,6 +539,7 @@ class ApiClient {
     String platform = 'android',
     String? deviceName,
     String? appVersion,
+    bool? alertsOn,
   }) async {
     final resp = await _client.post(
       Uri.parse('${ApiConfig.baseUrl}/devices'),
@@ -533,6 +552,9 @@ class ApiClient {
         'platform': platform,
         'device_name': ?deviceName,
         'app_version': ?appVersion,
+        // False: the phone shows none, so this crew does not count as alerted
+        // (v2.0.17).
+        'alerts_on': ?alertsOn,
       }),
     );
     _decode(resp);
@@ -820,6 +842,16 @@ class ApiClient {
       Uri.parse('${ApiConfig.baseUrl}/incidents/$id/self-dispatch'),
       headers: _jsonAuth,
       body: jsonEncode({'notes': ?notes, 'vehicle_name': ?vehicleName}),
+    );
+    return _decode(resp);
+  }
+
+  /// "I can't go" after all: POST /incidents/{id}/withdraw (backend v1.12.74).
+  /// Until their own arrival: then a 409 `already_there`.
+  Future<Map<String, dynamic>> withdraw(String id) async {
+    final resp = await _client.post(
+      Uri.parse('${ApiConfig.baseUrl}/incidents/$id/withdraw'),
+      headers: _auth,
     );
     return _decode(resp);
   }
@@ -1217,22 +1249,24 @@ class ApiClient {
   }
 
   /// Post one responder GPS fix (5 s cadence): POST /incidents/{id}/location.
+  /// [at] is when the phone was there.
   Future<void> postResponderLocation(
     String id, {
     required double lat,
     required double lng,
+    required DateTime at,
     double? accuracyM,
     double? speedMps,
     double? headingDeg,
     String? dispatchId,
   }) async {
-    final resp = await _client.post(
+    final resp = await _within(positionLimit).post(
       Uri.parse('${ApiConfig.baseUrl}/incidents/$id/location'),
       headers: _jsonAuth,
       body: jsonEncode({
         'lat': lat,
         'lng': lng,
-        'captured_at': DateTime.now().toUtc().toIso8601String(),
+        'captured_at': at.toUtc().toIso8601String(),
         'accuracy_m': ?accuracyM,
         'speed_mps': ?speedMps,
         'heading_deg': ?headingDeg,
@@ -1350,12 +1384,16 @@ class ApiClient {
     String reason, {
     bool prank = false,
     bool serious = false,
+    int? reportsSeen,
   }) async {
     final resp = await _client.post(
       Uri.parse('${ApiConfig.baseUrl}/incidents/$id/reject'),
       headers: _jsonAuth,
       body: jsonEncode({
         'reason': reason,
+        // With more by now, a 409 `new_report`: one of them may be the
+        // neighbour who proves that it burns (v2.0.17).
+        'reports_seen': ?reportsSeen,
         if (prank) 'prank': true,
         if (prank && serious) 'serious': true,
       }),
@@ -1568,12 +1606,15 @@ class ApiClient {
   /// A coordinator's or responder's own email, where their password links go:
   /// PUT /auth/me/personal-email. A link to confirm it is sent there; the
   /// answer says so.
-  Future<String> setPersonalEmail(String email) async {
+  Future<String> setPersonalEmail(
+    String email, {
+    required String password,
+  }) async {
     final resp = await _authed(
       () => _client.put(
         Uri.parse('${ApiConfig.baseUrl}/auth/me/personal-email'),
         headers: _jsonAuth,
-        body: jsonEncode({'email': email}),
+        body: jsonEncode({'email': email, 'current_password': password}),
       ),
     );
     return (_decode(resp)['message'] as String?) ?? '';
@@ -1678,11 +1719,26 @@ class ApiClient {
   /// (backend v1.12.45): about 1.3 MB, sent gzipped.
   Future<List<dynamic>> getBarangays() => _mapLayer('barangays');
 
+  /// A layer of the map. The server sends it only if it changed since the copy
+  /// on this phone ([MapCache.markOf], backend v1.12.74).
   Future<List<dynamic>> _mapLayer(String layer) async {
-    final resp = await _client.get(
+    final slot = MapCache.slots[layer];
+    final mark = slot == null ? null : await MapCache.instance.markOf(slot);
+    Future<http.Response> ask({String? unless}) => _client.get(
       Uri.parse('${ApiConfig.baseUrl}/map/$layer'),
-      headers: _auth,
+      headers: {..._auth, 'If-None-Match': ?unless},
     );
+    var resp = await ask(unless: mark);
+    if (resp.statusCode == 304) {
+      final saved = await MapCache.instance.get(slot!);
+      if (saved != null) {
+        MapCache.stillHolds(saved);
+        ApiCache.instance.put(ApiCache.mapLayer(layer), saved);
+        return saved;
+      }
+      // The copy is gone after all.
+      resp = await ask();
+    }
     if (resp.statusCode >= 400) {
       throw ApiException(
         resp.statusCode,
@@ -1690,6 +1746,7 @@ class ApiClient {
       );
     }
     final rows = jsonDecode(resp.body) as List<dynamic>;
+    MapCache.sign(rows, resp.headers['etag']);
     ApiCache.instance.put(ApiCache.mapLayer(layer), rows);
     return rows;
   }
@@ -1875,6 +1932,31 @@ class ApiClient {
         'disposable_email' => t(
           "Temporary email addresses can't be used. Use your own, like Gmail.",
         ),
+        // Nobody on RepLiT is there (backend v1.12.74).
+        'outside_metro_manila' => t(
+          'RepLiT covers Metro Manila only. Call 911 for help where you are.',
+        ),
+        // Who goes, and who decides (backend v1.12.74).
+        'new_report' => t(
+          'A new report came in. Look at it before you reject.',
+        ),
+        'not_going' => t(
+          'You are not going to this fire. Tap I am going first.',
+        ),
+        'already_there' => t(
+          'You are at the fire already. Its Coordinator marks it fire out.',
+        ),
+        'not_alerted' => t(
+          'This fire has not alerted your station. You can follow it, but not '
+          'do this.',
+        ),
+        'area_ended' => t(
+          'One of the two incidents has ended, so they stay separate.',
+        ),
+        'crews_on_both' => t(
+          'Crews are on their way to both incidents, so they stay separate.',
+        ),
+        'limit_reached' => t('Too many tries for now. Try again later.'),
         // 18 and over (v1.12.27, app/services/age.py).
         'underage' => t('You must be 18 or older to use RepLiT.'),
         // Frozen for deletion (backend v1.12.35): the day it goes, and how
@@ -1969,12 +2051,13 @@ class ApiClient {
 /// When the server will not renew it the 401 comes back saying the session
 /// has ended, in words a person can act on, rather than the server's note
 /// about a header. When it could not be asked, the request fails as it would
-/// have without a signal.
+/// have without a signal, and so does one without an answer within [_limit].
 class _RenewingClient extends http.BaseClient {
-  _RenewingClient(this._inner, this._renew);
+  _RenewingClient(this._inner, this._renew, this._limit);
 
   final http.Client _inner;
   final Future<bool> Function() _renew;
+  final Duration _limit;
 
   static const _ended = 'Your session has ended. Sign in again.';
 
@@ -1985,7 +2068,12 @@ class _RenewingClient extends http.BaseClient {
     final replay = authorised && request is http.Request
         ? _copy(request)
         : null;
-    final first = await _inner.send(request);
+    final first = await _ask(
+      request,
+      authorised || _limit > ApiClient.signInTimeout
+          ? _limit
+          : ApiClient.signInTimeout,
+    );
     if (first.statusCode == 403 && authorised) {
       // Signed in on another phone: whichever call hears it first, every
       // screen gives way to the warning (SignedInElsewhereScreen).
@@ -2027,7 +2115,69 @@ class _RenewingClient extends http.BaseClient {
     if (replay == null) return again;
     replay.headers['Authorization'] =
         'Bearer ${Session.instance.accessToken ?? ''}';
-    return _inner.send(replay);
+    return _ask(replay, _limit);
+  }
+
+  /// Sends it and waits no longer than [limit]: for the answer to begin, and
+  /// for the rest of it.
+  Future<http.StreamedResponse> _ask(
+    http.BaseRequest request,
+    Duration limit,
+  ) async {
+    final stop = Completer<void>();
+    NoAnswer giveUp() {
+      if (!stop.isCompleted) stop.complete();
+      return NoAnswer(limit, request.url);
+    }
+
+    final answer = await _inner
+        .send(_Stoppable(request, stop.future))
+        .timeout(limit, onTimeout: () => throw giveUp());
+    return http.StreamedResponse(
+      http.ByteStream.fromBytes(await _rest(answer.stream, limit, giveUp)),
+      answer.statusCode,
+      contentLength: answer.contentLength,
+      request: request,
+      headers: answer.headers,
+      isRedirect: answer.isRedirect,
+      persistentConnection: answer.persistentConnection,
+      reasonPhrase: answer.reasonPhrase,
+    );
+  }
+
+  /// All of an answer, however slowly it comes. Nothing for [limit]: that is
+  /// all there will be.
+  Future<Uint8List> _rest(
+    Stream<List<int>> answer,
+    Duration limit,
+    NoAnswer Function() giveUp,
+  ) {
+    final whole = Completer<Uint8List>();
+    final bytes = BytesBuilder(copy: false);
+    late final StreamSubscription<List<int>> coming;
+    void stop() {
+      unawaited(coming.cancel());
+      whole.completeError(giveUp());
+    }
+
+    var quiet = Timer(limit, stop);
+    coming = answer.listen(
+      (part) {
+        quiet.cancel();
+        quiet = Timer(limit, stop);
+        bytes.add(part);
+      },
+      onError: (Object e, StackTrace s) {
+        quiet.cancel();
+        whole.completeError(e, s);
+      },
+      onDone: () {
+        quiet.cancel();
+        whole.complete(bytes.takeBytes());
+      },
+      cancelOnError: true,
+    );
+    return whole.future;
   }
 
   static http.Request _copy(http.Request r) => http.Request(r.method, r.url)
@@ -2039,4 +2189,39 @@ class _RenewingClient extends http.BaseClient {
 
   @override
   void close() => _inner.close();
+}
+
+/// The server was asked and did not answer in time: as good as no connection,
+/// and a page that tells the two apart can.
+class NoAnswer extends http.ClientException implements TimeoutException {
+  NoAnswer(this.duration, [Uri? uri]) : super('No answer in time', uri);
+
+  @override
+  final Duration duration;
+}
+
+/// Any request, with a way to give it up while it is under way: its connection
+/// is closed then, and does not go on waiting behind the next ones.
+class _Stoppable extends http.BaseRequest with http.Abortable {
+  _Stoppable(this._of, this.abortTrigger) : super(_of.method, _of.url) {
+    headers.addAll(_of.headers);
+    contentLength = _of.contentLength;
+    followRedirects = _of.followRedirects;
+    maxRedirects = _of.maxRedirects;
+    persistentConnection = _of.persistentConnection;
+  }
+
+  final http.BaseRequest _of;
+
+  @override
+  final Future<void>? abortTrigger;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    final body = _of.finalize();
+    // An upload says only now how its parts are told apart.
+    headers.addAll(_of.headers);
+    return body;
+  }
 }

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../api/api_client.dart';
+import '../api/report_job.dart';
 import '../api/session.dart';
 
 /// Keeps the server's idea of where this phone is fresh, for the 100 m
@@ -238,11 +239,20 @@ class _WorkManagerScheduler extends BeaconScheduler {
   Future<void> cancel(String name) => Workmanager().cancelByUniqueName(name);
 }
 
-/// WorkManager's way into Dart for the closed-app report.
+/// WorkManager's way into Dart for what runs with the app closed: this, and a
+/// saved report ([ReportJob]). It keeps its name, by which a job from before an
+/// update finds it.
 @pragma('vm:entry-point')
 void locationBeaconDispatcher() {
   Workmanager().executeTask((task, input) async {
     WidgetsFlutterBinding.ensureInitialized();
+    if (task == ReportJob.task) {
+      try {
+        return await ReportJob.run();
+      } catch (_) {
+        return false;
+      }
+    }
     try {
       return await LocationBeacon.reportWhileClosed();
     } catch (_) {

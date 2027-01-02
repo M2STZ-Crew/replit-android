@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -48,6 +49,7 @@ import 'package:replit/widgets/app_icons.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 import 'package:replit/widgets/design.dart' show FilterChips;
 import 'package:replit/widgets/map_marker.dart';
+import 'package:replit/widgets/still_burning.dart';
 import 'package:replit/screens/home_screen.dart';
 import 'package:replit/screens/map_screen.dart';
 import 'package:replit/screens/neighbour_alert_screen.dart';
@@ -330,6 +332,19 @@ void main() {
       ),
       'declined_at': ago(1),
     },
+    // Nobody has acknowledged it: still ringing, reached, and nobody to reach
+    // (v2.0.17).
+    for (final (id, reached) in [('a12', null), ('a13', 3), ('a14', 0)])
+      id: {
+        ...area(
+          id,
+          'Near F. Victor Street',
+          'F. Victor Street',
+          status: 'reported',
+        ),
+        'reported_at': ago(0),
+        'stations_reached': reached,
+      },
   };
 
   // Figma CIT-10: a server that takes all three answers; 10B-D set one.
@@ -643,14 +658,14 @@ void main() {
     }),
   );
 
-  ActiveReport report([String areaId = 'a1']) => ActiveReport(
+  ActiveReport report([String areaId = 'a1', int minutes = 12]) => ActiveReport(
     owner: me,
     reportId: 'r1',
     areaId: areaId,
     designation: 'Near F. Victor Street',
     lat: 14.5385,
     lng: 121.0014,
-    submittedAt: now.subtract(const Duration(minutes: 12)),
+    submittedAt: now.subtract(Duration(minutes: minutes)),
     agencies: const ['fire_volunteer'],
   );
 
@@ -779,7 +794,11 @@ void main() {
   );
 
   /// Opened with the account the phone remembers, and [reports] on it.
-  void openedOffline({bool offline = true, int reports = 0}) {
+  void openedOffline({
+    bool offline = true,
+    int reports = 0,
+    Duration ago = const Duration(minutes: 2),
+  }) {
     ReportQueue.instance.pending.value = [
       for (var i = 0; i < reports; i++)
         QueuedReport(
@@ -788,7 +807,7 @@ void main() {
           lng: 121.0014,
           agencies: const ['fire_volunteer'],
           notes: '',
-          queuedAt: DateTime.now().subtract(const Duration(minutes: 2)),
+          queuedAt: DateTime.now().subtract(ago),
           photoPath: '',
         ),
     ];
@@ -1063,6 +1082,91 @@ void main() {
         SosLocation.instance.position.value = null;
       });
     }
+    // v2.0.17: a phone that does not say exactly, or not at all, where it is,
+    // and one whose camera RepLiT may not use.
+    for (final (name, metres, screen) in [
+      ('08r_report_rough', 2000.0, const SosReportScreen(photoBytes: [])),
+      ('08n_report_no_place', null, const SosReportScreen(photoBytes: [])),
+      ('08p_pin_rough', 2000.0, const SosReportScreen(photoBytes: [])),
+      ('08q_pin_no_place', null, const SosReportScreen(photoBytes: [])),
+      ('07r_camera_rough', 2000.0, const CameraCaptureScreen()),
+      ('07x_camera_refused', null, const CameraCaptureScreen()),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        final camera = CameraPlatform.instance;
+        CameraPlatform.instance = _RefusedCamera();
+        addTearDown(() => CameraPlatform.instance = camera);
+        final location = SosLocation.instance..reset();
+        addTearDown(location.reset);
+        if (metres == null) {
+          GeolocatorPlatform.instance = FakeGeo()
+            ..permission = LocationPermission.deniedForever;
+          await location.warmUp();
+        } else {
+          GeolocatorPlatform.instance = FakeGeo()
+            ..fresh = (Completer()
+              ..complete(fix(14.5385, 121.0014, accuracy: metres)));
+          location.position.value = fix(14.5385, 121.0014, accuracy: metres);
+        }
+        await shoot(
+          tester,
+          name,
+          screen,
+          light: light,
+          act: name.contains('pin')
+              ? (tester) async {
+                  await tester.tap(find.text(t('Set on map')));
+                }
+              : null,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      });
+    }
+    testWidgets('02a sos approximate ($mode)', skip: skip, (tester) async {
+      GeolocatorPlatform.instance = _ApproximateGeo();
+      await shoot(
+        tester,
+        '02a_sos_approximate',
+        const HomeScreen(),
+        light: light,
+      );
+    });
+    testWidgets('01q saved long ago ($mode)', skip: skip, (tester) async {
+      openedOffline(offline: false, reports: 1, ago: const Duration(hours: 3));
+      await shoot(
+        tester,
+        '01q_map_saved_long_ago',
+        MapScreen(api: api(), feed: FakeMapFeed()),
+        light: light,
+      );
+      answered();
+      StillBurning.reset();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.signInTimeout);
+    });
+    testWidgets('01r still burning ($mode)', skip: skip, (tester) async {
+      openedOffline(offline: false, reports: 1, ago: const Duration(hours: 3));
+      await shoot(
+        tester,
+        '01r_still_burning',
+        MapScreen(api: api(), feed: FakeMapFeed()),
+        light: light,
+        act: (tester) async {
+          unawaited(
+            StillBurning.ask(
+              tester.element(find.byType(MapScreen)),
+              ReportQueue.instance.pending.value.single,
+            ),
+          );
+          await tester.pump();
+        },
+      );
+      answered();
+      StillBurning.reset();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.signInTimeout);
+    });
     testWidgets('09 detail ($mode)', skip: skip, (tester) async {
       await shoot(
         tester,
@@ -1134,6 +1238,34 @@ void main() {
         tester,
         '03c_no_fire',
         ReportStatusScreen.of(report('a11'), api: api()),
+        light: light,
+      );
+    });
+    for (final (name, id, minutes) in [
+      ('03e_ringing', 'a12', 0),
+      ('03f_no_station', 'a14', 0),
+      ('03g_no_answer', 'a13', 7),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        await shoot(
+          tester,
+          name,
+          ReportStatusScreen.of(report(id, minutes), api: api()),
+          light: light,
+        );
+      });
+    }
+    testWidgets('07n live, no station ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        '07n_live_no_station',
+        LiveUpdateScreen(
+          areaId: 'a14',
+          lat: 14.5385,
+          lng: 121.0014,
+          api: api(),
+          feed: FakeFeed(),
+        ),
         light: light,
       );
     });
@@ -1648,4 +1780,17 @@ void main() {
       );
     });
   }
+}
+
+/// Allowed to use the approximate location only.
+class _ApproximateGeo extends FakeGeo {
+  @override
+  Future<LocationAccuracyStatus> getLocationAccuracy() async =>
+      LocationAccuracyStatus.reduced;
+}
+
+class _RefusedCamera extends CameraPlatform {
+  @override
+  Future<List<CameraDescription>> availableCameras() async =>
+      throw CameraException('CameraAccessDenied', 'Denied.');
 }

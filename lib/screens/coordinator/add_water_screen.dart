@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../api/api_client.dart';
@@ -11,19 +10,16 @@ import '../../location/place_names.dart';
 import '../../models/water_source.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
-import '../../widgets/app_map.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/felt.dart';
 import '../../widgets/field_ops.dart' show ChoiceRow;
 import '../../widgets/map_layer_gate.dart';
-import '../../widgets/map_layers.dart';
 import '../../widgets/ops_layers.dart' show waterMarker;
-import '../../widgets/map_tiles.dart';
 import '../../widgets/no_emoji.dart';
 import '../../widgets/toast.dart';
 import '../../widgets/water_source_sheet.dart';
-import '../../widgets/you_are_here.dart';
+import '../place_pin_screen.dart';
 
 /// Opens [AddWaterScreen] and says it was sent, when it was.
 Future<void> addWaterSource(
@@ -110,12 +106,22 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
 
   Future<void> _pin() async {
     FocusScope.of(context).unfocus();
-    final point = await Navigator.of(context).push<LatLng>(
+    final tint = context.pal.water;
+    final pinned = await Navigator.of(context).push<PinnedPlace>(
       MaterialPageRoute(
-        builder: (_) =>
-            _PinScreen(start: _point, kind: _kind, existing: widget.existing),
+        builder: (_) => PlacePinScreen(
+          start: _point,
+          says: t('Move the map until the pin is on it.'),
+          tint: tint,
+          layers: [
+            ZoomGatedMarkers(
+              places: [for (final s in widget.existing) waterMarker(s)],
+            ),
+          ],
+        ),
       ),
     );
+    final point = pinned?.at;
     if (point == null || !mounted) return;
     setState(() {
       _point = point;
@@ -397,103 +403,6 @@ class _AddWaterScreenState extends State<AddWaterScreen> {
           FieldNote(wrong, wrong: true),
         ],
       ],
-    );
-  }
-}
-
-/// Where the new source stands: the map moves under a pin at its centre.
-/// Pops the point.
-class _PinScreen extends StatefulWidget {
-  const _PinScreen({
-    required this.start,
-    required this.kind,
-    required this.existing,
-  });
-
-  final LatLng start;
-  final WaterKind kind;
-  final List<WaterSource> existing;
-
-  @override
-  State<_PinScreen> createState() => _PinScreenState();
-}
-
-class _PinScreenState extends State<_PinScreen> {
-  final MapController _map = MapController();
-  final MapFollow _follow = MapFollow();
-
-  @override
-  void dispose() {
-    _follow.dispose();
-    _map.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final top = MediaQuery.paddingOf(context).top;
-    return Scaffold(
-      backgroundColor: pal.background,
-      bottomNavigationBar: ActionBar(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              t('Move the map until the pin is on it.'),
-              textAlign: TextAlign.center,
-              style: context.type.bodyLarge,
-            ),
-          ),
-          AppButton(
-            t('Use this spot'),
-            run: true,
-            onPressed: () => Navigator.of(context).pop(_map.camera.center),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: AppMap(
-              controller: _map,
-              center: widget.start,
-              // Close enough to tell one side of a street from the other.
-              zoom: 18,
-              follow: _follow,
-              children: [
-                MapTiles.layer(light: pal.isLight),
-                ZoomGatedMarkers(
-                  places: [for (final s in widget.existing) waterMarker(s)],
-                ),
-                YouAreHereLayer(follow: _follow),
-                MapLocationButtons(
-                  follow: _follow,
-                  alignment: Alignment.topRight,
-                  padding: EdgeInsets.only(top: top + 8, right: 24),
-                ),
-                MapTiles.attribution(),
-              ],
-            ),
-          ),
-          const MapVeil(height: 120),
-          IgnorePointer(
-            child: Center(
-              // The pin's point, not its middle, is on the map's centre.
-              child: Transform.translate(
-                offset: const Offset(0, -20),
-                child: Icon(
-                  AppIcons.locationOn,
-                  size: 44,
-                  color: pal.water,
-                  shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
-                ),
-              ),
-            ),
-          ),
-          Positioned(top: top + 8, left: 24, child: const BackWell()),
-        ],
-      ),
     );
   }
 }

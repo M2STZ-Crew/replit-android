@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../alerts/phone_alerts.dart';
 import '../../api/api_client.dart';
+import '../../api/last_answer.dart';
 import '../../api/live_refresh.dart';
+import '../../location/responder_tracker.dart';
+import '../../location/run_pick_up.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../i18n/i18n.dart';
@@ -51,6 +55,7 @@ class CoordinatorFeed extends ChangeNotifier {
 
   bool loaded = false;
   String? error;
+  final LastAnswer _answers = LastAnswer();
 
   /// How many times the lists were asked for, and the newest of those that
   /// has answered. A fire opened in between may not be in them yet
@@ -59,6 +64,12 @@ class CoordinatorFeed extends ChangeNotifier {
   int answered = 0;
 
   late final LiveRefresh _live = LiveRefresh(agencyChannels(agency), load);
+  late final RunPickUp _runs = RunPickUp(
+    api: api,
+    tracker: ResponderTracker.instance,
+    myId: myId,
+    orgId: me['primary_org_id'] as String?,
+  );
   Timer? _poll;
   bool _disposed = false;
 
@@ -93,6 +104,7 @@ class CoordinatorFeed extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    unawaited(PhoneAlerts.look(agency: agency));
     final turn = ++asked;
     try {
       final results = await Future.wait([
@@ -125,9 +137,12 @@ class CoordinatorFeed extends ChangeNotifier {
       ];
       loaded = true;
       error = null;
+      CrewLine.tell(_answers..came());
       notifyListeners();
+      unawaited(_runs.look(areas));
     } catch (_) {
       if (_disposed) return;
+      CrewLine.tell(_answers..missed());
       // Keep the last good lists; say so only when there are none.
       if (!loaded) {
         error = t('Could not load the queue. Check your signal.');
@@ -141,6 +156,7 @@ class CoordinatorFeed extends ChangeNotifier {
     _disposed = true;
     _poll?.cancel();
     unawaited(_live.dispose());
+    CrewLine.forget();
     super.dispose();
   }
 }

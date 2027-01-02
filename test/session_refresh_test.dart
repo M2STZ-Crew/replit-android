@@ -108,7 +108,12 @@ void main() {
       }),
     );
 
-    await api.postResponderLocation('a1', lat: 14.5, lng: 121.0);
+    await api.postResponderLocation(
+      'a1',
+      lat: 14.5,
+      lng: 121.0,
+      at: DateTime(2027),
+    );
 
     expect(seen, [
       'POST /incidents/a1/location Bearer expired-token',
@@ -134,7 +139,7 @@ void main() {
       }),
     );
     await Future.wait([
-      api.postResponderLocation('a1', lat: 1, lng: 2),
+      api.postResponderLocation('a1', lat: 1, lng: 2, at: DateTime(2027)),
       api.markArrived('a1'),
     ]);
     expect(refreshes, 1, reason: 'Supabase rotates the refresh token');

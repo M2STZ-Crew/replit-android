@@ -22,8 +22,10 @@ import 'package:replit/location/sos_location.dart';
 import 'package:replit/phone_question.dart';
 import 'package:replit/screens/camera_capture_screen.dart';
 import 'package:replit/screens/map_screen.dart';
+import 'package:replit/screens/place_pin_screen.dart';
 import 'package:replit/screens/sos_report_screen.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/design.dart' show BackWell;
 import 'package:replit/widgets/skeleton.dart';
 import 'package:replit/widgets/toast.dart';
 
@@ -396,10 +398,12 @@ void main() {
         utf8.decode(sent!.bodyBytes, allowMalformed: true),
         contains('14.5378'),
       );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.uploadLimit);
     });
 
-    testWidgets('SEND REPORT never waits for ever: it says why and can be '
-        'pressed again', (tester) async {
+    testWidgets('SEND REPORT never waits for ever: it leads to the map, and '
+        'can be pressed again', (tester) async {
       final stuck = _Stuck()..allowed = true;
       GeolocatorPlatform.instance = stuck;
       http.Request? sent;
@@ -420,10 +424,16 @@ void main() {
       await tester.pump(SosLocation.reportLimit);
       await settle(tester);
       expect(sent, isNull);
+      // Since v2.0.17 the place can be set by hand; they go back without one.
+      expect(find.byType(PlacePinScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byType(BackWell));
+      await settle(tester);
+      expect(sent, isNull);
       expect(find.text('SEND REPORT'), findsOneWidget);
       expect(
-        find.textContaining('Could not pinpoint your location.'),
-        findsAny,
+        find.text('Not sent yet. Set the place on the map first.'),
+        findsOneWidget,
       );
 
       // The message is above the button, not on it. The phone has come to
@@ -438,6 +448,8 @@ void main() {
       await tester.tap(find.text('SEND REPORT'));
       await settle(tester);
       expect(sent, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.uploadLimit);
     });
 
     testWidgets('it sends the place it knew a while ago rather than nothing', (

@@ -13,6 +13,8 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:latlong2/latlong.dart';
+import 'package:replit/widgets/design.dart';
+import 'package:replit/alerts/phone_alerts.dart';
 import 'package:replit/location/live_position.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/i18n/i18n.dart';
@@ -208,16 +210,18 @@ void main() {
     },
   };
 
-  Map<String, dynamic> mine(String status) => {
+  Map<String, dynamic> mine(String status, {bool arrived = true}) => {
     'id': 'd1',
     'responder_id': 'me',
     'responder_name': 'J. Pineda',
+    'organization_id': 'o1',
     'organization_name': 'Tanker 1',
     'agency_type': 'fire_volunteer',
     'status': status,
     'dispatched_at': ago(20),
-    'arrived_at': ago(12),
+    'arrived_at': arrived ? ago(12) : null,
   };
+  final onTheWay = mine('active', arrived: false);
 
   /// GET /incidents/runs as server v1.12.56 sends it (Figma RES-12):
   /// twelve runs, the third stood down before the unit arrived.
@@ -534,7 +538,7 @@ void main() {
         tester,
         'r08_arrival',
         (c) => brief(c, 'a5'),
-        client: api(areas: arrivals(), dispatches: [mine('active')]),
+        client: api(areas: arrivals(), dispatches: [onTheWay]),
         light: light,
         act: (tester) async {
           final here = said('I’m at the scene', caps: true);
@@ -592,6 +596,128 @@ void main() {
             );
           }
         },
+      );
+    });
+
+    // v2.0.17: "I can't go", another crew there first, one fire at a time.
+    final cannotGo = find.byWidgetPredicate(
+      (w) => w is TextLink && w.label == t("I can't go"),
+    );
+    testWidgets('r21 on the way ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'r21_on_the_way',
+        (c) => brief(c, 'a5'),
+        client: api(areas: arrivals(), dispatches: [onTheWay]),
+        light: light,
+        act: (tester) =>
+            Scrollable.ensureVisible(tester.element(cannotGo), alignment: 0.9),
+      );
+    });
+    testWidgets('r21b can not go ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'r21b_can_not_go',
+        (c) => brief(c, 'a5'),
+        client: api(areas: arrivals(), dispatches: [onTheWay]),
+        light: light,
+        act: (tester) async {
+          await tester.ensureVisible(cannotGo);
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.tap(cannotGo);
+        },
+      );
+    });
+    testWidgets('r21c others are there ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'r21c_others_there',
+        (c) => brief(c, 'a3'),
+        client: api(
+          areas: runs(),
+          dispatches: [
+            {
+              ...mine('active'),
+              'id': 'd2',
+              'responder_id': 'other',
+              'organization_id': 'o2',
+              'organization_name': 'BFP Pasay',
+            },
+            onTheWay,
+          ],
+        ),
+        light: light,
+      );
+    });
+    testWidgets('r21d on another fire ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'r21d_on_another_fire',
+        (c) => brief(c, 'a1'),
+        light: light,
+        act: (tester) async {
+          await ResponderTracker.instance.start(
+            incidentId: 'elsewhere',
+            dispatchId: 'd9',
+          );
+          final go = said('I am going', caps: true);
+          await tester.ensureVisible(go.first);
+          await tester.tap(go.first);
+        },
+      );
+    });
+    // v2.0.17: a phone that would not ring, one without a connection, and a
+    // place that is not exact.
+    for (final (name, trouble) in [
+      ('r22_alerts_blocked', AlertTrouble.blocked),
+      ('r22b_do_not_disturb', AlertTrouble.doNotDisturb),
+    ]) {
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        addTearDown(() => PhoneAlerts.trouble.value = null);
+        await shoot(
+          tester,
+          name,
+          (c) => ResponderShell(me: responder, api: c),
+          light: light,
+          act: (_) async => PhoneAlerts.trouble.value = trouble,
+        );
+      });
+    }
+    testWidgets('r23 lost connection ($mode)', skip: skip, (tester) async {
+      var asked = 0;
+      await shoot(
+        tester,
+        'r23_lost_connection',
+        (c) => ResponderShell(me: responder, api: c),
+        client: api(
+          list: () async => asked++ == 0
+              ? json(incidents().values.toList())
+              : throw http.ClientException('no signal'),
+        ),
+        light: light,
+        act: (tester) async {
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(seconds: 10));
+          }
+        },
+      );
+    });
+    testWidgets('r24 rough place ($mode)', skip: skip, (tester) async {
+      await shoot(
+        tester,
+        'r24_rough_place',
+        (c) => ResponderShell(me: responder, api: c),
+        client: api(
+          areas: {
+            'a1': {...incidents()['a1']!, 'place_exact_to_m': 1800},
+            'a2': {
+              ...incidents()['a2']!,
+              'place_by_hand': true,
+              'written_at': ago(95),
+            },
+          },
+        ),
+        light: light,
       );
     });
 

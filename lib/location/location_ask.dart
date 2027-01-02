@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../phone_question.dart';
@@ -46,6 +47,55 @@ abstract final class LocationAsk {
         answer == LocationPermission.denied ||
         answer == LocationPermission.deniedForever;
     return answer;
+  }
+
+  static const MethodChannel _device = MethodChannel('replit/device');
+
+  /// Whether the phone gives the exact location. Android 12 and newer, and
+  /// iPhones, let a person share the approximate one only, which is up to 2 km
+  /// off (v2.0.17). A phone that does not say has no such choice.
+  static Future<bool> isExact() async {
+    try {
+      return await Geolocator.getLocationAccuracy() !=
+          LocationAccuracyStatus.reduced;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Asks for the exact location where only the approximate one is allowed;
+  /// whether the phone gives it now.
+  ///
+  /// With [orSettings] the phone's Settings open when there was no question to
+  /// answer: after two times "no" Android asks nobody any more.
+  static Future<bool> exact({bool orSettings = false}) async {
+    if (await isExact()) return true;
+    final took = Stopwatch()..start();
+    bool? said;
+    try {
+      said = await PhoneQuestion.ask(_askExact);
+    } catch (_) {
+      said = false;
+    }
+    final allowed = said ?? await isExact();
+    if (!allowed &&
+        orSettings &&
+        took.elapsed < const Duration(milliseconds: 400)) {
+      await Geolocator.openAppSettings();
+    }
+    return allowed;
+  }
+
+  /// On Android not through the location plugin: that one asks for the
+  /// location "all the time" along with it, and Android then shows nothing.
+  static Future<bool> _askExact() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return await _device.invokeMethod<bool>('exactLocation') ?? false;
+    }
+    final now = await Geolocator.requestTemporaryFullAccuracy(
+      purposeKey: 'Report',
+    );
+    return now == LocationAccuracyStatus.precise;
   }
 
   /// Never asked, for tests.

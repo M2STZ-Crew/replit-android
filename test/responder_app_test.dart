@@ -367,6 +367,8 @@ void main() {
         'vehicle_name': 'Tanker 1',
         'crew_role': 'driver',
         'responder_name': 'J. Pineda',
+        // Their own arrival, not the first crew's (v2.0.17).
+        if (status == 'arrived') 'arrived_at': ago(3),
       });
       return pump(
         tester,

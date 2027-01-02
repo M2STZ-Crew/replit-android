@@ -231,6 +231,9 @@ class MapFollow extends ChangeNotifier {
 
   FollowMode get mode => _mode;
 
+  /// How many metres off the person's dot may be; null before there is one.
+  double? get accuracy => _here?.accuracy;
+
   /// Whether the map is moved for the person now.
   bool get _leads =>
       !_disposed && _mode != FollowMode.free && _approach == null && !_held;

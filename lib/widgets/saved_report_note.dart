@@ -5,6 +5,12 @@ import '../i18n/i18n.dart';
 import 'app_icons.dart';
 import 'design.dart';
 
+/// What becomes of a report that is saved on the phone. An iPhone only sends it
+/// while the app is open (v2.0.17).
+String savedReportText() => ReportQueue.sendsItself
+    ? t('Saved on this phone. It sends itself when the signal is back.')
+    : t('Saved on this phone. Keep RepLiT open until it is sent.');
+
 /// Where nobody is signed in: a report saved on this phone has not gone out,
 /// and does once somebody signs in (v2.0.16). Nothing at all while none waits.
 ///

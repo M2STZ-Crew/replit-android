@@ -25,6 +25,7 @@ import '../../theme.dart';
 import '../../widgets/alarm_ask_sheet.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
+import '../../widgets/cannot_go_sheet.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/felt.dart';
@@ -39,6 +40,7 @@ import '../../widgets/field_ops.dart'
         showArrivalSheet,
         showRequestSheet;
 import '../../widgets/map_marker.dart' show MapMarkerKind;
+import '../../widgets/no_connection.dart';
 import '../../widgets/rate_replit.dart';
 import '../../widgets/fire_type_row.dart';
 import '../../widgets/staff_shell.dart' show StaffAccount;
@@ -214,8 +216,15 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
   bool get _fireCrew => isFireCrew(widget.agency);
 
   /// This responder went: any dispatch of theirs on it, ended or not.
-  bool get _wentToIt =>
-      _dispatches.any((d) => d['responder_id'] == widget.myId);
+  bool get _wentToIt => _dispatches.any(
+    (d) => d['responder_id'] == widget.myId && d['status'] != 'withdrawn',
+  );
+
+  /// Not there yet, whoever else is: the way there, "I'm at the scene" and "I
+  /// can't go". The first two were gone as soon as another crew had arrived
+  /// (v2.0.17).
+  bool get _underWay =>
+      _hasActiveDispatch && _onGround && _myDispatch!['arrived_at'] == null;
 
   /// The run view: on the way or on scene, or stood down from it.
   bool get _onRun =>
@@ -361,6 +370,8 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
   void _maybeAskFireType() {
     final area = _area;
     if (_askedFireType || area == null || !_hasActiveDispatch) return;
+    // Another crew is there, this one is still driving (v2.0.17).
+    if (_underWay) return;
     if (!area.asksFireType || !area.onScene || area.fireType != null) return;
     // Only a fire team answers; a later one finds it answered.
     if (!area.mayAnswerFireType(StaffAccount.current)) return;
@@ -503,7 +514,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
   Future<void> _computeEta() async {
     final to = _area?.centre;
     final from = _here;
-    if (to == null || from == null || _status != 'en_route') {
+    if (to == null || from == null || !_underWay) {
       if (mounted && _etaText != null) setState(() => _etaText = null);
       return;
     }
@@ -556,6 +567,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
               {'_unit': _unit},
             ),
           ),
+          LeavesAnotherFire(area.id, tracker: _tracker),
           if (reported) ...[
             const SizedBox(height: 16),
             InlineAlert(
@@ -609,6 +621,17 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     }
   }
 
+  /// "I can't go" (v2.0.17): back to Duty, where the fire is offered again.
+  Future<void> _cannotGo(AreaView area) async {
+    if (_busy || !await confirmCannotGo(context, area) || !mounted) return;
+    var told = false;
+    await _action(
+      () => _api.withdraw(widget.incidentId).then((_) => told = true),
+      t('You are no longer going.'),
+    );
+    if (told && mounted) _backToDuty();
+  }
+
   void _verifyOnly() =>
       _action(() => _api.verifyIncident(widget.incidentId), t('Verified.'));
 
@@ -617,7 +640,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
   Future<void> _navigate() async {
     final area = _area;
     if (area == null) return;
-    final going = _hasActiveDispatch && _status == 'en_route';
+    final going = _underWay;
     var declined = false;
     await openRouteToArea(
       context,
@@ -1018,6 +1041,11 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     ),
   );
 
+  /// "No connection since …"; RUN has it over all of its tabs.
+  Widget? get _offline => widget.embedded
+      ? null
+      : const CrewOffline(padding: EdgeInsets.only(bottom: 16));
+
   // --------------------------------------------------- R03 Area brief ---
   Widget _brief(AreaView area, PlaceName place) {
     final pal = context.pal;
@@ -1048,6 +1076,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
           subtitle: subtitle.isEmpty ? null : subtitle,
         ),
         _list([
+          ?_offline,
           // Figma RES-03 has no alarm line: one shows once BFP sets a level.
           if (area.alarm.known) ...[
             AlarmStatusBanner(area.alarm, staff: true, compact: true),
@@ -1061,6 +1090,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
             ],
           ),
           const SizedBox(height: 16),
+          Cautions(area, padding: const EdgeInsets.only(bottom: 16)),
           if (ElsewhereNote.isFor(area)) ...[
             ElsewhereNote(area),
             const SizedBox(height: 16),
@@ -1179,7 +1209,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     final out = area.at('resolved_at');
     final title = switch (_status) {
       'en_route' => t('On the way'),
-      'arrived' => t('On scene'),
+      'arrived' => _underWay ? t('On the way') : t('On scene'),
       'rejected' => t('Rejected'),
       'declined' => t('No fire found'),
       _ => t('Stood down'),
@@ -1194,9 +1224,36 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
               : t('Fire out at {clockText}.', {'clockText': clockText(out)})
         : [
             ?place.line,
-            if (_status == 'en_route' && _etaText != null)
+            if (_underWay && _etaText != null)
               t('ETA {_etaText}', {'_etaText': _etaText}),
           ].join(' — ');
+    final way = [
+      const SizedBox(height: 16),
+      _sharingAlert(over),
+      if (_underWay) ...[
+        const SizedBox(height: 16),
+        AppButton(
+          t('Navigate'),
+          run: true,
+          icon: AppIcons.directions,
+          onPressed: _busy ? null : _navigate,
+        ),
+        const SizedBox(height: 10),
+        AppButton.secondary(
+          t('I’m at the scene'),
+          busy: _sendingGo == false,
+          onPressed: _busy ? null : () => _atTheScene(area),
+        ),
+        const SizedBox(height: 4),
+        Center(
+          child: TextLink(
+            t("I can't go"),
+            color: context.pal.textSoft,
+            onTap: () => _cannotGo(area),
+          ),
+        ),
+      ],
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1209,10 +1266,12 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
           subtitle: subtitle.isEmpty ? null : subtitle,
         ),
         _list([
+          ?_offline,
           // Figma RES-09: BFP's alarm while the fire burns; RES-10 drops it.
           if (!over && area.alarm.known) ...[
             AlarmStatusBanner(area.alarm, staff: true, compact: true),
           ],
+          Cautions(area, padding: const EdgeInsets.only(bottom: 16)),
           for (final h in _help) ...[
             _helpCard(area, h),
             const SizedBox(height: 16),
@@ -1241,6 +1300,9 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
               },
             ),
           ],
+          // Others may be there already: the way comes before what is asked on
+          // scene (v2.0.17).
+          if (_underWay) ...way,
           // On scene: what is burning, asked until answered. Stood down
           // (Figma RES-10) it is the Captain's report's, not this screen's.
           if (!over &&
@@ -1274,23 +1336,7 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
               UsedWaterRow(onTap: () => _recordWater(area)),
             ],
           ],
-          const SizedBox(height: 16),
-          _sharingAlert(over),
-          if (_status == 'en_route') ...[
-            const SizedBox(height: 16),
-            AppButton(
-              t('Navigate'),
-              run: true,
-              icon: AppIcons.directions,
-              onPressed: _busy ? null : _navigate,
-            ),
-            const SizedBox(height: 10),
-            AppButton.secondary(
-              t('I’m at the scene'),
-              busy: _sendingGo == false,
-              onPressed: _busy ? null : () => _atTheScene(area),
-            ),
-          ],
+          if (!_underWay) ...way,
           const SizedBox(height: 20),
           SectionHeader(over ? t('What happened') : t('What happens next')),
           const SizedBox(height: 4),
@@ -1407,8 +1453,14 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
         _dispatches.where((d) => d['responder_id'] == widget.myId).firstOrNull;
     final vehicle = (mine?['vehicle_name'] as String?)?.trim();
     if (vehicle == null || vehicle.isEmpty) return null;
+    // Of their own organization: another may have a "Tanker 1" too.
     final crew = _dispatches
-        .where((d) => (d['vehicle_name'] as String?)?.trim() == vehicle)
+        .where(
+          (d) =>
+              (d['vehicle_name'] as String?)?.trim() == vehicle &&
+              d['organization_id'] == mine?['organization_id'] &&
+              d['status'] != 'withdrawn',
+        )
         .toList();
     String? driver;
     for (final c in crew) {

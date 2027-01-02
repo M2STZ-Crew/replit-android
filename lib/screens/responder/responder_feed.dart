@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../alerts/phone_alerts.dart';
 import '../../api/api_client.dart';
+import '../../api/last_answer.dart';
 import '../../api/live_refresh.dart';
 import '../../location/responder_tracker.dart';
+import '../../location/run_pick_up.dart';
 import '../../models/area_view.dart';
 import 'responder_status.dart';
 import '../../i18n/i18n.dart';
@@ -49,15 +52,21 @@ class ResponderFeed extends ChangeNotifier {
 
   bool loaded = false;
   String? error;
+  final LastAnswer _answers = LastAnswer();
 
   /// The run RUN shows when nothing is being shared: the last one this
   /// session, kept after fire out so "Stood down" can be read.
   String? _lastRun;
 
   late final LiveRefresh _live = LiveRefresh(agencyChannels(agency), load);
+  late final RunPickUp _runs = RunPickUp(
+    api: api,
+    tracker: tracker,
+    myId: myId,
+    orgId: orgId,
+  );
   Timer? _poll;
   bool _disposed = false;
-  bool _checking = false;
 
   /// The Area this responder's run is for: the one their location is shared
   /// for, else the last one this session. Null when they have had none.
@@ -106,6 +115,7 @@ class ResponderFeed extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    unawaited(PhoneAlerts.look(agency: agency));
     try {
       final results = await Future.wait([
         api.getIncidents(),
@@ -117,10 +127,12 @@ class ResponderFeed extends ChangeNotifier {
       if (s is Map<String, dynamic>) stats = s;
       loaded = true;
       error = null;
+      CrewLine.tell(_answers..came());
       notifyListeners();
       unawaited(_pickUpRun());
     } catch (_) {
       if (_disposed) return;
+      CrewLine.tell(_answers..missed());
       // Keep the last good list; say so only when there is none.
       if (!loaded) {
         error = t('Could not reach command. Check your signal.');
@@ -130,33 +142,17 @@ class ResponderFeed extends ChangeNotifier {
   }
 
   /// A run made while the responder was on another screen, or before the
-  /// app was closed: sharing starts without waiting for them to open it.
-  /// Only Areas on the ground are checked — usually none, rarely two. A run
-  /// makes its fire this station's, wherever it is.
+  /// app was closed.
   Future<void> _pickUpRun() async {
-    if (tracker.isSharing || _checking) return;
-    _checking = true;
-    try {
-      for (final a in areas) {
-        if (!a.live || a.elsewhere) continue;
-        final dispatches = (await api.getDispatches(
-          a.id,
-        )).cast<Map<String, dynamic>>();
-        final mine = dispatches.where(
-          (d) => d['responder_id'] == myId && d['status'] == 'active',
-        );
-        if (mine.isNotEmpty) {
-          await tracker.start(
-            incidentId: a.id,
-            dispatchId: mine.first['id'] as String,
-          );
-          break;
-        }
-      }
-    } catch (_) {
-      // Tried again on the next read.
-    } finally {
-      _checking = false;
+    final mine = await _runs.look(areas);
+    final last = _lastRun;
+    if (_disposed || mine == null || last == null || tracker.isSharing) return;
+    final area = byId(last);
+    if (area == null || !(area.toDecide || area.active)) return;
+    // They can't go after all, or went to another: Duty offers it again.
+    if (!mine.contains(last)) {
+      _lastRun = null;
+      notifyListeners();
     }
   }
 
@@ -166,6 +162,7 @@ class ResponderFeed extends ChangeNotifier {
     tracker.sharingFor.removeListener(_onSharing);
     _poll?.cancel();
     unawaited(_live.dispose());
+    CrewLine.forget();
     super.dispose();
   }
 }

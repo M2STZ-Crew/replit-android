@@ -18,6 +18,8 @@ void main() {
   late List<Map<String, dynamic>> sent;
   late http.Response Function() reply;
 
+  final passwordField = find.byKey(const ValueKey('personal-email-password'));
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     sent = [];
@@ -38,6 +40,15 @@ void main() {
               'error': 'disposable_email',
               'message': 'mailinator.com gives out temporary email addresses.',
               'details': {'field': 'email', 'domain': 'mailinator.com'},
+            }),
+            400,
+          );
+        }
+        if (body['current_password'] != 'my-password') {
+          return http.Response(
+            jsonEncode({
+              'error': 'wrong_password',
+              'message': 'The password is not right.',
             }),
             400,
           );
@@ -216,10 +227,24 @@ void main() {
       await tester.ensureVisible(find.text('Personal email'));
       await tester.tap(find.text('Personal email'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'juan@gmail.com');
+      await tester.enterText(find.byType(TextField).first, 'juan@gmail.com');
+      // Whoever holds the phone is not enough (v2.0.17): without the password,
+      // or with a wrong one, nothing is saved and the email stands.
       await tester.tap(find.text('SEND LINK'));
       await tester.pumpAndSettle();
-      expect(sent.single, {'email': 'juan@gmail.com'});
+      expect(find.text('Enter your password.'), findsOneWidget);
+      await tester.enterText(passwordField, 'a-guess');
+      await tester.tap(find.text('SEND LINK'));
+      await tester.pumpAndSettle();
+      expect(find.text('The password is not right.'), findsOneWidget);
+      expect(sent, isEmpty);
+      await tester.enterText(passwordField, 'my-password');
+      await tester.tap(find.text('SEND LINK'));
+      await tester.pumpAndSettle();
+      expect(sent.single, {
+        'email': 'juan@gmail.com',
+        'current_password': 'my-password',
+      });
       expect(
         find.text('We sent a link to juan@gmail.com. Open it to confirm.'),
         findsOneWidget,
@@ -237,7 +262,11 @@ void main() {
       await tester.ensureVisible(find.text('Personal email'));
       await tester.tap(find.text('Personal email'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'juan@mailinator.com');
+      await tester.enterText(
+        find.byType(TextField).first,
+        'juan@mailinator.com',
+      );
+      await tester.enterText(passwordField, 'my-password');
       await tester.tap(find.text('SEND LINK'));
       await tester.pumpAndSettle();
       expect(sent, isEmpty);
@@ -249,15 +278,40 @@ void main() {
       );
     });
 
+    testWidgets('a confirmed one stays until the new one is confirmed', (
+      tester,
+    ) async {
+      await section(tester, {
+        'email': 'obryan.fircor@replit.com',
+        'personal_email': 'old@example.com',
+        'personal_email_verified': true,
+      });
+      await tester.ensureVisible(find.text('Personal email'));
+      await tester.tap(find.text('Personal email'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'new@gmail.com');
+      await tester.enterText(passwordField, 'my-password');
+      await tester.tap(find.text('SEND LINK'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'We sent a link to new@gmail.com. Until you open it, '
+          'old@example.com stays.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('old@example.com · confirmed'), findsOneWidget);
+    });
+
     testWidgets('a confirmed one says so, and other sign-ins have no row', (
       tester,
     ) async {
       await section(tester, {
         'email': 'obryan.fircor@replit.com',
-        'personal_email': 'odyssey@gmail.com',
+        'personal_email': 'old@example.com',
         'personal_email_verified': true,
       });
-      expect(find.text('odyssey@gmail.com · confirmed'), findsOneWidget);
+      expect(find.text('old@example.com · confirmed'), findsOneWidget);
 
       await section(tester, {'email': 'captain@brigade.example.com'});
       expect(find.text('Personal email'), findsNothing);

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../alerts/phone_alerts.dart';
 import '../../models/area_view.dart';
 import '../../theme.dart';
+import '../../widgets/alerts_off.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
@@ -53,7 +55,7 @@ class DutyTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: feed,
+      listenable: Listenable.merge([feed, PhoneAlerts.trouble]),
       builder: (context, _) => SafeArea(
         bottom: false,
         child: Column(
@@ -125,6 +127,10 @@ class DutyTab extends StatelessWidget {
             padding: padding,
             addRepaintBoundaries: false,
             children: [
+              if (PhoneAlerts.trouble.value case final trouble?) ...[
+                AlertsOff(trouble),
+                const SizedBox(height: 16),
+              ],
               if (waiting.isEmpty) ...[
                 _NothingWaiting(unit: feed.unit, agency: feed.agency),
                 const SizedBox(height: 16),
@@ -258,6 +264,7 @@ class DutyTab extends StatelessWidget {
           status: a.status,
           alarm: a.alarm,
           city: a.elsewhere ? a.inCity : null,
+          cautions: Cautions(a, padding: const EdgeInsets.only(top: 6)),
           title: t('Fire report'),
           place: cardPlace(a, place),
           facts: [
@@ -305,10 +312,15 @@ class _NothingWaiting extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            t(
-              'Incidents that ask for {agencyLabel} arrive here with a sound.',
-              {'agencyLabel': agencyLabel(agency)},
-            ),
+            PhoneAlerts.trouble.value == null
+                ? t(
+                    'Incidents that ask for {agencyLabel} arrive here with a '
+                    'sound.',
+                    {'agencyLabel': agencyLabel(agency)},
+                  )
+                : t('Incidents that ask for {agencyLabel} appear here.', {
+                    'agencyLabel': agencyLabel(agency),
+                  }),
             textAlign: TextAlign.center,
             style: context.type.bodySm.copyWith(color: pal.textSoft),
           ),

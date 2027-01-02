@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../alerts/touch.dart';
 import '../api/account_check.dart';
@@ -14,6 +15,8 @@ import '../api/session.dart';
 import '../api/session_end.dart';
 import '../api/report_queue.dart';
 import '../diagnostics/report_timing.dart';
+import '../location/last_place.dart';
+import '../location/live_position.dart' show aboutDistance;
 import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
@@ -21,10 +24,12 @@ import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
+import '../widgets/call_for_help.dart';
 import '../widgets/coordinator_kit.dart' show AgencyCard;
 import '../widgets/design.dart';
 import '../widgets/staff_shell.dart' show StaffAccount;
 import 'camera_capture_screen.dart';
+import 'place_pin_screen.dart';
 import 'report_status_screen.dart';
 import 'reporting_paused_screen.dart';
 import '../widgets/app_icons.dart';
@@ -35,6 +40,10 @@ import '../widgets/toast.dart';
 /// One choice in "Who should respond": the agency the server knows and the
 /// word a resident knows.
 typedef _Agency = ({String key, String label});
+
+/// Where a report says its fire is, and how many metres off the phone may be:
+/// null for a place its sender put on the map.
+typedef _Place = ({double lat, double lng, double? accuracyM, bool byHand});
 
 /// Fire is locked on. Every RepLiT report is a fire report, so the Fire
 /// Volunteers are always asked; the other three are added on top of it. The
@@ -64,8 +73,10 @@ const List<_Agency> _agencies = [
 /// in hand.
 ///
 /// The location is [SosLocation]'s fix, which may still be arriving when this
-/// screen opens. "Send report" waits for it only if it has not. With no answer
-/// from the server at all, the report is saved on the phone ([ReportQueue]).
+/// screen opens. "Send report" waits for it only if it has not. Where there is
+/// none, or none that is exact enough to find a fire by, its sender puts it on
+/// the map ([PlacePinScreen], v2.0.17). With no answer from the server at all,
+/// the report is saved on the phone ([ReportQueue]).
 class SosReportScreen extends StatefulWidget {
   const SosReportScreen({
     super.key,
@@ -106,15 +117,54 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// True while a pressed "Send" is still waiting on the GPS fix.
   bool _waitingForFix = false;
 
+  /// The place its sender put on the map, and its street.
+  LatLng? _pin;
+  String? _pinStreet;
+
+  /// They left the map without, and the rough place will have to do.
+  bool _skipped = false;
+
+  /// The map is open, until they are back from it.
+  Future<void>? _onMap;
+
+  /// A pressed "Send" need not wait for the phone any more.
+  Completer<void>? _pinned;
+
   /// Opened in the LIT tutorial's practice report: Send is "Submit
   /// Practice Report", and sends nothing.
   final bool _practice = Practice.active;
 
-  /// How long sending may take in an app that has not reached the server
-  /// since it was opened. After that the report is saved, and goes on trying.
-  static const Duration _patience = Duration(seconds: 15);
+  /// How long sending may take in front of a fire. After that the report is
+  /// saved, and goes on trying. Sooner in an app that has not reached the
+  /// server since it was opened (v2.0.16).
+  static const Duration _patience = Duration(seconds: 30);
+  static const Duration _patienceOffline = Duration(seconds: 15);
 
   Position? get _position => _location.position.value;
+
+  bool get _exact {
+    final at = _position;
+    return at != null && SosLocation.isExact(at);
+  }
+
+  _Place? get _place {
+    if (_pin case final pin?) {
+      return (
+        lat: pin.latitude,
+        lng: pin.longitude,
+        accuracyM: null,
+        byHand: true,
+      );
+    }
+    final at = _position;
+    if (at == null) return null;
+    return (
+      lat: at.latitude,
+      lng: at.longitude,
+      accuracyM: at.accuracy,
+      byHand: false,
+    );
+  }
 
   @override
   void initState() {
@@ -123,6 +173,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     unawaited(_nameThePlace());
     _location.position.addListener(_rebuild);
     _location.problem.addListener(_rebuild);
+    _location.looking.addListener(_rebuild);
     if (_practice) {
       Practice.resets.addListener(_resetChoices);
       Practice.tell(PracticeEvent.reportOpened);
@@ -135,6 +186,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
     Practice.resets.removeListener(_resetChoices);
     _location.position.removeListener(_rebuild);
     _location.problem.removeListener(_rebuild);
+    _location.looking.removeListener(_rebuild);
     _notes.dispose();
     super.dispose();
   }
@@ -148,9 +200,90 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// The place in words, when the photo was taken before the phone had it.
   Future<void> _nameThePlace() async {
     final at = _position;
-    if (at == null || _address != null) return;
+    if (at == null || _address != null || !_exact) return;
     final place = (await PlaceNames.of(at.latitude, at.longitude)).short;
     if (mounted && place != null) setState(() => _address = place);
+  }
+
+  /// The map opens at what the phone knows, for its sender to put the pin on
+  /// the fire. False when they went back without doing so.
+  Future<bool> _setOnMap({bool maySkip = false}) async {
+    if (_onMap != null) return false;
+    final known = _pin;
+    final at = _position;
+    final around = at == null || _exact ? null : at.accuracy;
+    final start =
+        known ??
+        (at == null ? LastPlace.start : LatLng(at.latitude, at.longitude));
+    final page = Navigator.of(context).push<PinnedPlace>(
+      MaterialPageRoute(
+        builder: (context) => PlacePinScreen(
+          start: start ?? metroManilaCenter,
+          zoom: known != null
+              ? 18
+              : start == null
+              ? metroManilaZoom
+              : PlacePinScreen.leastZoom,
+          within: known == null ? around : null,
+          guess: known == null && at == null,
+          says: at == null
+              ? t(
+                  'Your phone does not say where you are. Move the map until '
+                  'the pin is on the fire.',
+                )
+              : around == null
+              ? t('Move the map until the pin is on the fire.')
+              : t(
+                  'Your phone only knows it to about {distance}. Move the map '
+                  'until the pin is on the fire.',
+                  {'distance': aboutDistance(around)},
+                ),
+          tint: context.pal.live,
+          named: true,
+          maySkip: maySkip,
+        ),
+      ),
+    );
+    final back = _onMap = page.then((_) {});
+    final said = await page;
+    if (identical(_onMap, back)) _onMap = null;
+    if (!mounted || said == null) return false;
+    final pin = said.at;
+    setState(() {
+      _pin = pin ?? _pin;
+      _pinStreet = pin == null ? _pinStreet : null;
+      _skipped = pin == null;
+    });
+    if (pin == null) return true;
+    if (_pinned case final waiting? when !waiting.isCompleted) {
+      waiting.complete();
+    }
+    unawaited(_nameThePin(pin));
+    return true;
+  }
+
+  Future<void> _nameThePin(LatLng pin) async {
+    final street = (await PlaceNames.of(pin.latitude, pin.longitude)).short;
+    if (mounted && _pin == pin) setState(() => _pinStreet = street);
+  }
+
+  /// The place the report goes out with: the one on the map, or where the
+  /// phone is, as soon as it knows. Null when there is none, and its sender
+  /// went back from the map.
+  Future<_Place?> _findPlace() async {
+    if (_pin == null) {
+      // Usually already here: it has been working since the SOS hold began.
+      final pinned = _pinned = Completer<void>();
+      await Future.any([_location.forReport(), pinned.future]);
+      _pinned = null;
+      // They are putting it on the map at this moment.
+      await _onMap;
+    }
+    if (!mounted) return null;
+    final at = _place;
+    if (_pin != null || _exact || (at != null && _skipped)) return at;
+    if (!await _setOnMap(maySkip: at != null)) return null;
+    return _place;
   }
 
   /// The practice's choice of who responds, back to Fire alone.
@@ -229,39 +362,32 @@ class _SosReportScreenState extends State<SosReportScreen> {
     final session = Session.instance.current;
     setState(() {
       _submitting = true;
-      _waitingForFix = _position == null;
+      _waitingForFix = _pin == null && !_exact && !_skipped;
     });
-    Position? pos;
+    _Place? pos;
     try {
-      // Usually already here: it has been working since the SOS hold began.
-      pos = await _location.forReport();
+      pos = await _findPlace();
       if (!mounted) return;
       setState(() => _waitingForFix = false);
       if (pos == null) {
         timing.finish(outcome: 'no_location');
-        _toast(
-          _location.problem.value ??
-              t(
-                'Could not pinpoint your location. Move near a window or outdoors and try again.',
-              ),
-        );
+        _toast(t('Not sent yet. Set the place on the map first.'));
         return;
       }
       timing.mark('upload_started');
       final sending = _api.submitReport(
-        lat: pos.latitude,
-        lng: pos.longitude,
-        accuracyM: pos.accuracy,
+        lat: pos.lat,
+        lng: pos.lng,
+        accuracyM: pos.accuracyM,
+        byHand: pos.byHand,
         agencies: agencies,
         notes: _notes.text.trim(),
         photoBytes: _photo,
       );
-      // Opened without an answer from the server, and still none (v2.0.16): a
-      // connection that isn't there can take two minutes to say so, and
-      // nobody waits that long in front of a fire.
-      final data = await (AccountCheck.instance.waiting.value
-          ? sending.timeout(_patience)
-          : sending);
+      // A connection that isn't there can take minutes to say so.
+      final data = await sending.timeout(
+        AccountCheck.instance.waiting.value ? _patienceOffline : _patience,
+      );
       timing.mark('server_ack');
       timing.finish(outcome: 'sent');
       if (!mounted) return;
@@ -333,7 +459,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// [then] goes to the page that comes after, in place of the map. False when
   /// it can't.
   Future<void> _saveForLater(
-    Position pos,
+    _Place pos,
     List<String> agencies, {
     bool reached = false,
     Future<bool> Function()? then,
@@ -341,9 +467,10 @@ class _SosReportScreenState extends State<SosReportScreen> {
     final timing = ReportTiming.instance;
     try {
       await ReportQueue.instance.enqueue(
-        lat: pos.latitude,
-        lng: pos.longitude,
-        accuracyM: pos.accuracy,
+        lat: pos.lat,
+        lng: pos.lng,
+        accuracyM: pos.accuracyM,
+        byHand: pos.byHand,
         agencies: agencies,
         notes: _notes.text.trim(),
         photoBytes: _photo,
@@ -369,7 +496,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
   Future<void> _showSuccess(
     Map<String, dynamic> data,
     List<String> agencies,
-    Position pos,
+    _Place pos,
   ) async {
     // A coordinator's or responder's report starts acknowledged by their
     // organization (backend v1.12.44; 19 Nov 2026, "Acknowledged on
@@ -410,8 +537,8 @@ class _SosReportScreenState extends State<SosReportScreen> {
       reportId: data['id'] as String?,
       areaId: data['area_id'] as String?,
       designation: (data['area_designation'] as String?) ?? '—',
-      lat: pos.latitude,
-      lng: pos.longitude,
+      lat: pos.lat,
+      lng: pos.lng,
       submittedAt: when,
       agencies: agencies,
       message: data['message'] as String?,
@@ -477,7 +604,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
               flexMax: 180,
               // On the shortest phones the preview gives way before the page
               // scrolls: the photo is already taken, a tap retakes it.
-              flexFloor: cramped ? 56 : 72,
+              flexFloor: cramped || _stuck ? 56 : 72,
               keepFlex: true,
               top: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -504,17 +631,21 @@ class _SosReportScreenState extends State<SosReportScreen> {
                     SizedBox(height: ease(8, 20)),
                     title,
                   ],
-                  SizedBox(height: ease(6, 10)),
-                  Text(
-                    // C23 / R20: a Coordinator or Responder reporting.
-                    _staffLine() ??
-                        t(
-                          'Fire is always included. Add any other help you need.',
-                        ),
-                    style: context.type.bodySm.copyWith(
-                      color: context.pal.textSoft,
+                  // With no location on a short phone, 911 takes this line's
+                  // room, so that Send stays in view (v2.0.17).
+                  if (!(cramped && _stuck)) ...[
+                    SizedBox(height: ease(6, 10)),
+                    Text(
+                      // C23 / R20: a Coordinator or Responder reporting.
+                      _staffLine() ??
+                          t(
+                            'Fire is always included. Add any other help you need.',
+                          ),
+                      style: context.type.bodySm.copyWith(
+                        color: context.pal.textSoft,
+                      ),
                     ),
-                  ),
+                  ],
                   SizedBox(height: ease(10, 20)),
                   Eyebrow(t('Who should respond'), color: context.pal.muted),
                   const SizedBox(height: 8),
@@ -565,12 +696,14 @@ class _SosReportScreenState extends State<SosReportScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  // The way to the map has its own room around it.
+                  SizedBox(height: _leadsToMap ? 0 : 12),
                   PracticeTarget(
                     id: LitTargets.location,
                     // One line on a short phone, where every line counts.
                     child: _locationLine(lines: roomy < 0.5 ? 1 : 2),
                   ),
+                  if (_stuck) CallForHelp(height: cramped ? 44 : 48),
                 ],
               ),
               footer: Column(
@@ -624,23 +757,42 @@ class _SosReportScreenState extends State<SosReportScreen> {
   /// found, or cannot be (Send says why). (The old frame's "Location already sent" would be untrue: the
   /// location goes with the report, on "Send report".) With one line to say
   /// it in, only "Geotagged, F. Victor Street, Barangay 76"; a longer place
-  /// takes the lines it needs (v2.0.14).
+  /// takes the lines it needs (v2.0.14). Until it is exact, or once its sender
+  /// set it, the line leads to the map (v2.0.17).
   Widget _locationLine({int lines = 2}) {
     final pos = _position;
-    if (pos == null) {
-      final stuck = _location.problem.value != null;
+    final pin = _pin;
+    if (pin != null || pos == null || !_exact) {
+      final colour = pin == null ? context.pal.warn : context.pal.textSoft;
+      final said = Text(
+        pin != null
+            ? t('Set on the map · {place}', {
+                'place': _pinStreet ?? degrees(pin.latitude, pin.longitude),
+              })
+            : _location.looking.value || (pos == null && !_stuck)
+            ? t('Finding your location…')
+            : pos == null
+            ? t('No location yet')
+            : t('Location may be {distance} off', {
+                'distance': aboutDistance(pos.accuracy),
+              }),
+        // The way to the map is as high as two of them.
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: context.type.bodySm.copyWith(color: colour),
+      );
       return Row(
         children: [
-          LiveDot(color: context.pal.warn, size: 6),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              stuck ? t('No location yet') : t('Finding your location…'),
-              maxLines: lines,
-              overflow: TextOverflow.ellipsis,
-              style: context.type.bodySm.copyWith(color: context.pal.warn),
+          if (pin == null) ...[
+            LiveDot(color: context.pal.warn, size: 6),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: said),
+          if (_leadsToMap)
+            TextLink(
+              pin == null ? t('Set on map') : t('Change'),
+              onTap: () => unawaited(_setOnMap()),
             ),
-          ),
         ],
       );
     }
@@ -652,6 +804,21 @@ class _SosReportScreenState extends State<SosReportScreen> {
       style: context.type.bodySm.copyWith(color: context.pal.textSoft),
     );
   }
+
+  /// The line over Send leads to the map: there is no exact place yet, or its
+  /// sender has set it. Not once the report is on its way with the one it has.
+  bool get _leadsToMap =>
+      (_pin != null || !_exact) &&
+      !_practice &&
+      !_sent &&
+      (!_submitting || _waitingForFix);
+
+  /// The phone gave up on the location, and nobody has put it on the map.
+  bool get _stuck =>
+      _pin == null &&
+      _position == null &&
+      !_practice &&
+      _location.problem.value != null;
 
   /// The four agencies, two by two: cards 60 tall and 16 apart as in the
   /// frame on a tall phone, 48 and 8 on a short one ([FitPage.roominess]).
@@ -739,16 +906,19 @@ class _SosReportScreenState extends State<SosReportScreen> {
                 ),
               ] else
                 Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CustomPaint(
-                        size: const Size.square(34),
-                        painter: _CameraPainter(context.pal.label),
-                      ),
-                      const SizedBox(height: 10),
-                      Eyebrow(t('Tap to capture'), color: context.pal.muted),
-                    ],
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CustomPaint(
+                          size: const Size.square(34),
+                          painter: _CameraPainter(context.pal.label),
+                        ),
+                        const SizedBox(height: 10),
+                        Eyebrow(t('Tap to capture'), color: context.pal.muted),
+                      ],
+                    ),
                   ),
                 ),
               CustomPaint(painter: _BracketPainter(context.pal.selectedEdge)),
@@ -848,7 +1018,8 @@ class _CameraPainter extends CustomPainter {
 }
 
 /// The viewfinder's four coral corner brackets: 32px arms, 8px corner
-/// radius, 15px in from each edge.
+/// radius, 15px in from each edge; closer to it and shorter where the photo is
+/// low (v2.0.17: they ran into each other).
 class _BracketPainter extends CustomPainter {
   const _BracketPainter(this.accent);
 
@@ -856,9 +1027,9 @@ class _BracketPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const inset = 15.0;
-    const arm = 32.0;
-    const r = 8.0;
+    final inset = size.height < 90 ? 9.0 : 15.0;
+    final arm = math.min(32.0, (size.height - 2 * inset) * 0.4);
+    final r = math.min(8.0, arm);
     final paint = Paint()
       ..color = accent
       ..strokeWidth = 2
@@ -871,14 +1042,14 @@ class _BracketPainter extends CustomPainter {
         ..lineTo(o.dx, o.dy + sy * r)
         ..arcToPoint(
           Offset(o.dx + sx * r, o.dy),
-          radius: const Radius.circular(r),
+          radius: Radius.circular(r),
           clockwise: sx * sy > 0,
         )
         ..lineTo(o.dx + sx * arm, o.dy);
       canvas.drawPath(path, paint);
     }
 
-    corner(const Offset(inset, inset), 1, 1);
+    corner(Offset(inset, inset), 1, 1);
     corner(Offset(size.width - inset, inset), -1, 1);
     corner(Offset(inset, size.height - inset), 1, -1);
     corner(Offset(size.width - inset, size.height - inset), -1, -1);

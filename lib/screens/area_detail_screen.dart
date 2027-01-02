@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../alerts/fire_on_screen.dart';
 import '../api/api_client.dart';
+import '../api/last_answer.dart';
 import '../widgets/app_icons.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/live_position.dart';
@@ -21,6 +22,7 @@ import '../widgets/design.dart';
 import '../widgets/map_layers.dart';
 import '../widgets/map_marker.dart';
 import '../widgets/map_tiles.dart';
+import '../widgets/no_connection.dart';
 import '../widgets/report_gate.dart';
 import 'guide_screen.dart';
 import 'live_update_screen.dart';
@@ -86,6 +88,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
   late final ApiClient _api = widget.api ?? ApiClient();
   Timer? _poll;
 
+  final LastAnswer _answers = LastAnswer();
   Map<String, dynamic>? _area;
   String? _error;
   String? _street;
@@ -197,6 +200,7 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
     try {
       final area = await _api.getArea(widget.areaId);
       if (!mounted) return;
+      _answers.came();
       setState(() {
         _area = area;
         _error = null;
@@ -204,11 +208,13 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
       if (_street == null && _place == null) unawaited(_lookUpPlace());
       unawaited(_loadVote());
     } catch (_) {
-      if (mounted && _area == null) {
-        setState(
-          () => _error = t('Could not load this area. Check your signal.'),
-        );
-      }
+      if (!mounted) return;
+      _answers.missed();
+      setState(() {
+        if (_area == null) {
+          _error = t('Could not load this area. Check your signal.');
+        }
+      });
     }
   }
 
@@ -428,6 +434,10 @@ class _AreaDetailScreenState extends State<AreaDetailScreen> with ShowsFire {
               ],
             ),
             const SizedBox(height: 20),
+            NoConnection(
+              _over ? null : _answers.lostSince,
+              padding: const EdgeInsets.only(bottom: 16),
+            ),
             if (_area == null)
               _error == null
                   ? const LoadingInline()

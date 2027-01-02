@@ -44,6 +44,11 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>RepLiT uses the camera to photograph an incident you report and to verify your National ID.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Report</key>
+		<string>Fire crews go to the exact place you report. Without it they may be sent to another street.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>RepLiT uses your location to show you on the map and to send it with a report or a response, so help can find you.</string>
 	<key>UIApplicationSceneManifest</key>

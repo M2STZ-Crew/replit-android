@@ -185,6 +185,9 @@ void main() {
       expect(find.text('SANCHEZJUSTINE593'), findsNothing);
       expect(find.text('0% VERIFIED'), findsNothing);
       expect(find.text('Add your National ID for +50%'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.signInTimeout);
+      await tester.pump(ApiClient.answerLimit);
     });
 
     testWidgets('before the verification answers: its own percentage, and no '
@@ -199,6 +202,9 @@ void main() {
       expect(find.text('0% VERIFIED'), findsNothing);
       expect(find.text('Add your National ID for +50%'), findsNothing);
       expect(find.text('Your National ID is being checked'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.signInTimeout);
+      await tester.pump(ApiClient.answerLimit);
     });
 
     testWidgets('"National ID verified" arriving makes it ask again', (
@@ -270,6 +276,8 @@ void main() {
     expect(find.text('National ID verified'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(Spinner), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(ApiClient.answerLimit);
   });
 
   // ------------------------------------------------------------------------
@@ -297,6 +305,8 @@ void main() {
       await tester.pump();
       expect(done, isTrue);
       expect(Session.instance.isAuthenticated, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ApiClient.answerLimit);
     });
 
     test('an Admin, and only an Admin', () {
