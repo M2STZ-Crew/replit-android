@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../api/alerts_end.dart';
 import '../api/api_client.dart';
 import '../api/report_job.dart';
 import '../api/session.dart';
@@ -165,6 +166,10 @@ abstract final class LocationBeacon {
     }
   }
 
+  /// How old the place may be that the closed app sends: the server takes it
+  /// for where the phone is now.
+  static const Duration oldest = Duration(minutes: 30);
+
   /// One closed-app report, from WorkManager's isolate. True tells WorkManager
   /// the run is done; a run with nothing to do is not a failure.
   static Future<bool> reportWhileClosed({
@@ -176,7 +181,12 @@ abstract final class LocationBeacon {
     await Session.instance.restore();
     if (!Session.instance.isAuthenticated) return true;
     final position = await (locate ?? _locate)();
-    if (position == null) return true;
+    // An old place would have them asked about fires they are not near, and
+    // not about those they are (v2.0.18).
+    if (position == null ||
+        DateTime.now().difference(position.timestamp).abs() > oldest) {
+      return true;
+    }
     await (send ?? ApiClient().updateMyLocation)(
       position.latitude,
       position.longitude,
@@ -239,16 +249,21 @@ class _WorkManagerScheduler extends BeaconScheduler {
   Future<void> cancel(String name) => Workmanager().cancelByUniqueName(name);
 }
 
-/// WorkManager's way into Dart for what runs with the app closed: this, and a
-/// saved report ([ReportJob]). It keeps its name, by which a job from before an
-/// update finds it.
+/// WorkManager's way into Dart for what runs with the app closed: this, a
+/// saved report ([ReportJob]) and the end of the alerts ([AlertsEnd]). It keeps
+/// its name, by which a job from before an update finds it.
 @pragma('vm:entry-point')
 void locationBeaconDispatcher() {
   Workmanager().executeTask((task, input) async {
     WidgetsFlutterBinding.ensureInitialized();
-    if (task == ReportJob.task) {
+    final job = switch (task) {
+      ReportJob.task => ReportJob.run,
+      AlertsEnd.task => AlertsEnd.run,
+      _ => null,
+    };
+    if (job != null) {
       try {
-        return await ReportJob.run();
+        return await job();
       } catch (_) {
         return false;
       }

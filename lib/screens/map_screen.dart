@@ -49,6 +49,7 @@ import '../widgets/app_map.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../updates/update_banner.dart';
+import '../updates/update_nudge.dart';
 import '../widgets/map_layer_gate.dart';
 import '../widgets/place_sheet.dart' show placeName;
 import '../widgets/sheet_grip.dart';
@@ -1054,6 +1055,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   // --------------------------------------------------------- top overlay ---
+  /// A phone less high than this has no room above the list for the card of an
+  /// outdated copy and everything else (v2.0.18).
+  static const double _roomForAll = 800;
+
   Widget _topControls() {
     final queued = _queue.pending.value;
     return SafeArea(
@@ -1078,9 +1083,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             if (queued.isNotEmpty)
               _queueCard(queued)
             else ...[
-              _chips(),
-              const SizedBox(height: 16),
-              _locationCard(),
+              // The card of an outdated copy takes their place on a short
+              // phone, as a saved report does; × brings them back.
+              ValueListenableBuilder<bool>(
+                valueListenable: UpdateNudge.outdated,
+                builder: (context, outdated, _) =>
+                    outdated && MediaQuery.sizeOf(context).height < _roomForAll
+                    ? const SizedBox.shrink()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _chips(),
+                          const SizedBox(height: 16),
+                          _locationCard(),
+                        ],
+                      ),
+              ),
               MapNotesView(_notes),
             ],
           ],

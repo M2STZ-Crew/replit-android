@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
-import '../api/push_service.dart';
-import '../api/session.dart';
+import '../api/web_only.dart';
 import '../location/responder_tracker.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
 import '../screens/login_screen.dart';
@@ -415,17 +414,7 @@ class _StaffDrawerState extends State<StaffDrawer> {
 /// phone, end the session, and go to the login screen.
 Future<void> staffSignOut(NavigatorState nav, {ApiClient? api}) async {
   await ResponderTracker.instance.stop();
-  try {
-    await PushService.instance.unregister();
-  } catch (_) {
-    // A phone that never registered has nothing to unregister.
-  }
-  try {
-    await (api ?? ApiClient()).logout();
-  } catch (_) {
-    // Signed out on the phone regardless.
-  }
-  await Session.instance.clear();
+  await WebOnly.signOut(api ?? ApiClient());
   StaffAccount.current = null;
   nav.pushAndRemoveUntil(
     MaterialPageRoute<void>(builder: (_) => const LoginScreen()),

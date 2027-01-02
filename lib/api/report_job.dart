@@ -31,14 +31,14 @@ abstract final class ReportJob {
   @visibleForTesting
   static ReportJobScheduler? schedulerOverride;
 
-  static ReportJobScheduler get _scheduler =>
+  static ReportJobScheduler get scheduler =>
       schedulerOverride ?? const _WorkManagerJob();
 
   /// There is a report to send, or none any more.
   static Future<void> sync({required bool waiting}) async {
     if (!works) return;
     try {
-      await (waiting ? _scheduler.schedule(task) : _scheduler.cancel(task));
+      await (waiting ? scheduler.schedule(task) : scheduler.cancel(task));
     } catch (_) {
       // No WorkManager: the open app still sends it.
     }
@@ -105,7 +105,7 @@ abstract final class ReportJob {
   }
 }
 
-/// What starts the job: WorkManager on a phone.
+/// What starts a job that waits for internet: WorkManager on a phone.
 abstract class ReportJobScheduler {
   const ReportJobScheduler();
   Future<void> schedule(String name);

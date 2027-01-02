@@ -55,6 +55,7 @@ void main() {
     String status, {
     double? exactTo = 2000,
     bool byHand = false,
+    bool mocked = false,
     bool late = true,
   }) => {
     'id': 'a1',
@@ -74,6 +75,7 @@ void main() {
     'accepted_agencies': status == 'reported' ? [] : ['fire_volunteer'],
     'place_exact_to_m': exactTo,
     'place_by_hand': byHand,
+    'place_mocked': mocked,
     'written_at': late ? written.toUtc().toIso8601String() : null,
   };
 
@@ -117,6 +119,7 @@ void main() {
             'device_lng': 121.0014,
             'device_gps_accuracy_m': shown['place_exact_to_m'],
             'place_by_hand': shown['place_by_hand'],
+            'place_mocked': shown['place_mocked'],
             'written_at': shown['written_at'],
             'user_verified_percent': 100,
             'selected_agencies': ['fire_volunteer'],
@@ -199,6 +202,7 @@ void main() {
 
   const rough = 'Place may be 2 km off';
   const byHand = 'Place set on the map by hand';
+  const mocked = 'Place comes from a fake-GPS app';
   final late = 'Written ${whenText(written)}, sent later';
 
   for (final MapEntry(key: name, value: (status, page)) in pages.entries) {
@@ -237,6 +241,15 @@ void main() {
         expect(find.text(byHand), findsOneWidget);
         expect(anyDistance, findsNothing);
         expect(find.textContaining('sent later'), findsNothing);
+        await done(tester);
+      });
+
+      testWidgets('that an app made it up (v2.0.18)', (tester) async {
+        onTheWay();
+        shown = fire(status, exactTo: null, mocked: true, late: false);
+        await open(tester, page);
+        expect(find.text(mocked), findsOneWidget);
+        expect(find.text(byHand), findsNothing);
         await done(tester);
       });
 
@@ -351,6 +364,19 @@ void main() {
       await report(tester, {'place_by_hand': true});
       expect(find.text('Where they set it on the map'), findsOneWidget);
       expect(find.textContaining(rough), findsNothing);
+      await done(tester);
+    });
+
+    testWidgets('a place that an app made up (v2.0.18)', (tester) async {
+      PlaceNames.lookUp = (_, _) async => const PlaceName(street: 'Tramo');
+      await report(tester, {
+        'device_gps_accuracy_m': 1.0,
+        'place_mocked': true,
+      });
+      expect(find.text(mocked), findsOneWidget);
+      expect(find.text('Where the phone said it was'), findsOneWidget);
+      expect(find.textContaining('made it up'), findsOneWidget);
+      expect(find.textContaining('Tramo'), findsNothing);
       await done(tester);
     });
 

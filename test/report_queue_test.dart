@@ -403,6 +403,53 @@ void main() {
     expect(queue.pending.value, isEmpty);
   });
 
+  group('an update that moves the app to another folder (v2.0.18)', () {
+    /// What an iPhone does: everything is there, under another address.
+    Future<Directory> update() async {
+      final next = Directory.systemTemp.createTempSync('report_queue_next');
+      Directory(
+        '${dir.path}/report_queue',
+      ).renameSync('${next.path}/report_queue');
+      dir.deleteSync(recursive: true);
+      dir = next;
+      queue.reset();
+      queue.configureForTest(api: api(), dir: dir);
+      await queue.load();
+      return next;
+    }
+
+    test('keeps what waits, with its photo, and sends it', () async {
+      final r = await enqueueOne();
+      final next = await update();
+      final kept = queue.pending.value.single;
+      expect(kept.id, r.id);
+      expect(kept.photoPath, startsWith(next.path));
+      expect(await queue.flush(), 1);
+      expect(submits(), 1);
+      expect(File(kept.photoPath).existsSync(), isFalse, reason: 'cleaned up');
+    });
+
+    test('and again at the next one', () async {
+      await enqueueOne();
+      await update();
+      final second = await enqueueOne();
+      final next = await update();
+      expect(queue.pending.value, hasLength(2));
+      expect(queue.pending.value.last.id, second.id);
+      for (final r in queue.pending.value) {
+        expect(r.photoPath, startsWith(next.path));
+        expect(File(r.photoPath).existsSync(), isTrue);
+      }
+    });
+
+    test('one whose photo is gone is still not kept', () async {
+      final r = await enqueueOne();
+      File(r.photoPath).deleteSync();
+      await update();
+      expect(queue.pending.value, isEmpty);
+    });
+  });
+
   group('map cache', () {
     test('each layer keeps its own age, and the oldest is reported', () async {
       SharedPreferences.setMockInitialValues({

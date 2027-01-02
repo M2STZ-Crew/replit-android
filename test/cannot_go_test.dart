@@ -9,6 +9,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:replit/api/api_client.dart';
+import 'package:replit/api/live_hub.dart';
+import 'package:replit/api/live_refresh.dart';
 import 'package:replit/location/place_names.dart';
 import 'package:replit/location/responder_tracker.dart';
 import 'package:replit/models/post_incident_report.dart';
@@ -18,6 +20,7 @@ import 'package:replit/screens/coordinator/live_incident.dart';
 import 'package:replit/screens/responder/responder_incident_screen.dart';
 import 'package:replit/screens/responder/responder_shell.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/widgets/design.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hold.dart';
@@ -39,6 +42,26 @@ class _QuietGeo extends GeolocatorPlatform {
 /// v2.0.17, with a server that keeps backend v1.12.74's rules: nobody goes to
 /// two fires, whoever can't go says so until their own arrival, and nobody
 /// rejects a report they have not seen.
+/// The live line to one fire, up or down.
+class _Feed implements LiveFeed {
+  _Feed({required bool live}) : live = ValueNotifier(live);
+
+  @override
+  final ValueNotifier<bool> live;
+  @override
+  final ValueNotifier<bool> denied = ValueNotifier(false);
+  @override
+  Stream<Map<String, dynamic>> get messages => const Stream.empty();
+  @override
+  void start() {}
+  @override
+  void pause() {}
+  @override
+  void resume() {}
+  @override
+  Future<void> dispose() async {}
+}
+
 void main() {
   const crew = {
     'id': 'me',
@@ -166,6 +189,11 @@ void main() {
         if ((body['reports_seen'] as int? ?? 99) <
             (fires[id]!['report_count'] as int)) {
           return json({'error': 'new_report', 'message': 'In English'}, 409);
+        }
+        const steps = ['reported', 'verified', 'en_route'];
+        if (steps.indexOf('${fires[id]!['status']}') >
+            steps.indexOf('${body['status_seen']}')) {
+          return json({'error': 'moved_on', 'message': 'In English'}, 409);
         }
         fires[id]!['status'] = 'rejected';
     }
@@ -473,6 +501,59 @@ void main() {
       expect(find.textContaining('2 reports'), findsWidgets);
       await done(tester);
     });
+
+    testWidgets('a crew that left meanwhile is not called off', (tester) async {
+      fires['f1'] = fire('f1', 'Area 1', 'reported');
+      await show(
+        tester,
+        (api) => AreaDecisionScreen(areaId: 'f1', me: captain, api: api),
+      );
+      await tap(tester, find.text('REJECT THIS INCIDENT'));
+      fires['f1'] = fire('f1', 'Area 1', 'en_route');
+      crews['f1'] = [going('mate')];
+      await tap(tester, find.text('False alarm — no fire found'));
+      await tester.ensureVisible(find.text('HOLD TO REJECT'));
+      await settle(tester);
+      await holdOn(tester, find.text('HOLD TO REJECT'));
+      await settle(tester);
+      expect(posted.last.$2['status_seen'], 'reported');
+      expect(fires['f1']!['status'], 'en_route');
+      expect(
+        find.text(
+          "The incident's status changed. Look at it before you reject.",
+        ),
+        findsOneWidget,
+      );
+      // And it is there to look at.
+      expect(find.widgetWithText(LifecycleChip, 'On route'), findsOneWidget);
+      expect(find.text('OPEN LIVE'), findsOneWidget);
+      expect(find.text('REJECT THIS INCIDENT'), findsNothing);
+      await done(tester);
+    });
+
+    for (final live in [false, true]) {
+      testWidgets('the page is seconds behind at most, live line: $live', (
+        tester,
+      ) async {
+        final feedFor = LiveRefresh.feedFor;
+        LiveRefresh.feedFor = (_) => _Feed(live: live);
+        addTearDown(() => LiveRefresh.feedFor = feedFor);
+        fires['f1'] = fire('f1', 'Area 1', 'reported');
+        await show(
+          tester,
+          (api) => AreaDecisionScreen(areaId: 'f1', me: captain, api: api),
+        );
+        asked.clear();
+        await tester.pump(const Duration(seconds: 6));
+        await settle(tester);
+        // The server says by itself what changes: asked only now and then.
+        expect(asked, live ? isEmpty : ['f1']);
+        await tester.pump(const Duration(seconds: 12));
+        await settle(tester);
+        expect(asked, live ? ['f1'] : hasLength(greaterThan(1)));
+        await done(tester);
+      });
+    }
   });
 
   group('a run after the app was closed', () {

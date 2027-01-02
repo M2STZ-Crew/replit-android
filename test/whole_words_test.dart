@@ -12,6 +12,9 @@ import 'package:replit/navigation/voice_guide.dart';
 import 'package:replit/screens/directions_screen.dart';
 import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/updates/app_updates.dart';
+import 'package:replit/updates/update_banner.dart';
+import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/coordinator_kit.dart';
 import 'package:replit/widgets/design.dart';
 import 'package:replit/widgets/rate_replit.dart';
@@ -247,6 +250,65 @@ void main() {
         expectWhole(tester, t('Your review helps others find it.'));
         expectWhole(tester, t('Open Google Play').toUpperCase());
         expectWhole(tester, t('Not now').toUpperCase());
+      });
+    }
+
+    // v2.0.18: on the file of the old download page.
+    for (final lang in AppLanguage.values) {
+      testWidgets('"outdated" and the way to Google Play fit (${lang.name})', (
+        tester,
+      ) async {
+        LanguageChoice.current.value = lang;
+        StoreBuild.playOverride = false;
+        UpdateNudge.outdated.value = true;
+        addTearDown(() {
+          StoreBuild.playOverride = null;
+          UpdateNudge.reset();
+        });
+        tester.view.physicalSize = const Size(360, 690);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await show(
+          tester,
+          Column(
+            children: [
+              const UpdateBanner(),
+              Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showUpdateSheet(context),
+                  child: const Text('ask'),
+                ),
+              ),
+            ],
+          ),
+          width: 360 - 2 * 16,
+        );
+        expect(tester.takeException(), isNull);
+        expectWhole(tester, t('This RepLiT is outdated'));
+        expectWhole(
+          tester,
+          t(
+            'On Google Play, tap Uninstall, then Install. Your account and '
+            'reports stay.',
+          ),
+        );
+        expectWhole(tester, t('Open Google Play').toUpperCase());
+
+        UpdateNudge.outdated.value = false;
+        await tester.pump();
+        await tester.tap(find.text('ask'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final text in [
+          'This RepLiT is outdated',
+          'The new one is on Google Play. Your account and reports stay.',
+          'Tap Open Google Play.',
+          "On RepLiT's page, tap Uninstall, then Install.",
+          'Open RepLiT and sign in with the same email and password.',
+        ]) {
+          expectWhole(tester, t(text));
+        }
+        expectWhole(tester, t('Open Google Play').toUpperCase());
       });
     }
 

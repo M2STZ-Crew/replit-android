@@ -25,6 +25,7 @@ class QueuedReport {
     required this.photoPath,
     this.accuracyM,
     this.byHand = false,
+    this.mocked = false,
     this.testing,
     this.confirmedAt,
   });
@@ -36,6 +37,9 @@ class QueuedReport {
 
   /// Its place was set on the map, not by the phone (v2.0.17).
   final bool byHand;
+
+  /// An app on the phone made its place up (v2.0.18).
+  final bool mocked;
   final List<String> agencies;
   final String notes;
 
@@ -66,19 +70,25 @@ class QueuedReport {
     return since.isNegative ? Duration.zero : since;
   }
 
-  QueuedReport confirmed() => QueuedReport(
-    id: id,
-    lat: lat,
-    lng: lng,
-    accuracyM: accuracyM,
-    byHand: byHand,
-    agencies: agencies,
-    notes: notes,
-    queuedAt: queuedAt,
-    photoPath: photoPath,
-    testing: testing,
-    confirmedAt: DateTime.now(),
-  );
+  QueuedReport confirmed() => _with(confirmedAt: DateTime.now());
+
+  QueuedReport withPhoto(String path) => _with(photoPath: path);
+
+  QueuedReport _with({DateTime? confirmedAt, String? photoPath}) =>
+      QueuedReport(
+        id: id,
+        lat: lat,
+        lng: lng,
+        accuracyM: accuracyM,
+        byHand: byHand,
+        mocked: mocked,
+        agencies: agencies,
+        notes: notes,
+        queuedAt: queuedAt,
+        photoPath: photoPath ?? this.photoPath,
+        testing: testing,
+        confirmedAt: confirmedAt ?? this.confirmedAt,
+      );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -86,6 +96,7 @@ class QueuedReport {
     'lng': lng,
     'accuracy_m': accuracyM,
     'by_hand': byHand,
+    'mocked': mocked,
     'agencies': agencies,
     'notes': notes,
     'queued_at': queuedAt.toUtc().toIso8601String(),
@@ -100,6 +111,7 @@ class QueuedReport {
     lng: (j['lng'] as num).toDouble(),
     accuracyM: (j['accuracy_m'] as num?)?.toDouble(),
     byHand: j['by_hand'] == true,
+    mocked: j['mocked'] == true,
     agencies: (j['agencies'] as List).cast<String>(),
     notes: (j['notes'] as String?) ?? '',
     queuedAt: DateTime.parse(j['queued_at'] as String).toLocal(),
@@ -218,7 +230,7 @@ class ReportQueue {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final items = _stored(prefs);
+      final items = await _stored(prefs);
       if (items.isEmpty) return;
       pending.value = List.unmodifiable(items);
       _schedule();
@@ -227,16 +239,30 @@ class ReportQueue {
     }
   }
 
-  static List<QueuedReport> _stored(SharedPreferences prefs) {
+  Future<List<QueuedReport>> _stored(SharedPreferences prefs) async {
     final raw = prefs.getString(_prefsKey);
     if (raw == null) return const [];
-    return (jsonDecode(raw) as List)
-        .cast<Map<String, dynamic>>()
-        .map(QueuedReport.fromJson)
-        // A report whose photo is gone cannot be sent — the server
-        // requires one — so it is not kept pretending to wait.
-        .where((r) => File(r.photoPath).existsSync())
-        .toList();
+    final reports = [
+      for (final report in jsonDecode(raw) as List)
+        await _withItsPhoto(
+          QueuedReport.fromJson(report as Map<String, dynamic>),
+        ),
+    ];
+    // A report whose photo is gone cannot be sent — the server requires one —
+    // so it is not kept pretending to wait.
+    return reports.nonNulls.toList();
+  }
+
+  /// An iPhone moves the app's folder with every update, and the address that
+  /// was kept leads nowhere then: a report that waited for a signal was thrown
+  /// away (v2.0.18). Its photo moved along, under the same name.
+  Future<QueuedReport?> _withItsPhoto(QueuedReport report) async {
+    if (File(report.photoPath).existsSync()) return report;
+    final name = report.photoPath.split(RegExp(r'[/\\]')).last;
+    final moved = '${(await _dir()).path}${Platform.pathSeparator}$name';
+    return name.isNotEmpty && File(moved).existsSync()
+        ? report.withPhoto(moved)
+        : null;
   }
 
   /// Changes the list here and on the phone. The one on the phone is read
@@ -248,7 +274,7 @@ class ReportQueue {
     pending.value = List.unmodifiable(how(pending.value));
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final reports = how(_stored(prefs));
+    final reports = how(await _stored(prefs));
     await prefs.setString(
       _prefsKey,
       jsonEncode([for (final r in reports) r.toJson()]),
@@ -273,6 +299,7 @@ class ReportQueue {
     required String notes,
     required List<int> photoBytes,
     bool byHand = false,
+    bool mocked = false,
     bool? testing,
     bool reached = false,
   }) async {
@@ -288,6 +315,7 @@ class ReportQueue {
       lng: lng,
       accuracyM: accuracyM,
       byHand: byHand,
+      mocked: mocked,
       agencies: agencies,
       notes: notes,
       queuedAt: now,
@@ -416,6 +444,7 @@ class ReportQueue {
         notes: report.notes,
         photoBytes: bytes,
         byHand: report.byHand,
+        mocked: report.mocked,
         waited: report.waited,
         within: ApiClient.savedReportLimit,
       );

@@ -293,6 +293,21 @@ void main() {
       expect(find.textContaining('Ana Cruz'), findsOneWidget);
     });
 
+    // v2.0.18: "press it again" after a lost answer stood there twice.
+    testWidgets('the same press told twice is one line', (tester) async {
+      await open(tester, codes());
+      for (var i = 0; i < 2; i++) {
+        await tapWater(tester);
+        await tester.pump(CodeConfirmSheet.armAfter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SEND FC-6'));
+        await tester.pumpAndSettle();
+      }
+      expect(posted, hasLength(2));
+      expect(find.textContaining('FC-6 recorded at'), findsOneWidget);
+      expect(find.textContaining('Ana Cruz'), findsOneWidget);
+    });
+
     // v2.0.2: it used to be said behind the drawer.
     testWidgets('a press that fails is said in the drawer', (tester) async {
       Future<void> press() async {

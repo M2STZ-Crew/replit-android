@@ -178,6 +178,25 @@ extension Toasts on ScaffoldMessengerState {
     );
   }
 
+  /// Something that failed for want of a signal, with the way to try it
+  /// [again] (v2.0.18).
+  void failed(String text, {required VoidCallback again}) {
+    if (_waiting.isEmpty) clearSnackBars();
+    Touch.problem();
+    showSnackBar(
+      toastBar(
+        ToastBody(
+          text,
+          tone: ToastTone.error,
+          action: t('Try again'),
+          onAction: again,
+        ),
+        duration: errorStays,
+        persist: MediaQuery.accessibleNavigationOf(context),
+      ),
+    );
+  }
+
   /// News of a fire takes the place of older news of it (v2.0.12): its next
   /// stage is heard, and is not to wait behind the one before.
   void alert(SnackBar banner, {String? about}) {

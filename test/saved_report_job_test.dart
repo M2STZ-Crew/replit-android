@@ -73,15 +73,17 @@ void main() {
       field.group(1)!: field.group(2)!,
   };
 
-  Future<QueuedReport> save({bool byHand = false}) => queue.enqueue(
-    lat: 14.5378,
-    lng: 121.0014,
-    accuracyM: byHand ? null : 6,
-    byHand: byHand,
-    agencies: const ['fire_volunteer'],
-    notes: '',
-    photoBytes: const [0xFF, 0xD8, 0xFF, 0xD9],
-  );
+  Future<QueuedReport> save({bool byHand = false, bool mocked = false}) =>
+      queue.enqueue(
+        lat: 14.5378,
+        lng: 121.0014,
+        accuracyM: byHand ? null : 6,
+        byHand: byHand,
+        mocked: mocked,
+        agencies: const ['fire_volunteer'],
+        notes: '',
+        photoBytes: const [0xFF, 0xD8, 0xFF, 0xD9],
+      );
 
   /// As if it had been written [minutes] ago, and the app started since.
   Future<void> ago(int minutes) async {
@@ -247,6 +249,19 @@ void main() {
       );
       expect(fields()['place'], 'by_hand');
       expect(fields().containsKey('device_gps_accuracy_m'), isFalse);
+    });
+
+    test('that an app made its place up (v2.0.18)', () async {
+      await save(mocked: true);
+      await ago(1);
+      await queue.flush();
+      expect(fields()['place'], 'mocked');
+    });
+
+    test('nothing of a place that the phone was at', () async {
+      await save();
+      await queue.flush();
+      expect(fields().containsKey('place'), isFalse);
     });
 
     test('no time at all from a clock that went back', () async {

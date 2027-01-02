@@ -3,19 +3,17 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api/api_config.dart';
 
-/// Which copy of RepLiT this is (v1.12.44): one from Google Play, or one from
-/// the APK page.
+/// Which copy of RepLiT this is (v1.12.44): Google Play's, or another.
 ///
-/// Google Play updates the apps it installs and does not allow an app to
-/// install itself, so a Play copy has no updater of its own: "Check for
-/// updates" and "New Update!" open its Play Store page, the update banner never
-/// looks at GitHub, and it registers with the server as "1.12.44 play", which
-/// the server never tells of a GitHub release. Developer options warn rather
-/// than lock it (Google's test phones have them on).
+/// Google Play's copy is built with `--dart-define=PLAY_STORE=true`
+/// (.github/workflows/android-release.yml), so a copy knows by itself what it
+/// is, without internet. It registers with the server as "1.12.44 play", and
+/// Developer options warn rather than lock it (Google's test phones have them
+/// on).
 ///
-/// Built with `--flavor play --dart-define=PLAY_STORE=true`
-/// (.github/workflows/android-release.yml); the `play` flavor's manifest also
-/// leaves out the permission to install apps (android/app/src/play).
+/// Any other Android copy is the file of the old download page (12 November
+/// 2026 to 2 January 2027), or came from somebody's laptop. Nothing updates
+/// those since v2.0.18: [outdated].
 abstract final class StoreBuild {
   static const bool _play = bool.fromEnvironment('PLAY_STORE');
 
@@ -25,6 +23,20 @@ abstract final class StoreBuild {
 
   /// Whether this is the Google Play copy.
   static bool get play => playOverride ?? _play;
+
+  /// Whether this copy has to say that it is outdated and that Google Play has
+  /// the new one (v2.0.18; 2 January 2027: "can you detect if the app is still in
+  /// apk?"): any Android copy but Google Play's. A developer's own run (debug)
+  /// is not told.
+  static bool get outdated =>
+      outdatedOverride ??
+      (!play &&
+          !kDebugMode &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android);
+
+  @visibleForTesting
+  static bool? outdatedOverride;
 
   static const String packageId = 'com.m2stz.replit';
 

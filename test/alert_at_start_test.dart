@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
 import 'package:http/http.dart' as http;
@@ -26,7 +25,6 @@ import 'package:replit/screens/neighbour_alert_screen.dart';
 import 'package:replit/screens/report_status_screen.dart';
 import 'package:replit/screens/splash_screen.dart';
 import 'package:replit/theme.dart';
-import 'package:replit/updates/app_updates.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
 import 'citizen_flow_test.dart' show FakeGeo, fix;
@@ -42,6 +40,10 @@ void main() {
   late Map<String, Map<String, dynamic>> fires;
   late List<Map<String, dynamic>> reports;
   late Duration slow;
+  late int rung;
+
+  /// The server says nothing about a fire for a long time.
+  late bool stuck;
 
   http.Client server() => MockClient((req) async {
     final path = req.url.path;
@@ -51,6 +53,9 @@ void main() {
     }
     if (path == '/auth/me') await Future<void>.delayed(slow);
     final id = path.split('/').last;
+    if (stuck && path == '/areas/$id') {
+      await Future<void>.delayed(const Duration(seconds: 10));
+    }
     final Object? body = switch (path) {
       '/auth/me' => account,
       '/reports/mine' => reports,
@@ -76,11 +81,10 @@ void main() {
     'reported_at': DateTime.now().toUtc().toIso8601String(),
   };
 
-  /// Their report of an earlier fire, which they never closed with Done.
-  final last = ActiveReport(
+  ActiveReport about(String fire) => ActiveReport(
     owner: mail,
     reportId: 'r1',
-    areaId: 'last',
+    areaId: fire,
     designation: 'Area 1.2',
     lat: 14.5378,
     lng: 121.0014,
@@ -88,14 +92,19 @@ void main() {
     agencies: const ['fire_volunteer'],
   );
 
-  RemoteMessage alert(String type, String area, {String? id}) => RemoteMessage(
-    messageId: id,
-    notification: const RemoteNotification(
-      title: 'Is there a fire near you?',
-      body: 'Tap to send your own report.',
-    ),
-    data: {'type': type, 'area_id': area, 'sound_category': 'citizen'},
-  );
+  /// Their report of an earlier fire, which they never closed with Done.
+  final last = about('last');
+
+  RemoteMessage alert(String type, String area, {String? id, Duration? ago}) =>
+      RemoteMessage(
+        messageId: id,
+        sentTime: ago == null ? null : DateTime.now().subtract(ago),
+        notification: const RemoteNotification(
+          title: 'Is there a fire near you?',
+          body: 'Tap to send your own report.',
+        ),
+        data: {'type': type, 'area_id': area, 'sound_category': 'citizen'},
+      );
 
   setUp(() {
     SharedPreferences.setMockInitialValues({
@@ -103,7 +112,7 @@ void main() {
       'email': mail,
       'push_enabled': false,
       'map_coach_seen_v1': true,
-      'lit_tutorial_seen_v1.$mail': true,
+      'lit_tutorial_v2_$mail': 'completed',
     });
     GeolocatorPlatform.instance = FakeGeo()
       ..fresh = (Completer<Position>()..complete(fix(14.5378, 121.0014)));
@@ -112,6 +121,8 @@ void main() {
     ActiveReportStore.reset();
     asked = [];
     slow = Duration.zero;
+    rung = 0;
+    stuck = false;
     account = {'id': 'u1', 'role': 'general_user', 'email': mail};
     fires = {'last': fire('last', 'fire_out'), 'new': fire('new', 'arrived')};
     reports = const [];
@@ -135,7 +146,7 @@ void main() {
     Ringer.instance = Ringer(
       now: () => tester.binding.clock.now().difference(start),
       play: (_) async => true,
-      vibrate: (_) {},
+      vibrate: (_) => rung++,
     );
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
@@ -210,6 +221,33 @@ void main() {
     await settle(tester, 25);
     expect(find.text('Do you see it too?'), findsOneWidget);
   });
+
+  // v2.0.18: the question opened over the camera, in front of a fire.
+  for (final same in [true, false]) {
+    opens('while a report is written the question waits, and is '
+        '${same ? 'not asked about that fire' : 'asked after it'}', (
+      tester,
+    ) async {
+      await launch(tester);
+      await settle(tester, 30);
+      expect(find.byType(MapScreen), findsOneWidget);
+      ReportComposer.enter();
+      for (var i = 0; i < 2; i++) {
+        PushService.instance.onForeground(alert('neighborhood_alert', 'new'));
+        await settle(tester, 80);
+      }
+      expect(rung, 2, reason: 'heard all the same');
+      expect(find.byType(NeighbourAlertScreen), findsNothing);
+
+      if (same) await ActiveReportStore.start(about('new'));
+      ReportComposer.leave();
+      await settle(tester, 20);
+      expect(
+        find.byType(NeighbourAlertScreen, skipOffstage: false),
+        same ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 
   opens('a report the phone lost track of waits until they have answered', (
     tester,
@@ -304,6 +342,54 @@ void main() {
       expect(find.byType(AreaDecisionScreen), findsOneWidget);
     });
 
+    // v2.0.18: a phone that had slept rang for a fire rejected a minute and a
+    // half before.
+    opens('one that comes late is asked about first', (tester) async {
+      await launch(tester);
+      await settle(tester, 30);
+      int questions() => asked.where((a) => a == 'GET /areas/new').length;
+      Future<int> rings(String status, {required int seconds}) async {
+        fires['new'] = fire('new', status);
+        final before = rung;
+        PushService.instance.onForeground(
+          alert('incident_new', 'new', ago: Duration(seconds: seconds)),
+        );
+        await settle(tester, 30);
+        return rung - before;
+      }
+
+      expect(await rings('rejected', seconds: 95), 0);
+      expect(find.text('Is there a fire near you?'), findsNothing);
+      expect(questions(), 1);
+
+      expect(await rings('reported', seconds: 95), 1);
+      expect(find.text('Is there a fire near you?'), findsOneWidget);
+      expect(questions(), 2);
+
+      // One on time rings at once, whatever the server would say.
+      expect(await rings('rejected', seconds: 5), 1);
+      expect(questions(), 2);
+      await settle(tester, 120);
+    });
+
+    opens('without an answer a late one rings after four seconds', (
+      tester,
+    ) async {
+      await launch(tester);
+      await settle(tester, 30);
+      fires['new'] = fire('new', 'rejected');
+      stuck = true;
+      rung = 0;
+      PushService.instance.onForeground(
+        alert('incident_new', 'new', ago: const Duration(minutes: 2)),
+      );
+      await settle(tester, 35);
+      expect(rung, 0);
+      await settle(tester, 10);
+      expect(rung, 1);
+      await settle(tester, 120);
+    });
+
     opens('opens one under way in LIVE, not on a page of its own', (
       tester,
     ) async {
@@ -320,29 +406,6 @@ void main() {
         findsNothing,
       );
     });
-  });
-
-  testWidgets('"downloaded" opens Check for updates over home, not the '
-      'splash', (tester) async {
-    const channel = MethodChannel('replit/updates');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      channel,
-      (call) async => call.method == 'takeOpen' ? 'updates' : null,
-    );
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    var opened = 0;
-    final before = AppUpdates.onOpenRequested;
-    AppUpdates.onOpenRequested = () => opened++;
-    addTearDown(() => AppUpdates.onOpenRequested = before);
-
-    AppStart.begin();
-    unawaited(AppUpdates.listenForOpen());
-    await tester.pump(const Duration(seconds: 10));
-    expect(opened, 0);
-    AppStart.over(const {'role': 'general_user'});
-    await tester.pump();
-    expect(opened, 1);
   });
 
   test('once the app is open nothing waits', () async {

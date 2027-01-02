@@ -5,8 +5,14 @@ import 'package:geolocator_platform_interface/geolocator_platform_interface.dart
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dart:async';
+
 import 'package:replit/api/api_client.dart';
+import 'package:replit/api/live_hub.dart';
+import 'package:replit/api/live_refresh.dart';
+import 'package:replit/location/last_place.dart';
 import 'package:replit/location/live_position.dart';
+import 'package:replit/location/responder_tracker.dart';
 import 'package:replit/location/route_progress.dart';
 import 'package:replit/navigation/nav_route.dart';
 import 'package:replit/navigation/routing_service.dart';
@@ -51,6 +57,66 @@ class _StartGeo extends GeolocatorPlatform {
     speed: 0,
     speedAccuracy: 0,
   );
+}
+
+/// A phone inside a building: its location is on, and it finds nothing. It may
+/// still know where it [last] was.
+class _LostGeo extends _StartGeo {
+  _LostGeo({this.last});
+
+  final LatLng? last;
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) =>
+      Completer<Position>().future;
+
+  @override
+  Future<Position?> getLastKnownPosition({
+    bool forceLocationManager = false,
+  }) async => switch (last) {
+    null => null,
+    final at => Position(
+      latitude: at.latitude,
+      longitude: at.longitude,
+      timestamp: DateTime.now().subtract(const Duration(minutes: 40)),
+      accuracy: 20,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    ),
+  };
+}
+
+/// The server's live line, in the test's hands.
+class _Line implements LiveFeed {
+  final StreamController<Map<String, dynamic>> _in =
+      StreamController.broadcast();
+
+  void say(Map<String, dynamic> message) => _in.add(message);
+
+  @override
+  final ValueNotifier<bool> live = ValueNotifier(true);
+
+  @override
+  final ValueNotifier<bool> denied = ValueNotifier(false);
+
+  @override
+  Stream<Map<String, dynamic>> get messages => _in.stream;
+
+  @override
+  void start() {}
+
+  @override
+  void pause() {}
+
+  @override
+  void resume() {}
+
+  @override
+  Future<void> dispose() => _in.close();
 }
 
 /// Says nothing aloud; remembers what it would have said.
@@ -271,6 +337,7 @@ void main() {
   });
 
   group('to a fire, by road', () {
+    late List<LatLng> askedFrom;
     late List<LatLng> askedTo;
     late List<dynamic> offered;
     late bool traffic;
@@ -280,6 +347,9 @@ void main() {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       GeolocatorPlatform.instance = _StartGeo();
+      LivePosition.instance.fix.value = null;
+      LivePosition.instance.here.value = null;
+      askedFrom = [];
       askedTo = [];
       offered = [nt.lRoute];
       traffic = true;
@@ -288,6 +358,7 @@ void main() {
     });
 
     Future<RouteSet> fetch(LatLng from, LatLng to, {double? headingDeg}) async {
+      askedFrom.add(from);
       askedTo.add(to);
       if (failing) throw Exception('no route');
       return RouteSet(
@@ -829,8 +900,8 @@ void main() {
         areaId: 'a1',
         areaName: 'Area 1.2',
         place: 'F. Victor Street, Barangay 76',
-        markArrived: responding ? () async => arrivals++ : null,
-        readArea: () async => {
+        markArrived: responding ? (_) async => arrivals++ : null,
+        readArea: (_) async => {
           'status': status,
           'centroid_lat': at(1000, east: 1000).latitude,
           'centroid_lng': at(1000, east: 1000).longitude,
@@ -957,14 +1028,14 @@ void main() {
           FireRun(
             areaId: 'a1',
             areaName: 'Area 1.2',
-            markArrived: () async {
+            markArrived: (_) async {
               status = 'arrived'; // the server moved it a moment ago
               throw ApiException(
                 409,
                 "Cannot move an incident from 'arrived' to 'arrived'.",
               );
             },
-            readArea: () async => {
+            readArea: (_) async => {
               'status': status,
               'centroid_lat': at(1000, east: 1000).latitude,
               'centroid_lng': at(1000, east: 1000).longitude,
@@ -989,6 +1060,352 @@ void main() {
         expect(find.text('You are at the fire — Area 1.2'), findsOneWidget);
         expect(find.text('DONE'), findsOneWidget, reason: 'navigation ended');
         expect(arrivals, 0);
+      });
+
+      group('the fire is over on the way (v2.0.18)', () {
+        for (final (end, title, spoken) in [
+          ('fire_out', 'The fire is out', 'The fire is out.'),
+          ('closed', 'The fire is out', 'The fire is out.'),
+          ('rejected', 'Rejected', 'A coordinator rejected this incident.'),
+          ('declined', 'No fire found', 'A fire team found no fire.'),
+        ]) {
+          testWidgets('$end: the run ends, and the voice says why', (
+            tester,
+          ) async {
+            await pump(tester, run: run());
+            await settle(tester);
+            expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
+            // On the road the panel has folded itself away.
+            await moveTo(tester, at(200));
+            await tester.pump(const Duration(seconds: 4));
+            final sharing = ResponderTracker.instance.sharingFor;
+            addTearDown(() => sharing.value = null);
+            sharing.value = 'a1';
+            await settle(tester);
+            expect(find.text('Sharing your location'), findsOneWidget);
+
+            status = end;
+            voice.said.clear();
+            await tester.pump(DirectionsScreen.destinationEvery);
+            await settle(tester);
+            expect(
+              find.descendant(
+                of: find.byKey(const ValueKey('over')),
+                matching: find.text(title),
+              ),
+              findsOneWidget,
+            );
+            expect(voice.said, ['$spoken Navigation has ended.']);
+            expect(sharing.value, isNull, reason: 'nobody needs it any more');
+            expect(find.text('Sharing your location'), findsNothing);
+            expect(find.byKey(const ValueKey('maneuver-text')), findsNothing);
+            expect(find.byType(PolylineLayer), findsNothing);
+            expect(find.byType(PolylineLayer<int>), findsNothing);
+            expect(find.text('I’M AT THE SCENE'), findsNothing);
+            expect(find.text('END NAVIGATION'), findsNothing);
+            expect(find.textContaining('about'), findsNothing);
+            expect(
+              tester.getBottomLeft(find.text('DONE')).dy,
+              lessThan(874),
+              reason: 'the panel is open again',
+            );
+
+            // Driving on, past the place: no new way, no turn, no arrival.
+            final asked = askedFrom.length;
+            await moveTo(tester, at(600, east: 400));
+            await moveTo(tester, at(1000, east: 950));
+            await settle(tester);
+            expect(askedFrom, hasLength(asked));
+            expect(voice.said, hasLength(1));
+            expect(arrivals, 0);
+            expect(tester.takeException(), isNull);
+          });
+        }
+
+        testWidgets('the live line says so at once; opened again, it goes on', (
+          tester,
+        ) async {
+          final line = _Line();
+          final feedFor = LiveRefresh.feedFor;
+          LiveRefresh.feedFor = (_) => line;
+          addTearDown(() => LiveRefresh.feedFor = feedFor);
+          await pump(tester, run: run());
+          await settle(tester);
+
+          status = 'rejected';
+          line.say({'type': 'incident_rejected'});
+          await tester.pump(const Duration(milliseconds: 300));
+          await settle(tester);
+          expect(find.text('Rejected'), findsWidgets);
+          expect(find.byKey(const ValueKey('over')), findsOneWidget);
+
+          status = 'en_route';
+          voice.said.clear();
+          line.say({'type': 'incident_reopened'});
+          await tester.pump(const Duration(milliseconds: 300));
+          await settle(tester);
+          expect(find.byKey(const ValueKey('over')), findsNothing);
+          expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
+          expect(voice.said, isNotEmpty);
+          expect(find.text('I’M AT THE SCENE'), findsOneWidget);
+        });
+
+        testWidgets('while the road is still being chosen nothing is said '
+            'aloud', (tester) async {
+          status = 'fire_out';
+          await pump(tester, run: run(), choose: true);
+          await settle(tester);
+          expect(find.text('The fire is out'), findsOneWidget);
+          expect(find.text('START'), findsNothing);
+          expect(find.text('DONE'), findsOneWidget);
+          expect(voice.said, isEmpty);
+        });
+
+        testWidgets('joined to its neighbour: the run goes on there', (
+          tester,
+        ) async {
+          final there = at(1000, east: 1080);
+          var merged = false;
+          final read = <String>[];
+          final marked = <String>[];
+          await pushOver(
+            tester,
+            FireRun(
+              areaId: 'a1',
+              areaName: 'Near F. Victor St., Brgy 76, Pasay',
+              place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
+              street: 'F. Victor Street',
+              markArrived: (id) async => marked.add(id),
+              readArea: (id) async {
+                read.add(id);
+                return id == 'a1'
+                    ? {
+                        'id': 'a1',
+                        'status': merged ? 'merged' : 'en_route',
+                        'merged_into_area_id': merged ? 'b2' : null,
+                        'centroid_lat': at(1000, east: 1000).latitude,
+                        'centroid_lng': at(1000, east: 1000).longitude,
+                      }
+                    : {
+                        'id': 'b2',
+                        'status': 'en_route',
+                        'designation': 'Near Taft Ave., Brgy 75, Pasay',
+                        'place_line':
+                            'Near Taft Avenue, Barangay 75 Zone 10, Pasay',
+                        'centroid_lat': there.latitude,
+                        'centroid_lng': there.longitude,
+                      };
+              },
+            ),
+          );
+          merged = true;
+          await tester.pump(DirectionsScreen.destinationEvery);
+          await settle(tester);
+          expect(
+            find.text(
+              'It was joined to a neighbouring incident. You go on to that '
+              'one.',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text('TAFT AVENUE, BARANGAY 75 ZONE 10, PASAY'),
+            findsOneWidget,
+          );
+          expect(metresBetween(askedTo.last, there), lessThan(1));
+          expect(find.byKey(const ValueKey('over')), findsNothing);
+          expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
+
+          await moveTo(tester, at(1000, east: 1050));
+          await settle(tester);
+          expect(marked, ['b2']);
+          expect(read.last, 'b2');
+          await tester.pumpAndSettle();
+        });
+
+        testWidgets('joined in the very moment of arriving: it arrives there', (
+          tester,
+        ) async {
+          var merged = false;
+          final marked = <String>[];
+          await pushOver(
+            tester,
+            FireRun(
+              areaId: 'a1',
+              areaName: 'Area 1.2',
+              markArrived: (id) async {
+                marked.add(id);
+                if (id == 'a1') {
+                  merged = true;
+                  throw ApiException(403, 'Only an assigned responder …');
+                }
+              },
+              readArea: (id) async => {
+                'id': id,
+                'status': merged && id == 'a1' ? 'merged' : 'en_route',
+                'merged_into_area_id': merged && id == 'a1' ? 'b2' : null,
+                'designation': 'Area 1.2',
+                'centroid_lat': at(1000, east: 1000).latitude,
+                'centroid_lng': at(1000, east: 1000).longitude,
+              },
+            ),
+          );
+          await settle(tester);
+          await moveTo(tester, at(1000, east: 950));
+          await settle(tester);
+          expect(marked, ['a1', 'b2']);
+          await tester.pumpAndSettle();
+          expect(find.byType(DirectionsScreen), findsNothing);
+          expect(
+            find.text('You are on scene. Marked arrived.'),
+            findsOneWidget,
+          );
+        });
+      });
+
+      group('the phone does not find itself (v2.0.18)', () {
+        testWidgets('the fire is on the map at once; then the way from where '
+            'the phone last was, without turns; then from where it is', (
+          tester,
+        ) async {
+          GeolocatorPlatform.instance = _LostGeo(last: at(-300));
+          await pump(tester, run: run());
+          expect(find.byType(FlutterMap), findsOneWidget);
+          expect(find.byType(MapMarker), findsOneWidget);
+          expect(askedFrom, isEmpty, reason: 'it may be found in a moment');
+          expect(find.text('Finding your location…'), findsNothing);
+          expect(find.textContaining('—'), findsNothing, reason: 'no numbers');
+
+          await tester.pump(const Duration(seconds: 2));
+          await settle(tester);
+          expect(find.text('Finding your location…'), findsOneWidget);
+          expect(
+            find.text('Showing your last known position until then.'),
+            findsOneWidget,
+          );
+          expect(metresBetween(askedFrom.single, at(-300)), lessThan(1));
+          expect(
+            find.text('Last known: 2.0 km from the fire at Area 1.2'),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('maneuver-text')), findsNothing);
+          expect(voice.said, isEmpty, reason: 'a turn from there is wrong');
+
+          await tester.pump(const Duration(seconds: 18));
+          await settle(tester);
+          expect(
+            find.text(
+              'Showing your last known position until then. Go near a window '
+              'or outside.',
+            ),
+            findsOneWidget,
+          );
+
+          await moveTo(tester, at(0));
+          await settle(tester);
+          expect(find.text('Finding your location…'), findsNothing);
+          expect(metresBetween(askedFrom.last, at(0)), lessThan(1));
+          expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
+          expect(find.textContaining('about 4 min'), findsOneWidget);
+          expect(voice.said, hasLength(1));
+          expect(voice.said.single, isNot('Route updated.'));
+        });
+
+        testWidgets('with nowhere known the map still shows the fire', (
+          tester,
+        ) async {
+          GeolocatorPlatform.instance = _LostGeo();
+          await pump(tester, run: run());
+          await tester.pump(const Duration(seconds: 2));
+          await settle(tester);
+          expect(find.byType(FlutterMap), findsOneWidget);
+          expect(find.text('Finding your location…'), findsOneWidget);
+          expect(
+            find.text('The map shows the fire until then.'),
+            findsOneWidget,
+          );
+          expect(askedFrom, isEmpty);
+          expect(find.text('I’M AT THE SCENE'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('having last been at the fire is not arriving there', (
+          tester,
+        ) async {
+          GeolocatorPlatform.instance = _LostGeo(last: at(1000, east: 990));
+          await pump(tester, run: run());
+          await tester.pump(const Duration(seconds: 2));
+          await settle(tester);
+          expect(askedFrom, hasLength(1));
+          expect(arrivals, 0);
+          expect(find.textContaining('You are at the fire'), findsNothing);
+        });
+
+        testWidgets('choosing a road: from the last place, and it says so', (
+          tester,
+        ) async {
+          GeolocatorPlatform.instance = _LostGeo();
+          await pump(tester, run: run(), choose: true);
+          expect(find.text('Finding your location…'), findsOneWidget);
+          expect(
+            tester
+                .widget<AppButton>(find.widgetWithText(AppButton, 'START'))
+                .onPressed,
+            isNull,
+          );
+
+          LastPlace.remember(at(-100));
+          await tester.pump(const Duration(seconds: 2));
+          await settle(tester);
+          expect(
+            find.text(
+              'Finding your location… The directions start where you last '
+              'were.',
+            ),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('route-0')), findsOneWidget);
+
+          await moveTo(tester, at(0));
+          await settle(tester);
+          expect(
+            find.textContaining('The directions start where'),
+            findsNothing,
+          );
+          expect(askedFrom, hasLength(2));
+          expect(voice.said, isEmpty);
+        });
+
+        testWidgets('a phone with a wrong clock has a signal all the same', (
+          tester,
+        ) async {
+          GeolocatorPlatform.instance = _LostGeo();
+          await pump(tester, run: run());
+          Future<void> fix(double north, int second) async {
+            LivePosition.instance.offer(
+              at(north),
+              accuracy: 5,
+              speed: 8,
+              heading: 0,
+              time: DateTime.now().subtract(
+                Duration(minutes: 3, seconds: -second),
+              ),
+            );
+            await settle(tester);
+          }
+
+          await fix(0, 0);
+          expect(askedFrom, isEmpty, reason: 'it could be an old one');
+          await fix(8, 1);
+          expect(askedFrom, hasLength(1));
+          expect(find.byKey(const ValueKey('maneuver-text')), findsOneWidget);
+          await fix(16, 2);
+          expect(find.text('GPS signal lost'), findsNothing);
+          expect(find.textContaining('about 4 min'), findsOneWidget);
+          // One that is a minute older than the rest is old by any clock.
+          await fix(24, -58);
+          expect(find.text('GPS signal lost'), findsOneWidget);
+        });
       });
 
       testWidgets('north up, then heading up again', (tester) async {

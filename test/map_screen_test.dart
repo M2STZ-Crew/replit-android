@@ -396,6 +396,38 @@ void main() {
     expect(banner, findsNothing);
   });
 
+  // v2.0.18, on the file of the old download page. Its card is high, and a short
+  // phone had the chips and "You're here" lying on the list under it.
+  testWidgets('"outdated" stands above the chips, or in their place on a short '
+      'phone', (tester) async {
+    addTearDown(UpdateNudge.reset);
+    final card = find.byKey(const ValueKey('outdated-copy'));
+    final chips = find.byType(MapLayerChip);
+    final here = find.byType(MapPlaceCard);
+
+    UpdateNudge.outdated.value = true;
+    await pump(tester);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getBottomLeft(card).dy,
+      lessThan(tester.getTopLeft(chips.first).dy),
+    );
+    expect(here, findsOneWidget);
+
+    await pump(tester, size: const Size(360, 690));
+    expect(tester.takeException(), isNull);
+    expect(card, findsOneWidget);
+    expect(chips, findsNothing);
+    expect(here, findsNothing);
+    await tester.tap(
+      find.descendant(of: card, matching: find.byTooltip('Close')),
+    );
+    await tester.pump();
+    expect(card, findsNothing);
+    expect(chips, findsWidgets);
+    expect(here, findsOneWidget);
+  });
+
   testWidgets('the list drags down out of the way, and comes back', (
     tester,
   ) async {

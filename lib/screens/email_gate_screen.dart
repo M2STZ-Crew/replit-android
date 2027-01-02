@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api_client.dart';
 import '../api/email_gate.dart';
-import '../api/session.dart';
+import '../api/web_only.dart';
 import '../i18n/i18n.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
@@ -57,12 +57,7 @@ class _EmailGateScreenState extends State<EmailGateScreen> {
   }
 
   Future<void> _signOutTo(Widget screen) async {
-    try {
-      await _api.logout();
-    } catch (_) {
-      // Signed out on this phone regardless.
-    }
-    await Session.instance.clear();
+    await WebOnly.signOut(_api);
     if (!mounted) return;
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => screen),

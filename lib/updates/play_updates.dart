@@ -36,10 +36,10 @@ abstract final class PlayUpdates {
             AvailableRelease.fromPlay(info.availableVersionCode ?? 0),
           ),
         UpdateAvailability.updateNotAvailable => const UpToDate(),
-        UpdateAvailability.unknown => const UpdateCheckFailed('PLAY'),
+        UpdateAvailability.unknown => const UpdateCheckFailed(),
       };
     } catch (_) {
-      return const UpdateCheckFailed('PLAY');
+      return const UpdateCheckFailed();
     }
   }
 

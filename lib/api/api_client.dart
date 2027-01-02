@@ -204,13 +204,20 @@ class ApiClient {
     signedInHere();
   }
 
+  /// A name or birth date that the National ID was checked for (a 409, backend
+  /// v1.12.75).
+  static const String checkedWithId = 'checked_with_id';
+
   /// Update the caller's editable profile fields: PATCH /auth/me/profile.
-  /// Returns the refreshed /auth/me-shaped profile.
+  /// Returns the refreshed /auth/me-shaped profile. [checkAgain]: a checked
+  /// name or birth date changes, and the ID has to be sent again
+  /// ([checkedWithId]).
   Future<Map<String, dynamic>> updateProfile({
     String? fullName,
     String? mobile,
     String? dateOfBirth, // ISO yyyy-MM-dd
     String? gender,
+    bool checkAgain = false,
   }) async {
     final resp = await _client.patch(
       Uri.parse('${ApiConfig.baseUrl}/auth/me/profile'),
@@ -223,6 +230,7 @@ class ApiClient {
         'mobile': ?mobile,
         'date_of_birth': ?dateOfBirth,
         'gender': ?gender,
+        if (checkAgain) 'check_again': true,
       }),
     );
     return _decode(resp);
@@ -310,6 +318,7 @@ class ApiClient {
     required List<int> photoBytes,
     String photoFilename = 'sos.jpg',
     bool byHand = false,
+    bool mocked = false,
     Duration? waited,
     Duration within = uploadLimit,
   }) async {
@@ -326,8 +335,11 @@ class ApiClient {
       }
       if (notes != null && notes.isNotEmpty) request.fields['notes'] = notes;
       // What staff read about it (backend v1.12.74): its place was set on the
-      // map, and how long it waited here for a signal.
-      if (byHand) request.fields['place'] = 'by_hand';
+      // map, or made up by an app (backend v1.12.75), and how long it waited
+      // here for a signal.
+      if (byHand || mocked) {
+        request.fields['place'] = byHand ? 'by_hand' : 'mocked';
+      }
       if (waited != null) request.fields['waited_s'] = '${waited.inSeconds}';
       request.files.add(
         http.MultipartFile.fromBytes(
@@ -560,17 +572,19 @@ class ApiClient {
     _decode(resp);
   }
 
-  /// Unregister an FCM token: DELETE /devices/{token} (best-effort).
-  Future<void> unregisterDevice(String fcmToken) async {
+  /// Unregister an FCM token: DELETE /devices/{token}. False when the server
+  /// did not take it, or could not be reached.
+  Future<bool> unregisterDevice(String fcmToken) async {
     try {
-      await _client.delete(
+      final resp = await _client.delete(
         Uri.parse('${ApiConfig.baseUrl}/devices/$fcmToken'),
         headers: {
           'Authorization': 'Bearer ${Session.instance.accessToken ?? ''}',
         },
       );
+      return resp.statusCode < 300 || resp.statusCode == 404;
     } catch (_) {
-      // ignore — local token is cleared regardless
+      return false;
     }
   }
 
@@ -1385,6 +1399,7 @@ class ApiClient {
     bool prank = false,
     bool serious = false,
     int? reportsSeen,
+    String? statusSeen,
   }) async {
     final resp = await _client.post(
       Uri.parse('${ApiConfig.baseUrl}/incidents/$id/reject'),
@@ -1394,6 +1409,9 @@ class ApiClient {
         // With more by now, a 409 `new_report`: one of them may be the
         // neighbour who proves that it burns (v2.0.17).
         'reports_seen': ?reportsSeen,
+        // And a 409 `moved_on` if a crew left since: a page without the live
+        // line still said "Reported" (v2.0.18).
+        'status_seen': ?statusSeen,
         if (prank) 'prank': true,
         if (prank && serious) 'serious': true,
       }),
@@ -1957,6 +1975,11 @@ class ApiClient {
           'Crews are on their way to both incidents, so they stay separate.',
         ),
         'limit_reached' => t('Too many tries for now. Try again later.'),
+        // Backend v1.12.75.
+        'already_verified' => t('Your National ID is already verified.'),
+        'moved_on' => t(
+          "The incident's status changed. Look at it before you reject.",
+        ),
         // 18 and over (v1.12.27, app/services/age.py).
         'underage' => t('You must be 18 or older to use RepLiT.'),
         // Frozen for deletion (backend v1.12.35): the day it goes, and how

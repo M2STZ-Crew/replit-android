@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
 import '../api/phone_gate.dart';
-import '../api/session.dart';
+import '../api/web_only.dart';
 import '../models/ph_mobile.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
@@ -205,10 +205,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
 
   Future<void> _signOut() async {
     if (!await confirmLogOut(context) || !mounted) return;
-    try {
-      await _api.logout();
-    } catch (_) {}
-    await Session.instance.clear();
+    await WebOnly.signOut(_api);
     if (!mounted) return;
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

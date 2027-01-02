@@ -85,6 +85,8 @@ class NavDisplay {
 ///   in, with no turns, and a real route is retried on the same schedule.
 /// - **Voice.** [announcements] says each maneuver twice — once ahead (300 m
 ///   driving, 60 m walking) and once at it — and arrival once.
+/// - **Old positions** (v2.0.18). One that is only where the phone last was
+///   shows the way from there. It says no turns, and nobody arrives by it.
 /// - **The other way** (PRD v14 §4.9.2). [alternative] is the quickest other
 ///   route that still starts where the person is — one whose fork is behind
 ///   them is no way to go. [takeAlternative] follows it at once. With
@@ -184,6 +186,9 @@ class NavigationController extends ChangeNotifier {
   LiveFix? get lastFix => _lastFix;
   LiveFix? _lastFix;
 
+  /// [lastFix] is where the phone last was, not where it is now.
+  bool _old = false;
+
   /// When they will arrive, by the active route's remaining time.
   DateTime? get eta {
     final p = _progress;
@@ -240,7 +245,8 @@ class NavigationController extends ChangeNotifier {
   bool _disposed = false;
   DateTime? _lookedAt;
 
-  /// The first route, from [from].
+  /// The first route, from [from]; again once the phone's place is known
+  /// after all.
   Future<void> start(LatLng from, {double? headingDeg}) =>
       _request(from, headingDeg: headingDeg, force: true, first: true);
 
@@ -264,7 +270,9 @@ class NavigationController extends ChangeNotifier {
   void setNavigating(bool on) {
     if (on == _navigating) return;
     _navigating = on;
-    if (on && _progress != null && route != null) _announceStart();
+    // Ended and started again, it says the next turn again.
+    if (on) _said.clear();
+    if (on && _progress != null && route != null && !_old) _announceStart();
     notifyListeners();
   }
 
@@ -285,10 +293,11 @@ class NavigationController extends ChangeNotifier {
     return _request(from, headingDeg: _travelHeading(_lastFix), force: true);
   }
 
-  /// A new GPS fix.
-  void onFix(LiveFix fix) {
+  /// A new GPS fix, or an [old] one: where the phone last was.
+  void onFix(LiveFix fix, {bool old = false}) {
     if (_disposed) return;
     _lastFix = fix;
+    _old = old;
     final route = this.route;
     if (route == null) {
       _displays.add(NavDisplay(fix.point, fix.accuracy, _travelHeading(fix)));
@@ -301,20 +310,20 @@ class NavigationController extends ChangeNotifier {
       fix.point,
       _destination,
     );
-    if (!_arrived && metresLeft <= arrivedWithinMetres) {
+    if (!_arrived && !old && metresLeft <= arrivedWithinMetres) {
       _arrived = true;
       _say('arrived', 'You have arrived at $destinationName.');
     }
     _progress = placed;
     _displays.add(_display(route, placed, fix));
-    if (!_arrived) {
+    if (!_arrived && !old) {
       if (!route.approximate) {
         _watchOffRoute(placed, fix);
         if (_navigating) _announceNext(route, placed);
       }
     }
     _pickAlternative();
-    _maybeLook(fix);
+    if (!old) _maybeLook(fix);
     notifyListeners();
   }
 
@@ -348,7 +357,7 @@ class NavigationController extends ChangeNotifier {
     try {
       final set = await fetch(from, _destination, headingDeg: headingDeg);
       if (_disposed || seq != _seq) return; // superseded: drop it
-      final rerouted = _routes.isNotEmpty && !route!.approximate;
+      final rerouted = !first && _routes.isNotEmpty && !route!.approximate;
       _routes = set.routes;
       _provider = set.provider;
       _trafficAware = set.trafficAware;
@@ -420,7 +429,7 @@ class NavigationController extends ChangeNotifier {
     if (fix == null || route == null) return;
     _progress = _place(route, fix.point);
     _displays.add(_display(route, _progress!, fix));
-    if (_navigating && !_arrived) _announceStart();
+    if (_navigating && !_arrived && !_old) _announceStart();
   }
 
   // ----------------------------------------------------- the other way ---

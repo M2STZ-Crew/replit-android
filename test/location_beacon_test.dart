@@ -32,18 +32,19 @@ class _Scheduler extends BeaconScheduler {
   Future<void> cancel(String name) async => calls.add('cancel $name');
 }
 
-Position _at(double lat, double lng) => Position(
-  latitude: lat,
-  longitude: lng,
-  timestamp: DateTime.now(),
-  accuracy: 12,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: 0,
-  headingAccuracy: 0,
-  speed: 0,
-  speedAccuracy: 0,
-);
+Position _at(double lat, double lng, {Duration ago = Duration.zero}) =>
+    Position(
+      latitude: lat,
+      longitude: lng,
+      timestamp: DateTime.now().subtract(ago),
+      accuracy: 12,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
 
 void main() {
   late _Geo geo;
@@ -108,6 +109,21 @@ void main() {
       );
       expect(ok, isTrue, reason: 'a run with nothing to do is not a failure');
       expect(sent, isFalse);
+    });
+
+    // v2.0.18: indoors the phone gives its last place, of yesterday too.
+    test('an old place is not where the phone is', () async {
+      final sent = <double>[];
+      for (final minutes in [31, 600, 29]) {
+        expect(
+          await LocationBeacon.reportWhileClosed(
+            locate: () async => _at(14.5, 121, ago: Duration(minutes: minutes)),
+            send: (lat, _) async => sent.add(lat),
+          ),
+          isTrue,
+        );
+        expect(sent, minutes == 29 ? [14.5] : isEmpty);
+      }
     });
 
     test('no fix: nothing is sent, and the run still ends well', () async {

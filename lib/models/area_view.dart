@@ -8,7 +8,13 @@ import 'field_ops.dart';
 import 'alarm_status.dart';
 
 /// The same of one report ([AreaView.placeCaution], [AreaView.timeCaution]).
-String? placeCautionOf({double? exactTo, bool byHand = false}) => byHand
+String? placeCautionOf({
+  double? exactTo,
+  bool byHand = false,
+  bool mocked = false,
+}) => mocked
+    ? t('Place comes from a fake-GPS app')
+    : byHand
     ? t('Place set on the map by hand')
     : exactTo != null && exactTo > SosLocation.exactEnough
     ? t('Place may be {distance} off', {'distance': aboutDistance(exactTo)})
@@ -169,10 +175,12 @@ class AreaView {
 
   /// What a crew has to know before it goes by the place: that no phone gave
   /// it exactly, or that it was set by hand ("Place may be 2 km off",
-  /// backend v1.12.74). Null for one a phone was at.
+  /// backend v1.12.74) or made up by an app (backend v1.12.75). Null for one a
+  /// phone was at.
   String? get placeCaution => placeCautionOf(
     exactTo: (raw['place_exact_to_m'] as num?)?.toDouble(),
     byHand: raw['place_by_hand'] == true,
+    mocked: raw['place_mocked'] == true,
   );
 
   /// "Written today 2:05 PM, sent later": every report of it waited for a

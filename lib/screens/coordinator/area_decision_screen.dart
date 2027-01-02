@@ -88,8 +88,10 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     _load();
     _live.start();
     // As every other page of a fire: without the live line it is late, not
-    // wrong (v2.0.17).
-    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    // wrong (v2.0.17), and by seconds (v2.0.18). Someone may be on the way.
+    _poll = Timer.periodic(const Duration(seconds: 6), (timer) {
+      if (!_live.live || timer.tick % 3 == 0) _load();
+    });
     // Opening the Area is seeing it: no more reminder pings for it.
     if (widget.me['role'] == 'sub_admin') {
       unawaited(_api.markIncidentSeen(widget.areaId));
@@ -249,6 +251,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
         prank: choice.prank,
         serious: choice.serious,
         reportsSeen: seen,
+        statusSeen: area.status,
       );
       if (!mounted) return;
       _toast(
@@ -288,7 +291,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       area,
       choose: true,
       markArrived: _responding && area.status == 'en_route'
-          ? () => _api.markArrived(widget.areaId)
+          ? _api.markArrived
           : null,
     );
   }
@@ -580,13 +583,14 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
 /// Figma COO-09); a Responder's run starts at once (RES-06).
 ///
 /// [markArrived] is given only to someone responding: it puts "I'm at the
-/// scene" on the run panel (COO-10).
+/// scene" on the run panel (COO-10). It and [declineNoFire] are told which
+/// fire it is by then: [area] may have been joined to another one on the way.
 Future<void> openRouteToArea(
   BuildContext context,
   AreaView area, {
   bool choose = false,
-  Future<void> Function()? markArrived,
-  Future<bool> Function()? declineNoFire,
+  Future<void> Function(String areaId)? markArrived,
+  Future<bool> Function(AreaView area)? declineNoFire,
 }) async {
   final c = area.centre;
   if (c == null) return;
@@ -604,7 +608,9 @@ Future<void> openRouteToArea(
       place: place.line,
       street: place.street,
       markArrived: markArrived,
-      declineNoFire: declineNoFire,
+      declineNoFire: declineNoFire == null
+          ? null
+          : (joined) => declineNoFire(joined ?? area),
     ),
   );
 }

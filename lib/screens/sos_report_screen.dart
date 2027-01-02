@@ -42,8 +42,15 @@ import '../widgets/toast.dart';
 typedef _Agency = ({String key, String label});
 
 /// Where a report says its fire is, and how many metres off the phone may be:
-/// null for a place its sender put on the map.
-typedef _Place = ({double lat, double lng, double? accuracyM, bool byHand});
+/// null for a place its sender put on the map. [mocked]: an app on the phone
+/// made it up.
+typedef _Place = ({
+  double lat,
+  double lng,
+  double? accuracyM,
+  bool byHand,
+  bool mocked,
+});
 
 /// Fire is locked on. Every RepLiT report is a fire report, so the Fire
 /// Volunteers are always asked; the other three are added on top of it. The
@@ -154,6 +161,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
         lng: pin.longitude,
         accuracyM: null,
         byHand: true,
+        mocked: false,
       );
     }
     final at = _position;
@@ -163,6 +171,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
       lng: at.longitude,
       accuracyM: at.accuracy,
       byHand: false,
+      mocked: at.isMocked,
     );
   }
 
@@ -380,6 +389,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
         lng: pos.lng,
         accuracyM: pos.accuracyM,
         byHand: pos.byHand,
+        mocked: pos.mocked,
         agencies: agencies,
         notes: _notes.text.trim(),
         photoBytes: _photo,
@@ -471,6 +481,7 @@ class _SosReportScreenState extends State<SosReportScreen> {
         lng: pos.lng,
         accuracyM: pos.accuracyM,
         byHand: pos.byHand,
+        mocked: pos.mocked,
         agencies: agencies,
         notes: _notes.text.trim(),
         photoBytes: _photo,

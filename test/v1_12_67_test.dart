@@ -80,8 +80,9 @@ void main() {
       expect(gradle, isNot(contains('NO_FOREGROUND_LOCATION_ON_PLAY')));
     });
 
-    test('Play\'s copy still has no permission to install apps', () {
-      expect(gradle, contains('UPDATED_BY_GOOGLE_PLAY'));
+    test('no copy asks for the permission to install apps (v2.0.18)', () {
+      expect(manifest, isNot(contains('REQUEST_INSTALL_PACKAGES')));
+      expect(gradle, isNot(contains('REQUEST_INSTALL_PACKAGES')));
     });
   });
 
@@ -299,7 +300,7 @@ void main() {
     testWidgets('a copy Play did not install is told, with Play\'s page', (
       tester,
     ) async {
-      PlayUpdates.checkOverride = () async => const UpdateCheckFailed('PLAY');
+      PlayUpdates.checkOverride = () async => const UpdateCheckFailed();
       final context = await screen(tester);
       unawaited(showUpdateSheet(context));
       await tester.pumpAndSettle();
@@ -308,74 +309,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('OPEN GOOGLE PLAY'), findsOneWidget);
-    });
-  });
-
-  group('the APK page\'s copy moves to Google Play', () {
-    AvailableRelease release({Object? switchToPlay}) =>
-        AvailableRelease.fromManifest({
-          'version': '1.12.68',
-          'build': 100,
-          'tag': 'android-v1.12.68',
-          'apk': 'RepLiT-1.12.68.apk',
-          'size': 75 * 1024 * 1024,
-          'sha256': 'ab' * 32,
-          'notes': "What's new\n- Bug fixes and improvements.\n",
-          'switch_to_play': ?switchToPlay,
-        })!;
-
-    setUp(() {
-      StoreBuild.playOverride = false;
-      AppUpdates.supportedOverride = true;
-    });
-
-    test('only when the release says Google Play is ready', () {
-      expect(release().switchToPlay, isFalse);
-      expect(release(switchToPlay: false).switchToPlay, isFalse);
-      expect(release(switchToPlay: 'yes').switchToPlay, isFalse);
-      expect(release(switchToPlay: true).switchToPlay, isTrue);
-    });
-
-    testWidgets('the sheet explains the switch and keeps the APK', (
-      tester,
-    ) async {
-      AppUpdates.checkOverride = () async =>
-          UpdateAvailable(release(switchToPlay: true));
-      final context = await screen(tester);
-      unawaited(showUpdateSheet(context));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('switch-to-play')), findsOneWidget);
-      expect(find.text('RepLiT is now on Google Play'), findsOneWidget);
-      expect(
-        find.textContaining('tap Uninstall, then Install'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('same email and password'), findsOneWidget);
-      expect(find.text('OPEN GOOGLE PLAY'), findsOneWidget);
-      // A phone without Google Play still updates.
-      expect(find.text('UPDATE WITHOUT GOOGLE PLAY'), findsOneWidget);
-      // The notes, in general words.
-      expect(
-        find.textContaining('Bug fixes and improvements.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('until then, the APK update as before', (tester) async {
-      AppUpdates.checkOverride = () async => UpdateAvailable(release());
-      final context = await screen(tester);
-      unawaited(showUpdateSheet(context));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('switch-to-play')), findsNothing);
-      expect(find.text('DOWNLOAD AND INSTALL'), findsOneWidget);
-    });
-
-    test('CI writes the switch from the PLAY_SWITCH variable', () {
-      final workflow = File(
-        '.github/workflows/android-release.yml',
-      ).readAsStringSync();
-      expect(workflow, contains("vars.PLAY_SWITCH == 'true'"));
-      expect(workflow, contains(r'switch_to_play: $switch_to_play'));
     });
   });
 

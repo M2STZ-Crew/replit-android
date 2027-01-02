@@ -30,21 +30,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <!-- "Check for updates" (lib/updates/app_updates.dart) hands a downloaded
-         release to Android's installer, which asks once to allow it. Only the
-         APK page's copy asks for it: Google Play's copy (v1.12.44) is updated
-         by Play, whose policy keeps this permission from it, and names instead
-         a permission nobody defines, which Android ignores
-         (android/app/build.gradle.kts, installPermission). -->
-    <uses-permission android:name="${installPermission}"/>
     <!-- Every alert vibrates with the app open too (lib/alerts/buzz.dart).
          A normal permission: granted at install, nothing is asked. -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Nothing of the app goes into Google's backup or onto the next phone
+         (v2.0.18): its sign-in, a saved report and the person's name did.
+         Android 12 and up copy to the next phone by the rules alone. -->
     <application
         android:label="RepLiT"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/no_backup"
         android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
@@ -111,29 +109,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <!-- Check for updates (v1.12.48): DownloadManager says the update it
-             downloaded in the background is done; "The update is
-             downloaded" goes up (UpdateDownloads.kt). Exported, as the
-             system's download service sends it to this package. -->
-        <receiver
-            android:name=".UpdateDownloadReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
-            </intent-filter>
-        </receiver>
-        <!-- Shares the downloaded update's folder, and nothing else, with
-             Android's installer (res/xml/update_paths.xml,
-             MainActivity.installUpdate). -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

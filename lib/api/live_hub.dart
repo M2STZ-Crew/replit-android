@@ -50,6 +50,15 @@ class LiveHub with WidgetsBindingObserver {
   /// Whether the socket is open now.
   bool get connected => _wire != null;
 
+  /// How long the server may take to let us in, and then to greet us. Without
+  /// an end, one that took the call and said nothing kept every page without
+  /// its live line until the app was closed (v2.0.18).
+  static const Duration answerLimit = Duration(seconds: 15);
+  Timer? _answer;
+
+  /// The attempt that counts: one given up on may still come through.
+  int _attempt = 0;
+
   /// ws:// or wss:// on the same host and path as the REST API.
   static Uri socketUri() {
     final base = Uri.parse(ApiConfig.baseUrl);
@@ -109,10 +118,14 @@ class LiveHub with WidgetsBindingObserver {
   }
 
   Future<void> _open() async {
-    if (_channels.isEmpty || _background || _connecting || _wire != null) {
+    if (_channels.isEmpty || _background || _wire != null) return;
+    if (_connecting) {
+      // Somebody is back before it answered: its time counts again.
+      if (_answer?.isActive != true) _waitForAnswer();
       return;
     }
     _connecting = true;
+    final attempt = ++_attempt;
     try {
       if (_failures > 0) {
         // The access token may have run out while the socket was down; an
@@ -124,8 +137,9 @@ class LiveHub with WidgetsBindingObserver {
       final token = Session.instance.accessToken;
       if (token == null || token.isEmpty) return;
       if (_channels.isEmpty || _background) return;
+      _waitForAnswer();
       final wire = await _connect(socketUri(), token);
-      if (_channels.isEmpty || _background) {
+      if (attempt != _attempt || _channels.isEmpty || _background) {
         unawaited(wire.close());
         return;
       }
@@ -137,11 +151,22 @@ class LiveHub with WidgetsBindingObserver {
         onError: (Object _) => _onClosed(),
         cancelOnError: true,
       );
+      _waitForAnswer();
     } catch (_) {
-      _scheduleRetry();
+      if (attempt == _attempt) _scheduleRetry();
     } finally {
-      _connecting = false;
+      if (attempt == _attempt) _connecting = false;
     }
+  }
+
+  void _waitForAnswer() {
+    _answer?.cancel();
+    _answer = Timer(answerLimit, () {
+      _attempt++;
+      _connecting = false;
+      _closeWire();
+      _scheduleRetry();
+    });
   }
 
   void _onFrame(dynamic data) {
@@ -155,6 +180,7 @@ class LiveHub with WidgetsBindingObserver {
     if (decoded is! Map<String, dynamic>) return;
     switch (decoded['type']) {
       case 'connected':
+        _answer?.cancel();
         _greeted = true;
         _channels.values.forEach(_subscribeOn);
       case 'subscribed':
@@ -197,6 +223,7 @@ class LiveHub with WidgetsBindingObserver {
   }
 
   void _onClosed() {
+    _answer?.cancel();
     _frames = null;
     _wire = null;
     _greeted = false;
@@ -207,6 +234,7 @@ class LiveHub with WidgetsBindingObserver {
   }
 
   void _scheduleRetry() {
+    _answer?.cancel();
     _retry?.cancel();
     if (_channels.isEmpty || _background) return;
     _failures++;
@@ -215,6 +243,7 @@ class LiveHub with WidgetsBindingObserver {
   }
 
   void _closeWire() {
+    _answer?.cancel();
     final frames = _frames;
     final wire = _wire;
     _frames = null;
