@@ -503,8 +503,9 @@ class PushService {
   /// account, while somebody is still signed in. Without an answer the phone
   /// sees to it by itself ([AlertsEnd], v2.0.18).
   Future<void> unregister() async {
-    // No alerts wanted (or signing out): nothing to report while closed.
-    await LocationBeacon.cancelClosed();
+    // No alerts wanted (or signing out): nothing to report while closed. The
+    // server is told beside that, whatever Android answers.
+    unawaited(LocationBeacon.cancelClosed());
     final token = _token ?? await _safeToken();
     _token = null;
     _registered = false;

@@ -19,6 +19,10 @@ abstract final class AlertsEnd {
   static const String task = 'replit-alerts-end';
   static const String _key = 'alerts_end';
 
+  /// How long Android has to take the job, or to drop it. Without this, one
+  /// that never answers would keep the next account from being registered.
+  static const Duration _patience = Duration(seconds: 5);
+
   /// Gives up the address. Replaceable in tests.
   @visibleForTesting
   static Future<void> Function() giveUp = googles;
@@ -34,7 +38,9 @@ abstract final class AlertsEnd {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_key, true);
-      if (ReportJob.works) await ReportJob.scheduler.schedule(task);
+      if (ReportJob.works) {
+        await ReportJob.scheduler.schedule(task).timeout(_patience);
+      }
     } catch (_) {
       // No WorkManager: the next account on this phone takes it over.
     }
@@ -46,7 +52,9 @@ abstract final class AlertsEnd {
       final prefs = await SharedPreferences.getInstance();
       if (!prefs.containsKey(_key)) return;
       await prefs.remove(_key);
-      if (ReportJob.works) await ReportJob.scheduler.cancel(task);
+      if (ReportJob.works) {
+        await ReportJob.scheduler.cancel(task).timeout(_patience);
+      }
     } catch (_) {
       // [run] looks whether it is still wanted.
     }

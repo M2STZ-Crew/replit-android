@@ -13,6 +13,7 @@ import 'package:replit/api/push_service.dart';
 import 'package:replit/api/report_job.dart';
 import 'package:replit/api/session.dart';
 import 'package:replit/api/web_only.dart';
+import 'package:replit/location/location_beacon.dart';
 import 'package:replit/screens/email_gate_screen.dart';
 import 'package:replit/screens/login_screen.dart';
 import 'package:replit/screens/phone_verify_screen.dart';
@@ -30,6 +31,29 @@ class _Jobs extends ReportJobScheduler {
 
   @override
   Future<void> cancel(String name) async => waiting.remove(name);
+}
+
+/// An Android that never answers about the closed app's place. Nobody waits for
+/// it: the server is told all the same. (On a Linux machine the plugin really is
+/// like this in a test, which is how GitHub found it.)
+class _Silent extends BeaconScheduler {
+  const _Silent();
+
+  @override
+  Future<void> initialize() => Completer<void>().future;
+  @override
+  Future<void> schedule(String name, Duration every) =>
+      Completer<void>().future;
+  @override
+  Future<void> cancel(String name) => Completer<void>().future;
+}
+
+/// Nor about the job itself.
+class _SilentJobs extends ReportJobScheduler {
+  @override
+  Future<void> schedule(String name) => Completer<void>().future;
+  @override
+  Future<void> cancel(String name) => Completer<void>().future;
 }
 
 /// v2.0.18: who logged out without internet went on getting the alerts of the
@@ -65,6 +89,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     jobs = _Jobs();
     ReportJob.schedulerOverride = jobs;
+    LocationBeacon.schedulerOverride = const _Silent();
     asked = [];
     internet = true;
     address = 'first';
@@ -85,6 +110,7 @@ void main() {
 
   tearDown(() async {
     ReportJob.schedulerOverride = null;
+    LocationBeacon.schedulerOverride = null;
     AlertsEnd.giveUp = AlertsEnd.googles;
     PushService.instance.configureForTest();
     await Session.instance.clear();
@@ -155,6 +181,22 @@ void main() {
     expect(out, isTrue);
     // The requests that nobody waits for any more give up by themselves.
     await tester.pump(const Duration(seconds: 90));
+  });
+
+  testWidgets('an Android that is silent keeps nobody from their alerts', (
+    tester,
+  ) async {
+    internet = false;
+    unawaited(WebOnly.signOut(api()));
+    await tester.pump(const Duration(seconds: 6));
+    internet = true;
+    ReportJob.schedulerOverride = _SilentJobs();
+    Session.instance.setTokens(accessToken: 'ben', email: 'ben');
+    PushService.instance.forgetTryForTest();
+    unawaited(PushService.instance.keepRegistered(shown: true));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(asked, ['POST /devices first']);
   });
 
   test('somebody signs in first: the phone keeps its address', () async {
