@@ -1,20 +1,20 @@
 # Releasing RepLiT on Google Play
 
-Since v1.12.44 every release builds two copies of the app:
+Google Play's copy is the only one people get since v2.0.18 (2 January 2027). Any other
+Android copy is the file of the old download page (up to v2.0.17), a trial build or a
+laptop's:
 
-| | APK page copy | Google Play copy |
+| | Google Play's copy | Any other |
 | --- | --- | --- |
-| Where people get it | reportwhatslit-apk.vercel.app, Firebase App Distribution | Google Play |
-| Signed with | the team's debug key (as before) | the Play upload key, then Play's own key |
-| Updates | its own updater and the "New Update!" push | Google Play; "Check for updates" opens the Play Store page |
-| Developer options on | blocked (Exit, or call 911) | a warning with **Continue anyway** (Google's test phones have them on) |
-| Asks to install apps | yes | no |
+| Signed with | the Play upload key, then Play's own key | the team's debug key |
+| Updates | Google Play; "Check for updates" asks it | none: it says that it is outdated, with a button to Google Play |
+| Developer options on | a warning with **Continue anyway** (Google's test phones have them on) | blocked (Exit, or call 911) |
 
-The Play copy is built with
+It is built with
 `flutter build appbundle --android-project-arg=playStore=true --dart-define=PLAY_STORE=true`
-(see `.github/workflows/android-release.yml` and `android/app/build.gradle.kts`).
-It registers with the server as `"1.12.44 play"`, and the server never sends it
-the GitHub "New Update!" push (backend v1.12.34).
+(see `.github/workflows/android-release.yml` and `android/app/build.gradle.kts`), which is
+how a copy knows by itself what it is. It registers with the server as `"1.12.44 play"`, so
+the server knows too, and tells only the others that they are outdated (backend v1.12.75).
 
 ## 1. The upload key (once)
 
@@ -36,8 +36,8 @@ In GitHub: **Settings → Secrets and variables → Actions → New repository s
 - `UPLOAD_KEY_ALIAS`: `upload`
 - `UPLOAD_KEY_PASSWORD`: the key password
 
-Then delete `upload.jks.b64`. Until these secrets are set, the release still
-builds and publishes the APK; it only skips the Play bundle, with a notice.
+Then delete `upload.jks.b64`. Without these secrets a release stops at its first
+step.
 
 ## 2. Getting the bundle
 
@@ -99,7 +99,7 @@ account (with a D-U-N-S number) does not need this.
 ## 4. Each release
 
 1. Raise `version:` in `pubspec.yaml`, merge to `main`.
-2. **Android release** builds the APK and the bundle; when it succeeds,
+2. **Android release** builds the bundle; when it succeeds,
    **Google Play upload** puts the bundle on **open testing** with the
    release's "What's new" and sends it for Google's review. Managed
    publishing is off, so it goes live there once Google approves (hours to
@@ -151,11 +151,14 @@ stays the release run's artifact. To send a release that was skipped:
 release** run's id (the number in its address).
 
 If Play refuses a release (a declaration still missing, a policy question),
-the run fails with Play's own message; the APK and the GitHub release are
-already out by then.
+the run fails with Play's own message; the GitHub release is already out by
+then.
 
-## Moving people from the APK to Google Play
+## People who still have the old file
 
-The Play copy is signed with a different key, so Android will not install it
-over the APK copy. Uninstall the APK copy first, install from Play, and sign in
-again. Reports and accounts are on the server and are not lost.
+Google Play's copy is signed with a different key, so Android will not install it
+over the file. RepLiT says so on the file's home screen since v2.0.18, and its
+**Check for updates** since v1.12.67: uninstall, install from Google Play, and sign
+in again. Reports and accounts are on the server and are not lost. Only a report that
+the phone saved and could not send yet goes with the file, so the message waits until
+it is sent.

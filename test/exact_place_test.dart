@@ -447,6 +447,20 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a place that an app made up is sent as one (v2.0.18)', (
+      tester,
+    ) async {
+      geo.says = [
+        Position.fromMap({...exact.toJson(), 'is_mocked': true}),
+      ];
+      unawaited(SosLocation.instance.warmUp());
+      await open(tester, form());
+      await press(tester, 'SEND REPORT');
+      expect(sent.single['place'], 'mocked');
+      expect(sent.single['device_gps_accuracy_m'], isNotNull);
+      await close(tester);
+    });
+
     testWidgets('an exact place: no map, no more words than before', (
       tester,
     ) async {

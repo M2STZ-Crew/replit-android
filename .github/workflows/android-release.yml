@@ -1,5 +1,8 @@
-# Build the Android app on GitHub's servers and hand it to the team through
-# Firebase App Distribution — no laptop involved. One-time setup: docs/ci-release.md
+# Build the Android app on GitHub's servers, no laptop involved. A push to main
+# builds Google Play's copy, the only one there is since v2.0.18 (2 Jan 2027:
+# "end it. and remove that download page also, because we are in google play
+# now!"); play-upload.yml then sends it to open testing. One-time setup:
+# docs/ci-release.md
 name: Android release
 
 on:
@@ -9,13 +12,13 @@ on:
       - "**.md"
       - "docs/**"
   # "Run workflow" button on the Actions tab, for a rebuild without a code change.
-  # On a branch other than main it only builds an APK to try out (v2.0.12): the
-  # steps that send or publish anything are for main alone.
+  # On a branch other than main it builds an APK to try on a phone of one's own
+  # (v2.0.12), and nothing else: it is sent to nobody and published nowhere.
   workflow_dispatch:
 
 # The repository is public, and there is deliberately no pull_request trigger,
 # so a fork can never run with the secrets. Read-only by default; the job
-# below may write only to make the release "Check for updates" reads.
+# below may write only to make the release that names the newest version.
 permissions:
   contents: read
 
@@ -26,19 +29,19 @@ concurrency:
 env:
   # The version the tested laptop build used.
   FLUTTER_VERSION: "3.44.4"
-  # Firebase App Distribution target. A public identifier — it ships inside the APK.
-  FIREBASE_APP_ID: "1:147724922942:android:da6473b4219f07db9ca16f"
-  # SHA-256 of the certificate every build must be signed with: the debug key the
-  # app was first installed with. Android refuses to update an installed app from
-  # a build signed with a different key, so a mismatched build is never distributed.
+  # SHA-256 of the certificate a trial build must be signed with: the team's debug
+  # key. Android refuses to install over an app signed with a different key, so a
+  # trial signed with another one could not be tried where the last one was.
+  # Google Play's copy is signed with the upload key instead.
   EXPECTED_CERT_SHA256: "35220c1aa4353ae043aa32aae29bbe6e7707f00feb7f190c93a60a80798542e8"
+  ON_GOOGLE_PLAY: "https://play.google.com/store/apps/details?id=com.m2stz.replit"
 
 jobs:
   build-and-distribute:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # One write to the repository: the GitHub release "Check for updates"
-    # reads, made by the last step. Still no pull_request trigger, so only a
+    # One write to the repository: the GitHub release that names the newest
+    # version, made on main alone. Still no pull_request trigger, so only a
     # push to main (or the Run workflow button) can run it.
     permissions:
       contents: write
@@ -47,20 +50,27 @@ jobs:
     steps:
       - name: Check the secrets and variables are set
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           REPLIT_API_BASE: ${{ vars.REPLIT_API_BASE }}
-          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
         run: |
+          wanted=(GOOGLE_SERVICES_JSON MAPBOX_TOKEN)
+          if [ "$ON_MAIN" = "true" ]; then
+            wanted+=(UPLOAD_KEYSTORE_BASE64 UPLOAD_KEYSTORE_PASSWORD UPLOAD_KEY_ALIAS UPLOAD_KEY_PASSWORD)
+          else
+            wanted+=(DEBUG_KEYSTORE_BASE64)
+          fi
           missing=()
-          for name in DEBUG_KEYSTORE_BASE64 GOOGLE_SERVICES_JSON MAPBOX_TOKEN FIREBASE_SERVICE_ACCOUNT_JSON; do
+          for name in "${wanted[@]}"; do
             [ -n "${!name}" ] || missing+=("secret $name")
           done
-          for name in REPLIT_API_BASE FIREBASE_TESTER_GROUPS; do
-            [ -n "${!name}" ] || missing+=("variable $name")
-          done
+          [ -n "$REPLIT_API_BASE" ] || missing+=("variable REPLIT_API_BASE")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Not set: ${missing[*]}. See docs/ci-release.md."
             exit 1
@@ -81,11 +91,12 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Check the signing key before building
+      - name: Check the trial's signing key before building
+        if: github.ref != 'refs/heads/main'
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          # The release build signs with the debug signing config
+          # A trial signs with the debug signing config
           # (android/app/build.gradle.kts), which reads debug.keystore from the
           # Android user home. The Android tools quietly generate a brand-new key
           # when they find none there, and the build still succeeds — so name the
@@ -111,7 +122,7 @@ jobs:
             echo "::error::DEBUG_KEYSTORE_BASE64 holds a different key ($fingerprint). Copy it again on the laptop whose key is $EXPECTED_CERT_SHA256 — see docs/ci-release.md."
             exit 1
           fi
-          echo "The secret holds the key the installed app was signed with."
+          echo "The secret holds the key the last trial was signed with."
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -145,14 +156,20 @@ jobs:
             '{MAPBOX_TOKEN: $mapbox, REPLIT_API_BASE: $api}' \
             > env.json
 
-      - name: Build the APK
+      # ------------------------------------------------------------------
+      # On a branch: an APK to try on a phone before the merge
+      # ------------------------------------------------------------------
+
+      - name: Build the trial APK
+        if: github.ref != 'refs/heads/main'
         # Build numbers rise with every run, so each build installs over the last one.
         run: >-
           flutter build apk --release
           --dart-define-from-file=env.json
           --build-number=${{ github.run_number }}
 
-      - name: Check the signature and the compiled-in backend
+      - name: Check the trial's signature and its backend
+        if: github.ref != 'refs/heads/main'
         env:
           REPLIT_API_BASE: ${{ vars.REPLIT_API_BASE }}
         run: |
@@ -168,7 +185,7 @@ jobs:
           fi
 
           # Without --dart-define-from-file the build still succeeds, pointed at an
-          # emulator address. Refuse to ship that.
+          # emulator address. Refuse to hand that out.
           host="${REPLIT_API_BASE#https://}"
           host="${host%%/*}"
           if ! unzip -p "$apk" lib/arm64-v8a/libapp.so | grep -a -q -F "$host"; then
@@ -177,8 +194,7 @@ jobs:
           fi
           echo "Signed with the expected key and compiled against $host."
 
-      # Run by hand on another branch: the APK waits here to be tried on a phone
-      # before the merge, and nothing below runs.
+      # It waits here to be tried, and nothing below runs.
       - name: Keep the trial build
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v7
@@ -187,10 +203,55 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
 
-      - uses: actions/setup-node@v7
+      # ------------------------------------------------------------------
+      # On main: Google Play's copy, and the version's page on GitHub
+      # ------------------------------------------------------------------
+
+      # An app bundle signed with the upload key (v1.12.44), with no updater of
+      # its own: Google Play updates it. Kept as this run's artifact; when this
+      # run succeeds, play-upload.yml sends it to Google Play's open testing.
+      # One-time setup: docs/play-release.md.
+      - name: Build Google Play's app bundle
+        id: play
         if: github.ref == 'refs/heads/main'
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          REPLIT_API_BASE: ${{ vars.REPLIT_API_BASE }}
+        run: |
+          export UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$UPLOAD_KEYSTORE_PATH"
+          flutter build appbundle --release \
+            --android-project-arg=playStore=true \
+            --dart-define-from-file=env.json \
+            --dart-define=PLAY_STORE=true \
+            --build-number=${{ github.run_number }}
+          rm -f "$UPLOAD_KEYSTORE_PATH"
+          aab=build/app/outputs/bundle/release/app-release.aab
+          # Google Play installs RepLiT; RepLiT itself must not ask to install apps.
+          if unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -a -q REQUEST_INSTALL_PACKAGES; then
+            echo "::error::The Play app bundle asks to install apps."
+            exit 1
+          fi
+          # Without --dart-define-from-file the build still succeeds, pointed at an
+          # emulator address. Refuse to ship that.
+          host="${REPLIT_API_BASE#https://}"
+          host="${host%%/*}"
+          if ! unzip -p "$aab" base/lib/arm64-v8a/libapp.so | grep -a -q -F "$host"; then
+            echo "::error::$host is not compiled into the app, so env.json was not applied."
+            exit 1
+          fi
+          echo "aab=$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Keep Google Play's app bundle
+        if: steps.play.outputs.aab != ''
+        uses: actions/upload-artifact@v7
         with:
-          node-version: "22"
+          name: RepLiT-play-${{ github.run_number }}
+          path: ${{ steps.play.outputs.aab }}
+          retention-days: 30
 
       # The notes (v1.12.58; 20 Nov 2026: "remove the 'merge pull
       # request...'. we want to see only here is the version and what are the
@@ -209,85 +270,58 @@ jobs:
             > "$RUNNER_TEMP/release-notes.txt"
           cat "$RUNNER_TEMP/release-notes.txt"
 
-      - name: Send to the team
-        if: github.ref == 'refs/heads/main'
-        env:
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
-        run: |
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          # The notes are the step above's; no build number shows anywhere
-          # (12 Nov 2026: "it is just the version of app will be remain seen
-          # in any platforms").
-          npx --yes firebase-tools@15.30.0 appdistribution:distribute \
-            build/app/outputs/flutter-apk/app-release.apk \
-            --app "$FIREBASE_APP_ID" \
-            --groups "$FIREBASE_TESTER_GROUPS" \
-            --release-notes-file "$RUNNER_TEMP/release-notes.txt"
-
-      # "Check for updates" in the app (lib/updates/app_updates.dart) reads the
-      # newest release's latest.json and downloads the APK beside it, so people
-      # without a Firebase tester invitation get updates too. The APK holds no
-      # secret: the Mapbox token is a public pk. token, and the Firebase config
-      # is made to ship inside apps.
+      # The version's page on GitHub, without an app to download (v2.0.18). Its
+      # latest.json says which version is the newest, and three still read it:
       #
-      # One release per version, named for the version alone (no build
-      # number shows anywhere): a rebuild of a version (a re-run, the Run
-      # workflow button) replaces the files on that version's release rather
-      # than failing. The app offers only a newer version, so a change goes
-      # out to phones with a new version in pubspec.yaml. latest.json keeps
-      # the build number for apps before 1.12.37, which compare it.
+      # - an iPhone, which has no Google Play to ask (lib/updates/app_updates.dart);
+      # - the server, which then tells the phones that still run the old file;
+      # - "Check for updates" in that file, up to v2.0.17. It reads latest.json
+      #   only with every key below, then shows the notes and how to move to
+      #   Google Play. The APK named here exists nowhere.
       #
-      # switch_to_play (v1.12.67; 14 Dec 2026, "Move them to Play"): the APK
-      # page's copy asks people to move to Google Play's copy. Set the
-      # repository variable PLAY_SWITCH to true only once Google Play has a
-      # version that coordinators and responders can sign in to; until then
-      # it is false and the APK updates itself as before.
-      - name: Publish on GitHub Releases, for "Check for updates"
+      # One release per version, named for the version alone: a rebuild of a
+      # version (a re-run, the Run workflow button) replaces latest.json on that
+      # version's release rather than failing.
+      - name: Name the newest version on GitHub Releases
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          SWITCH_TO_PLAY: ${{ vars.PLAY_SWITCH == 'true' }}
         run: |
           version=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
-          build="${{ github.run_number }}"
           tag="android-v$version"
-          apk="RepLiT-$version.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/$apk"
-          size=$(stat -c %s "$RUNNER_TEMP/$apk")
-          sha256=$(sha256sum "$RUNNER_TEMP/$apk" | cut -d ' ' -f 1)
+          old_copies="This RepLiT is outdated and gets no more updates. Uninstall it, then install RepLiT from Google Play. Your account and reports stay.
+
+          Luma na ang RepLiT na ito at wala na itong update. I-uninstall ito, tapos i-install ang RepLiT mula sa Google Play. Mananatili ang account at mga report mo."
           jq -n \
-            --arg version "$version" --argjson build "$build" \
-            --arg tag "$tag" --arg apk "$apk" \
-            --argjson size "$size" --arg sha256 "$sha256" \
-            --rawfile notes "$RUNNER_TEMP/release-notes.txt" \
-            --argjson switch_to_play "$SWITCH_TO_PLAY" \
-            '{version: $version, build: $build, tag: $tag, apk: $apk, size: $size, sha256: $sha256, notes: $notes, switch_to_play: $switch_to_play}' \
+            --arg version "$version" --argjson build "${{ github.run_number }}" \
+            --arg tag "$tag" --arg notes "$old_copies" \
+            '{version: $version, build: $build, tag: $tag, apk: "RepLiT-is-on-Google-Play.apk", size: 1, sha256: ("0" * 64), notes: $notes, switch_to_play: true}' \
             > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          { cat "$RUNNER_TEMP/release-notes.txt"; printf '\nRepLiT is on Google Play: %s\n' "$ON_GOOGLE_PLAY"; } \
+            > "$RUNNER_TEMP/release-page.md"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$tag" "$RUNNER_TEMP/$apk" "$RUNNER_TEMP/latest.json" \
+            gh release upload "$tag" "$RUNNER_TEMP/latest.json" \
               --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$tag" "$RUNNER_TEMP/$apk" "$RUNNER_TEMP/latest.json" \
+            gh release create "$tag" "$RUNNER_TEMP/latest.json" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "RepLiT $version" \
-              --notes-file "$RUNNER_TEMP/release-notes.txt" \
+              --notes-file "$RUNNER_TEMP/release-page.md" \
               --latest
           fi
-          echo "Published $apk ($size bytes) on release $tag."
+          echo "$version is the newest version."
 
-      # "New Update!" at once (backend v1.12.32; 13 Nov 2026: "the "new
-      # update" push notification doesn't work on my android phone"). The
-      # backend told phones of a release at its next check, 10 minutes apart,
-      # and by then the phone had updated from the banner. Now this asks it to
-      # check as soon as the release is up. The backend reads the release
-      # from GitHub itself (this sends it nothing) and answers with the
-      # version it found, so this asks again until that is the one just
-      # published. A backend that cannot be reached finds the release at its
-      # own check, every 2 minutes, so this never fails the release.
-      - name: Tell phones on an older version ("New Update!")
+      # At once (backend v1.12.32; 13 Nov 2026: "the "new update" push
+      # notification doesn't work on my android phone"). Phones with the old file
+      # are told that it is outdated, with a tap that leads to Google Play; Google
+      # Play tells its own copies by itself. The backend reads the release from
+      # GitHub (this sends it nothing) and answers with the version it found, so
+      # this asks again until that is the one just named. A backend that cannot
+      # be reached finds the release at its own check, every 2 minutes, so this
+      # never fails the release.
+      - name: Tell phones that still run the old file
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
@@ -299,63 +333,18 @@ jobs:
             found=$(curl -sS --max-time 90 -X POST "$url" | jq -r '.version // empty' 2>/dev/null || true)
             echo "Ask $attempt: the backend found ${found:-no release}."
             if [ "$found" = "$version" ]; then
-              echo "Phones on an older version are being told of $version."
+              echo "The backend knows of $version."
               exit 0
             fi
             sleep 15
           done
-          echo "::warning::The backend did not confirm $version; its own check, every 2 minutes, will tell the phones."
-
-      # Google Play's copy (v1.12.44): an app bundle signed with the upload
-      # key, with no updater of its own (Play updates it). Kept as this run's
-      # artifact; when this run succeeds, play-upload.yml sends it to Google
-      # Play's open testing. Until the upload key is in the secrets it is
-      # skipped, with a notice; a failure here never holds back the APK
-      # above. One-time setup: docs/play-release.md.
-      - name: Build Google Play's app bundle
-        id: play
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
-        run: |
-          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
-            echo "::notice::No Play upload key in the secrets yet, so no Play app bundle (docs/play-release.md)."
-            exit 0
-          fi
-          export UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
-          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$UPLOAD_KEYSTORE_PATH"
-          flutter build appbundle --release \
-            --android-project-arg=playStore=true \
-            --dart-define-from-file=env.json \
-            --dart-define=PLAY_STORE=true \
-            --build-number=${{ github.run_number }}
-          rm -f "$UPLOAD_KEYSTORE_PATH"
-          aab=build/app/outputs/bundle/release/app-release.aab
-          # The Play copy must not be able to install apps.
-          if unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -a -q REQUEST_INSTALL_PACKAGES; then
-            echo "::error::The Play app bundle still asks to install apps."
-            exit 1
-          fi
-          echo "aab=$aab" >> "$GITHUB_OUTPUT"
-
-      - name: Keep Google Play's app bundle
-        if: steps.play.outputs.aab != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: RepLiT-play-${{ github.run_number }}
-          path: ${{ steps.play.outputs.aab }}
-          retention-days: 30
+          echo "::warning::The backend did not confirm $version; its own check, every 2 minutes, will find it."
 
       - name: Remove the secret files
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/android-user-home"
-          rm -f "$RUNNER_TEMP/firebase-service-account.json" \
-                android/app/google-services.json \
+          rm -f android/app/google-services.json \
                 env.json \
                 "$HOME/.android/debug.keystore" \
                 "$RUNNER_TEMP/upload.jks"

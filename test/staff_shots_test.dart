@@ -28,6 +28,7 @@ import 'package:replit/screens/responder/responder_incident_screen.dart';
 import 'package:replit/screens/responder/responder_shell.dart';
 import 'package:replit/screens/sos_report_screen.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/field_ops.dart';
 import 'package:replit/widgets/staff_shell.dart' show StaffAccount;
 
@@ -744,6 +745,17 @@ void main() {
       await shoot(
         tester,
         'r01_duty',
+        (c) => ResponderShell(me: responder, api: c),
+        light: light,
+      );
+    });
+    // On the file of the old download page (v2.0.18).
+    testWidgets('r01u duty outdated ($mode)', skip: skip, (tester) async {
+      UpdateNudge.outdated.value = true;
+      addTearDown(UpdateNudge.reset);
+      await shoot(
+        tester,
+        'r01u_duty_outdated',
         (c) => ResponderShell(me: responder, api: c),
         light: light,
       );

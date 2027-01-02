@@ -10,15 +10,21 @@ import 'package:replit/api/api_client.dart';
 import 'package:replit/api/notification_router.dart';
 import 'package:replit/i18n/i18n.dart';
 import 'package:replit/sound/sound_cues.dart';
+import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
 import 'package:replit/updates/app_updates.dart';
+import 'package:replit/updates/play_updates.dart';
 
 /// 12 November 2026: "create an "New Update!" notification, the sound to be
 /// follow. still vibrates" (answered: a push when a release comes out, the
 /// phone's own tone for now). Backend v1.12.29 sends it, type `app_update`;
-/// tapping it opens Check for updates.
+/// tapping it opens Check for updates. Since backend v1.12.75 it is for phones
+/// that still run the old download page's file, and says that it is outdated.
 void main() {
-  tearDown(() => AppUpdates.checkOverride = null);
+  tearDown(() {
+    StoreBuild.playOverride = null;
+    PlayUpdates.checkOverride = null;
+  });
 
   test('"New Update!" leads to Check for updates, for anyone', () {
     expect(targetFor('app_update', null), NotificationTarget.appUpdate);
@@ -36,7 +42,8 @@ void main() {
   testWidgets('tapping it opens the update sheet, signed in or not', (
     tester,
   ) async {
-    AppUpdates.checkOverride = () async => const UpToDate();
+    StoreBuild.playOverride = true;
+    PlayUpdates.checkOverride = () async => const UpToDate();
     var asked = 0;
     // No account is needed: the router does not ask who is signed in.
     final api = ApiClient(
@@ -69,6 +76,19 @@ void main() {
     expect(asked, 0);
     expect(find.text('CHECK FOR UPDATES'), findsOneWidget);
     expect(find.text('You have the latest version.'), findsOneWidget);
+
+    // On the old file the same tap leads to Google Play.
+    StoreBuild.playOverride = false;
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+    await NotificationRouter(api: api).open(
+      key.currentState!,
+      type: 'app_update',
+      data: const {'type': 'app_update', 'version': '2.0.18'},
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('This RepLiT is outdated'), findsOneWidget);
+    expect(find.text('OPEN GOOGLE PLAY'), findsOneWidget);
   });
 
   test('the open app plays its own recording, in the app\'s language', () {

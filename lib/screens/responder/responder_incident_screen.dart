@@ -482,6 +482,13 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     } catch (_) {
       // The crew row just says "Fire truck".
     }
+    await _loadCodes();
+    if (mounted) setState(() {});
+  }
+
+  /// Which codes there are, by their number. False when the server could not
+  /// be asked: the code's button asks again (v2.0.18).
+  Future<bool> _loadCodes() async {
     try {
       final codes = await _api.getFireCodes();
       for (final c in codes.cast<Map<String, dynamic>>()) {
@@ -493,10 +500,10 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
           if (name != null) _fireCodeNames[n] = name;
         }
       }
+      return true;
     } catch (_) {
-      // The code rows say they are unavailable when pressed.
+      return false;
     }
-    if (mounted) setState(() {});
   }
 
   /// Start sharing when this responder has an active dispatch on an Area on
@@ -645,12 +652,9 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
     await openRouteToArea(
       context,
       area,
-      markArrived: going ? () => _api.markArrived(widget.incidentId) : null,
+      markArrived: going ? _api.markArrived : null,
       declineNoFire: going && _mayDecline(area)
-          ? () async {
-              declined = await _openDecline(area);
-              return declined;
-            }
+          ? (area) async => declined = await _openDecline(area)
           : null,
     );
     if (!mounted) return;
@@ -695,11 +699,21 @@ class _ResponderIncidentScreenState extends State<ResponderIncidentScreen>
 
   Future<void> _pressCode(String codeNumber, String label) async {
     if (_pressing) return;
-    final id = _fireCodeIds[codeNumber];
-    if (id == null) {
-      _toast(t('{label} is unavailable.', {'label': label}));
-      return;
+    if (!_fireCodeIds.containsKey(codeNumber)) {
+      setState(() => _pressing = true);
+      final answered = await _loadCodes();
+      if (!mounted) return;
+      setState(() => _pressing = false);
+      if (!_fireCodeIds.containsKey(codeNumber)) {
+        _toast(
+          answered
+              ? t('{label} is unavailable.', {'label': label})
+              : t('Could not send. Check your signal.'),
+        );
+        return;
+      }
     }
+    final id = _fireCodeIds[codeNumber]!;
     final area = _area;
     if (_confirming || area == null) return;
     // A shortcut asks first, like the drawer (v1.12.59).

@@ -131,6 +131,17 @@ const Map<String, String> kTagalog = {
   'Weak GPS signal — your position may be off by {m} m.':
       'Mahina ang GPS — baka mali nang {m} m ang posisyon mo.',
   'GPS signal lost': 'Nawala ang GPS signal',
+  'Showing your last known position until then.':
+      'Ang huling alam na posisyon mo muna ang nakikita.',
+  'The map shows the fire until then.': 'Ang sunog muna ang nakikita sa mapa.',
+  'Go near a window or outside.': 'Lumapit sa bintana o lumabas.',
+  'The directions start where you last were.':
+      'Nagsisimula ang directions sa huli mong kinaroroonan.',
+  'The fire is out': 'Patay na ang sunog',
+  'A fire team found no fire there.':
+      'Walang nakitang sunog doon ang fire team.',
+  'It was joined to a neighbouring incident. You go on to that one.':
+      'Isinama ito sa katabing insidente. Doon ka na tutuloy.',
   'Showing your last known position. Directions resume when the signal returns.':
       'Ang huling alam na posisyon mo ang nakikita. Magpapatuloy ang directions kapag bumalik ang signal.',
   'Last known: {distance} from {place}':
@@ -205,6 +216,14 @@ const Map<String, String> kTagalog = {
       'Hindi ma-save. Tingnan ang connection mo.',
   'Your full name': 'Ang buong pangalan mo',
   'Date of birth': 'Petsa ng kapanganakan',
+  'Send your ID again?': 'Ipadala ulit ang ID mo?',
+  'Your National ID was checked for the name and birth date you have now. If '
+          'you change them, it has to be checked again.':
+      'Sinuri ang National ID mo para sa pangalan at petsa ng kapanganakan mo '
+      'ngayon. Kapag binago mo ang mga ito, kailangan itong suriin ulit.',
+  'Keep them': 'Huwag baguhin',
+  'Change them': 'Baguhin',
+  'Your National ID is already verified.': 'Verified na ang National ID mo.',
   'Edit profile': 'I-edit ang profile',
   'Select': 'Pumili',
   'Save changes': 'I-save ang mga pagbabago',
@@ -608,8 +627,6 @@ const Map<String, String> kTagalog = {
   'Check for updates': 'Tingnan kung may update',
   // WHAT'S NEXT, 1.1: the banner when a newer release is out.
   "There's a new update!": 'May bagong update!',
-  'RepLiT {version} is ready to install.':
-      'Handa nang i-install ang RepLiT {version}.',
   'UPDATE': 'I-UPDATE',
   'RepLiT {version} is out. Install it with Sideloadly, as before.':
       'Labas na ang RepLiT {version}. I-install ito sa Sideloadly, gaya ng dati.',
@@ -733,6 +750,12 @@ const Map<String, String> kTagalog = {
   'You can set the place on the map next.':
       'Puwede mong ilagay ang lugar sa mapa sa susunod.',
   'Place set on the map by hand': 'Mano-manong inilagay ang lugar sa mapa',
+  'Place comes from a fake-GPS app': 'Galing sa fake-GPS app ang lugar',
+  'We just sent a link to the email before. Wait {n} seconds, then try another one.':
+      'Kakapadala lang namin ng link sa naunang email. Maghintay ng {n} segundo, saka sumubok ng iba.',
+  'An app on the phone made it up. The photo or what they wrote may show the place.':
+      'Gawa-gawa ito ng isang app sa phone. Baka makita ang lugar sa litrato o sa isinulat nila.',
+  'Where the phone said it was': 'Kung nasaan daw ang phone',
   'Place may be {distance} off':
       'Puwedeng {distance} ang layo ng tunay na lugar',
   'Written {when}, sent later': 'Isinulat {when}, mas huling naipadala',
@@ -919,30 +942,10 @@ const Map<String, String> kTagalog = {
       'Dahil dito, puwedeng gawing peke ng ibang app ang lokasyon mo. I-off ang mga ito sa Settings ng phone mo, saka buksan ulit ang RepLiT.',
   'Exit': 'Lumabas',
   'In an emergency, call 911': 'Kung may emergency, tumawag sa 911',
-  'No connection. Check your internet and try again.':
-      'Walang connection. Tingnan ang internet mo at subukan ulit.',
-  'The download didn\'t finish. Check your connection and try again.':
-      'Hindi natapos ang download. Tingnan ang connection mo at subukan ulit.',
-  'The download was damaged on the way. Try again.':
-      'Nasira ang download habang dumarating. Subukan ulit.',
-  'The newest release can\'t be read. Please tell the RepLiT team.':
-      'Hindi mabasa ang pinakabagong release. Pakisabi sa RepLiT team.',
-  'This build can\'t install updates. Ask the RepLiT team for the newest one.':
-      'Hindi makapag-install ng update ang build na ito. Hingin sa RepLiT team ang pinakabago.',
-  'Android couldn\'t open the installer. Try again in a little while.':
-      'Hindi mabuksan ng Android ang installer. Subukan ulit maya-maya.',
-  'You already have the newest version.':
-      'Nasa iyo na ang pinakabagong bersiyon.',
-  'Couldn\'t check for updates. Try again in a little while.':
-      'Hindi makatingin ng update. Subukan ulit maya-maya.',
   'CHECK FOR UPDATES': 'TINGNAN KUNG MAY UPDATE',
   'Installed: version {v}': 'Naka-install: bersiyon {v}',
   'Looking for a newer version…': 'Naghahanap ng mas bagong bersiyon…',
   'You have the latest version.': 'Nasa iyo na ang pinakabagong bersiyon.',
-  'Version {v} is ready.': 'Handa na ang bersiyon {v}.',
-  'Download: {size}. Wi-Fi is best.':
-      'Laki ng download: {size}. Mas mabuti kung naka-Wi-Fi.',
-  'Download and install': 'I-download at i-install',
   'Downloading…': 'Dina-download…',
   'Signing in…': 'Nagsa-sign in…',
   'Sending…': 'Ipinapadala…',
@@ -952,16 +955,6 @@ const Map<String, String> kTagalog = {
   'Deleting…': 'Binubura…',
   'Checking…': 'Tinitingnan…',
   'Loading…': 'Naglo-load…',
-  'Downloading… {n}%': 'Dina-download… {n}%',
-  'Android asks you to confirm the install and, the first time, to allow installs from RepLiT.':
-      'Hihingin ng Android na kumpirmahin mo ang pag-install at, sa unang beses, na payagan ang pag-install mula sa RepLiT.',
-  'Downloaded. Finish the install in the window Android opened.':
-      'Na-download na. Tapusin ang pag-install sa window na binuksan ng Android.',
-  'Version {v} is downloaded and ready to install.':
-      'Na-download na ang bersiyon {v} at handa nang i-install.',
-  'Install': 'I-install',
-  'Opening the installer…': 'Binubuksan ang installer…',
-  'Open the installer again': 'Buksan ulit ang installer',
   'SOS — hold to report': 'SOS — pindutin nang matagal para mag-report',
   '{tab}, tab {n} of {of}': '{tab}, tab {n} sa {of}',
   'Hide {what}': 'Itago {what}',
@@ -1822,6 +1815,8 @@ const Map<String, String> kTagalog = {
       'Kapag pumunta ka rito, aalis ka roon.',
   'A new report came in. Look at it before you reject.':
       'May bagong report. Tingnan muna ito bago mo i-reject.',
+  "The incident's status changed. Look at it before you reject.":
+      'Nagbago ang status ng insidente. Tingnan muna ito bago mo i-reject.',
   'You are not going to this fire. Tap I am going first.':
       'Hindi ka papunta sa sunog na ito. I-tap muna ang Papunta na ako.',
   'You are at the fire already. Its Coordinator marks it fire out.':
@@ -1843,6 +1838,8 @@ const Map<String, String> kTagalog = {
   'Not yet': 'Hindi pa',
   '{label} is unavailable.': 'Hindi available ang {label}.',
   '{label} sent to command.': 'Naipadala sa command ang {label}.',
+  'Could not open it. Check your signal.':
+      'Hindi ito mabuksan. Tingnan ang signal mo.',
   'Could not send. Check your signal.':
       'Hindi maipadala. Tingnan ang signal mo.',
   'Could not send the request. Check your signal.':
@@ -2619,12 +2616,6 @@ const Map<String, String> kTagalog = {
   'Log out?': 'Mag-log out?',
   'This phone gets no fire alerts until you sign in again.':
       'Walang alerto sa sunog ang phone na ito hanggang mag-sign in ka ulit.',
-  // v1.12.48: updates download in the background.
-  'RepLiT {v}': 'RepLiT {v}',
-  'Downloading the update': 'Dina-download ang update',
-  'The update is downloaded': 'Na-download na ang update',
-  'Tap to install RepLiT {v}.': 'I-tap para i-install ang RepLiT {v}.',
-  'Waiting for a connection…': 'Naghihintay ng koneksiyon…',
   // v1.12.52: prank reports pause reporting, step by step.
   'Reporting': 'Pag-report',
   'Reporting paused': 'Naka-pause ang pag-report',
@@ -2712,8 +2703,6 @@ const Map<String, String> kTagalog = {
       'May trak na lumabas, o may totoong bahay na pinuntirya: ikatlong strike man lang',
   '{name} rejected as a prank. The reporter gets a strike.':
       'Tinanggihan ang {name} bilang prank. Magkaka-strike ang nag-report.',
-  'You can leave RepLiT. The download goes on, and RepLiT tells you when it is ready.':
-      'Puwede mong iwan ang RepLiT. Tuloy ang download, at sasabihan ka kapag handa na ito.',
   // v1.12.49: confirm your email before using RepLiT.
   'Wrong email? Start over': 'Mali ang email? Magsimula ulit',
   'Signed out. Sign up again with the right email.':
@@ -2951,7 +2940,6 @@ const Map<String, String> kTagalog = {
   'Opens Google Play': 'Magbubukas ang Google Play',
   'Your review helps others find it.': 'Tulong sa iba ang review mo.',
   'Google Play': 'Google Play',
-  'Update without Google Play': 'Mag-update nang walang Google Play',
   'Couldn\'t reach Google Play. Try again in a little while.':
       'Hindi maabot ang Google Play. Subukan ulit mamaya.',
   'Tap Open Google Play.': 'Pindutin ang "Buksan ang Google Play".',
@@ -2959,9 +2947,14 @@ const Map<String, String> kTagalog = {
       'Sa page ng RepLiT, pindutin ang Uninstall (I-uninstall), tapos ang Install (I-install).',
   'Open RepLiT and sign in with the same email and password.':
       'Buksan ang RepLiT at mag-sign in gamit ang parehong email at password.',
-  'RepLiT is now on Google Play': 'Nasa Google Play na ang RepLiT',
-  'Updates now come from Google Play. Your account and reports stay.':
-      'Sa Google Play na manggagaling ang mga update. Mananatili ang account at mga report mo.',
+  // v2.0.18: on an Android copy that is not Google Play's.
+  'This RepLiT is outdated': 'Luma na ang RepLiT na ito',
+  'The new one is on Google Play. Your account and reports stay.':
+      'Nasa Google Play ang bago. Mananatili ang account at mga report mo.',
+  'On Google Play, tap Uninstall, then Install. Your account and reports stay.':
+      'Sa Google Play, pindutin ang Uninstall, tapos Install. Mananatili ang account at mga report mo.',
+  'A report saved on this phone is not sent yet. Uninstalling RepLiT now would delete it.':
+      'May report na naka-save sa phone na ito at hindi pa naipapadala. Mabubura ito kung i-uninstall mo ngayon ang RepLiT.',
   'No incidents right now': 'Walang insidente sa ngayon',
   'Reports appear here as soon as they come in.':
       'Lalabas dito ang mga report pagdating ng mga ito.',
@@ -3165,7 +3158,8 @@ const Map<String, String> kTagalog = {
   '{item}: {count}': '{item}: {count}',
   'What you found and what your team did':
       'Ang nakita mo at ang ginawa ng team mo',
-  'In your own words.': 'Sa sarili mong salita.',
+  'In your own words, without the names of victims.':
+      'Sa sarili mong salita, nang walang pangalan ng mga biktima.',
   'Only if there was no fire': 'Kung walang sunog lang',
   'The team arrived and found no fire':
       'Dumating ang team at walang nakitang sunog',

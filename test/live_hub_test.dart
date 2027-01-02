@@ -149,6 +149,80 @@ void main() {
     map.cancel();
   });
 
+  // v2.0.18: it waited until the app was closed.
+  testWidgets('a server that takes the call and says nothing', (tester) async {
+    final answers = <Completer<LiveWire>>[];
+    hub = LiveHub(
+      api: ApiClient(client: MockClient((_) async => http.Response('{}', 200))),
+      connect: (_, _) {
+        answers.add(Completer());
+        return answers.last.future;
+      },
+    );
+    final map = follow('map:areas');
+    await settle(tester);
+    expect(answers, hasLength(1));
+    await tester.pump(LiveHub.answerLimit);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(answers, hasLength(2), reason: 'asked again');
+
+    // The first one answers after all: it is hung up on.
+    final late = FakeWire();
+    answers.first.complete(late);
+    await settle(tester);
+    expect((late.closed, hub.connected), (true, false));
+
+    // The second is there, but not RepLiT behind it.
+    final silent = FakeWire();
+    answers.last.complete(silent);
+    await settle(tester);
+    expect(hub.connected, isTrue);
+    await tester.pump(LiveHub.answerLimit);
+    expect((silent.closed, hub.connected), (true, false));
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(answers, hasLength(3));
+
+    final good = FakeWire();
+    answers.last.complete(good);
+    await settle(tester);
+    good
+      ..server({'type': 'connected'})
+      ..server({'type': 'subscribed', 'channel': 'map:areas'});
+    await settle(tester);
+    await tester.pump(LiveHub.answerLimit);
+    expect((good.closed, map.channel.live.value), (false, true));
+    map.cancel();
+  });
+
+  testWidgets('leaving before the server answers, and coming back', (
+    tester,
+  ) async {
+    final answers = <Completer<LiveWire>>[];
+    hub = LiveHub(
+      api: ApiClient(client: MockClient((_) async => http.Response('{}', 200))),
+      connect: (_, _) {
+        answers.add(Completer());
+        return answers.last.future;
+      },
+    );
+    follow('map:areas').cancel();
+    await settle(tester);
+    // Nobody listens: nothing to give up on, and no attempt after another.
+    await tester.pump(const Duration(minutes: 1));
+    expect(answers, hasLength(1));
+
+    final map = follow('map:areas');
+    await settle(tester);
+    expect(answers, hasLength(1), reason: 'the one on its way will do');
+    await tester.pump(LiveHub.answerLimit);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(answers, hasLength(2), reason: 'but not for ever');
+    map.cancel();
+  });
+
   testWidgets('a refused channel is not asked for again', (tester) async {
     final map = follow('map:areas');
     final track = follow('track:a1');

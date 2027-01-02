@@ -139,15 +139,25 @@ class _FireCodesSheetState extends State<FireCodesSheet> {
       final saved = await widget.api.pressFireCode(id, areaId: widget.area.id);
       if (!mounted) return;
       Touch.sent();
+      // Pressed again after a lost answer, it is the first press that the
+      // server names (backend v1.12.75): one line, as it rang once.
+      final told =
+          saved['id'] != null &&
+          [
+            ..._sent,
+            ...widget.area.fireCodes,
+          ].any((c) => c['id'] == saved['id']);
       setState(() {
-        _sent.insert(0, {
-          'code_number': number,
-          'name': code['name'],
-          'pressed_at':
-              saved['pressed_at'] ?? DateTime.now().toUtc().toIso8601String(),
-          'pressed_by_name': saved['pressed_by_name'],
-          'id': saved['id'],
-        });
+        if (!told) {
+          _sent.insert(0, {
+            'code_number': number,
+            'name': code['name'],
+            'pressed_at':
+                saved['pressed_at'] ?? DateTime.now().toUtc().toIso8601String(),
+            'pressed_by_name': saved['pressed_by_name'],
+            'id': saved['id'],
+          });
+        }
         _recorded = t('{code_number} recorded at {clockText}.', {
           'code_number': code['code_number'],
           'clockText': clockText(DateTime.now()),

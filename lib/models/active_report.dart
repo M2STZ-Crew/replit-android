@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -307,5 +308,13 @@ abstract final class ReportComposer {
 
   static void leave() {
     if (_open > 0) _open--;
+    if (_open > 0) return;
+    _over?.complete();
+    _over = null;
   }
+
+  /// Done once no report is being written, which may be now.
+  static Future<void> get over async =>
+      active ? (_over ??= Completer<void>()).future : null;
+  static Completer<void>? _over;
 }

@@ -96,33 +96,34 @@ void main() {
       expect(workflow, contains('--android-project-arg=playStore=true'));
       expect(workflow, contains('--dart-define=PLAY_STORE=true'));
       expect(workflow, contains('UPLOAD_KEYSTORE_BASE64'));
-      // It can never hold back the APK page's release.
+      // Since v2.0.18 it is the only copy there is: a version that has none is
+      // not named as the newest, and the run fails.
       final play = workflow.indexOf("- name: Build Google Play's app bundle");
+      expect(play, isNonNegative);
       expect(
         play,
-        greaterThan(workflow.indexOf('- name: Publish on GitHub Releases')),
+        lessThan(workflow.indexOf('- name: Name the newest version')),
       );
       expect(
-        workflow.substring(play, play + 200),
-        contains('continue-on-error: true'),
+        workflow.substring(
+          play,
+          workflow.indexOf('\n      - name: ', play + 1),
+        ),
+        isNot(contains('continue-on-error')),
       );
     });
 
-    test(
-      'Play is signed with the upload key, and does not ask to install apps',
-      () {
-        expect(gradle, contains('signingConfigs.findByName("upload")'));
-        expect(
-          gradle,
-          contains('"android.permission.REQUEST_INSTALL_PACKAGES"'),
-        );
-        expect(manifest, contains(r'android:name="${installPermission}"'));
-        expect(
-          manifest,
-          isNot(contains('android.permission.REQUEST_INSTALL_PACKAGES')),
-        );
-      },
-    );
+    test('Play is signed with the upload key, and no copy asks to install '
+        'apps', () {
+      expect(gradle, contains('signingConfigs.findByName("upload")'));
+      // The old file installed its own updates until v2.0.17.
+      for (final text in [gradle, manifest]) {
+        expect(text, isNot(contains('REQUEST_INSTALL_PACKAGES')));
+        expect(text, isNot(contains('installPermission')));
+      }
+      expect(manifest, isNot(contains('UpdateDownloadReceiver')));
+      expect(manifest, isNot(contains('FileProvider')));
+    });
   });
 
   group('Developer options in the Play copy (PS-06)', () {

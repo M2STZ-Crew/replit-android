@@ -30,8 +30,9 @@ abstract final class WebOnly {
     {'url': Uri.parse(ApiConfig.adminConsoleUrl).host},
   );
 
-  /// Signs this phone out of the account: it stops getting the account's
-  /// pushes, and the session is revoked and forgotten. Never throws.
+  /// Signs this phone out of the account, whoever's it is: it stops getting
+  /// the account's pushes, and the session is revoked and forgotten. Never
+  /// throws.
   ///
   /// The server's part is best-effort and bounded ([cleanupFor]): a slow
   /// server, or a background scheduler that never answers, must not keep

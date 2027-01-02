@@ -38,9 +38,11 @@ import 'package:replit/screens/coordinator/my_decisions_screen.dart';
 import 'package:replit/screens/coordinator/profile_tab.dart'
     show PermissionsScreen;
 import 'package:replit/screens/coordinator/overlap_screen.dart';
+import 'package:replit/screens/coordinator/report_detail_screen.dart';
 import 'package:replit/screens/directions_screen.dart';
 import 'package:replit/screens/subadmin/team_screen.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/updates/update_nudge.dart';
 import 'package:replit/widgets/coordinator_kit.dart'
     show ListRow, showFrameSheet;
 import 'package:replit/widgets/field_ops.dart';
@@ -60,6 +62,36 @@ import 'risk_rows.dart';
 import 'sent_names.dart';
 
 /// A phone that stands still, 8 m accurate.
+/// Inside a building: location is on, and finds nothing.
+class _LostGeo extends _StillGeo {
+  _LostGeo(this.last);
+
+  final LatLng? last;
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) =>
+      Completer<Position>().future;
+
+  @override
+  Future<Position?> getLastKnownPosition({
+    bool forceLocationManager = false,
+  }) async => switch (last) {
+    null => null,
+    final at => Position(
+      latitude: at.latitude,
+      longitude: at.longitude,
+      timestamp: DateTime.now().subtract(const Duration(minutes: 40)),
+      accuracy: 20,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    ),
+  };
+}
+
 class _StillGeo extends GeolocatorPlatform {
   static final Position here = Position(
     latitude: 14.5378,
@@ -822,6 +854,16 @@ void main() {
     }
     // Queue: COO-01 to COO-03 and its states.
     draw('c01_queue', shell);
+    // On the file of the old download page (v2.0.18).
+    draw(
+      'c01u_queue_outdated',
+      shell,
+      act: (tester) async {
+        UpdateNudge.outdated.value = true;
+        addTearDown(UpdateNudge.reset);
+        await tester.pump();
+      },
+    );
     draw(
       'c01l_queue_loading',
       shell,
@@ -967,6 +1009,35 @@ void main() {
         client: () => api(areas: rough(), overlaps: const []),
       );
     }
+    // v2.0.18: an app on the reporter's phone made it up.
+    draw(
+      'c24m_decision_made_up_place',
+      (c) => AreaDecisionScreen(areaId: 'a1', me: me, api: c),
+      client: () => api(
+        areas: {
+          'a1': {...fires()['a1']!, 'place_mocked': true},
+        },
+        overlaps: const [],
+      ),
+    );
+    draw(
+      'c24n_report_made_up_place',
+      (_) => ReportDetailScreen(
+        number: 1,
+        report: {
+          'id': 'r1',
+          'reporter_name': 'Ana Cruz',
+          'device_lat': 14.5378,
+          'device_lng': 121.0014,
+          'device_gps_accuracy_m': 1.0,
+          'place_mocked': true,
+          'user_verified_percent': 65,
+          'selected_agencies': ['fire_volunteer'],
+          'notes': 'Smoke from the second floor',
+          'created_at': ago(2),
+        },
+      ),
+    );
     draw(
       'c22_queue_alerts_off',
       shell,
@@ -1146,8 +1217,8 @@ void main() {
         areaName: sentName('Near F. Victor Street'),
         place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
         street: 'F. Victor Street',
-        markArrived: () async {},
-        readArea: () async => {
+        markArrived: (_) async {},
+        readArea: (_) async => {
           ...fires()['a3']!,
           'centroid_lat': nt.at(1395, east: 1141).latitude,
           'centroid_lng': nt.at(1395, east: 1141).longitude,
@@ -1291,6 +1362,7 @@ void main() {
       Future<RouteSet> Function(int asked, RouteSet Function(List<dynamic>) set)
       roads, {
       Future<void> Function(WidgetTester tester)? then,
+      String Function()? status,
     }) {
       var asked = 0;
       RouteSet set(List<dynamic> routes) => RouteSet(
@@ -1314,20 +1386,26 @@ void main() {
             areaName: sentName('Near F. Victor Street'),
             place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
             street: 'F. Victor Street',
-            markArrived: () async {},
-            readArea: () async => {
+            markArrived: (_) async {},
+            readArea: (_) async => {
               ...fires()['a3']!,
+              'status': ?status?.call(),
               'centroid_lat': nt.at(north, east: east).latitude,
               'centroid_lng': nt.at(north, east: east).longitude,
             },
           ),
         ),
         act: (tester) async {
-          ResponderTracker.instance.sharingFor.value = 'a3';
+          // Over, the page has ended the sharing itself.
+          if (status == null) {
+            ResponderTracker.instance.sharingFor.value = 'a3';
+          }
           addTearDown(() => ResponderTracker.instance.sharingFor.value = null);
           // Touched, or a driver's panel folds itself after three seconds.
           final touch = await tester.startGesture(
-            tester.getCenter(find.byKey(const ValueKey('run-panel'))),
+            tester.getCenter(
+              find.byKey(ValueKey(status == null ? 'run-panel' : 'run-over')),
+            ),
           );
           await touch.cancel();
           // The next second's fix; the map glides to it.
@@ -1375,6 +1453,75 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       },
     );
+
+    // Inside a building: no place found yet (v2.0.18). First the way from
+    // the last one, then with none known, then while a road is chosen.
+    Future<void> noFix(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 2));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    DirectionsScreen searching({bool choose = false, LatLng? last}) {
+      GeolocatorPlatform.instance = _LostGeo(last);
+      addTearDown(() => GeolocatorPlatform.instance = _StillGeo());
+      LivePosition.instance.fix.value = null;
+      return DirectionsScreen(
+        destLat: nt.at(north, east: east).latitude,
+        destLng: nt.at(north, east: east).longitude,
+        destName: sentName('Near F. Victor Street'),
+        to: DirectionsTo.fire,
+        choose: choose,
+        fetchRoute: (from, to, {headingDeg}) async => RouteSet(
+          routes: parseRoutes(nt.answer([taft, harrison])),
+          provider: 'mapbox',
+          trafficAware: true,
+        ),
+        voice: _Quiet(),
+        run: FireRun(
+          areaId: 'a3',
+          areaName: sentName('Near F. Victor Street'),
+          place: 'F. Victor Street, Barangay 76 Zone 10, Pasay',
+          street: 'F. Victor Street',
+          markArrived: (_) async {},
+          readArea: (_) async => {
+            ...fires()['a3']!,
+            'centroid_lat': nt.at(north, east: east).latitude,
+            'centroid_lng': nt.at(north, east: east).longitude,
+          },
+        ),
+      );
+    }
+
+    draw('c10h_searching', (c) => searching(last: nt.at(0)), act: noFix);
+    draw(
+      'c10i_searching_long',
+      (c) => searching(),
+      act: (tester) async {
+        await noFix(tester);
+        await tester.pump(const Duration(seconds: 19));
+      },
+    );
+    draw(
+      'c09f_searching',
+      (c) => searching(choose: true, last: nt.at(0)),
+      act: noFix,
+    );
+
+    // The fire is over on the way (v2.0.18).
+    for (final (name, status) in [
+      ('c10j_fire_out', 'fire_out'),
+      ('c10k_rejected', 'rejected'),
+      ('c10l_no_fire', 'declined'),
+      ('c10m_merged', 'merged'),
+    ]) {
+      drive(
+        name,
+        (_, set) async => set([taft, harrison]),
+        status: () => status,
+      );
+    }
 
     // Every arrow the banner and the lane strip can show.
     draw(

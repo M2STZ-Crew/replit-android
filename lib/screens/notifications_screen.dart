@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_cache.dart';
@@ -117,18 +119,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         api: _api,
       ).open(nav, type: n['type'] as String?, data: _data(n));
 
+  /// What a row leads to is on its way: a second tap opens nothing more.
+  bool _opening = false;
+
+  Future<void> _markRead(String id) async {
+    try {
+      await _api.markNotificationRead(id);
+    } catch (_) {
+      // It is unread again with the next look.
+    }
+  }
+
   Future<void> _tap(Map<String, dynamic> n) async {
+    if (_opening) return;
     final nav = Navigator.of(context);
     if (n['is_read'] != true) {
-      try {
-        await _api.markNotificationRead(n['id'] as String);
-      } catch (_) {
-        // Still open it; it is marked read next time.
-      }
-      if (mounted) setState(() => n['is_read'] = true);
+      // Nobody waits for it: with a weak signal the row did nothing (v2.0.18).
+      unawaited(_markRead(n['id'] as String));
+      setState(() => n['is_read'] = true);
     }
     if (!canOpen(n['type'] as String?, _data(n))) return;
-    final opened = await (widget.opener ?? _route)(nav, n);
+    _opening = true;
+    final bool opened;
+    try {
+      opened = await (widget.opener ?? _route)(nav, n);
+    } finally {
+      _opening = false;
+    }
     if (!opened && mounted) {
       ScaffoldMessenger.of(
         context,

@@ -10,7 +10,9 @@ import 'package:latlong2/latlong.dart';
 
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
+import '../api/live_refresh.dart';
 import '../api/water_near.dart';
+import '../location/last_place.dart';
 import '../location/live_position.dart';
 import '../location/location_ask.dart';
 import '../location/responder_tracker.dart';
@@ -38,7 +40,7 @@ import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
 import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
-import '../models/area_view.dart' show clockText;
+import '../models/area_view.dart' show AreaView, clockText;
 import '../models/water_source.dart';
 import '../widgets/alarm_status_banner.dart';
 import '../widgets/app_map.dart';
@@ -79,18 +81,19 @@ class FireRun {
   /// Street".
   final String? street;
 
-  /// Marks this person on scene (POST /incidents/{id}/arrived). Null when
+  /// Marks this person on scene (POST /incidents/{id}/arrived) at the fire
+  /// with that id: [areaId], or the one it was joined to on the way. Null when
   /// they are not responding: only someone on the way may arrive.
-  final Future<void> Function()? markArrived;
+  final Future<void> Function(String areaId)? markArrived;
 
-  /// Opens the decline report (Figma RES-15) for a fire team on the way;
-  /// true once the incident is declined. Null for everyone else, who are
-  /// only marked on scene.
-  final Future<bool> Function()? declineNoFire;
+  /// Opens the decline report (Figma RES-15) for a fire team on the way, for
+  /// the fire this one was joined to, if it was; true once the incident is
+  /// declined. Null for everyone else, who are only marked on scene.
+  final Future<bool> Function(AreaView? joined)? declineNoFire;
 
   /// Reads the Area (GET /areas/{id}) for its centre and status; tests give
   /// their own.
-  final Future<Map<String, dynamic>> Function()? readArea;
+  final Future<Map<String, dynamic>> Function(String areaId)? readArea;
 }
 
 /// Road directions from the phone's live position to a fire. The incident's
@@ -184,6 +187,14 @@ Future<LatLng?> _areaCentre(String areaId) async {
 /// honest starting point: with location off or refused the screen says so and
 /// offers to try again, and draws no route rather than inventing one. A shelter
 /// route may start from where the citizen sent their report ([originLat]).
+///
+/// Inside a building the phone may take minutes to find itself. The map shows
+/// the fire meanwhile, and the way from where the phone last was, said to be
+/// that (v2.0.18): the page stayed empty until the first fix.
+///
+/// Once the fire is over, or was none, the run ends by itself and the voice
+/// says why (v2.0.18): it went on leading crews there. A fire joined to
+/// another one on the way is followed to that one.
 class DirectionsScreen extends StatefulWidget {
   const DirectionsScreen({
     super.key,
@@ -263,14 +274,56 @@ class _DirectionsScreenState extends State<DirectionsScreen>
   Timer? _tick;
   Timer? _destinationTimer;
 
+  /// Where the way starts: the phone's place once that is [_found], else where
+  /// it last was.
   LatLng? _origin;
+  bool _found = false;
+
+  /// Location is off or refused.
+  bool _off = false;
 
   /// No GPS and no other honest starting point: nothing to route from.
-  bool _noLocation = false;
+  bool get _noLocation => _off && _origin == null;
+
+  /// A place found sooner than this is waited for; then the page says that it
+  /// is looking, and starts from the last one.
+  static const Duration _patience = Duration(seconds: 2);
+  Timer? _last;
+  bool _looking = false;
+
+  /// Looking for longer than this, it says what helps.
+  static const Duration _slowAfter = Duration(seconds: 20);
+  Timer? _hint;
+  bool _slow = false;
+
+  /// The last fix's own time and how late it was by this phone's clock, and
+  /// when it came, if it was a new one.
+  DateTime? _fixTime;
+  Duration? _lag;
+  DateTime? _freshAt;
   bool _framed = false;
+
+  /// The fire driven to: the run's, or the one it was [_joined] to on the way.
+  late String? _areaId = widget.run?.areaId;
+  AreaView? _joined;
+  LiveRefresh? _news;
+  int _reads = 0;
 
   /// The Area's status, as last read ([FireRun]).
   String? _areaStatus;
+
+  /// The fire is over, or was none: nobody needs the way there any more.
+  bool get _over => const {
+    'fire_out',
+    'post_incident_report',
+    'closed',
+    'rejected',
+    'declined',
+    'merged',
+  }.contains(_areaStatus);
+
+  /// The run was under way when it was [_over].
+  bool _cutShort = false;
 
   /// The fire's alarm status, read with it (v1.12.60).
   AlarmStatus? _alarm;
@@ -293,23 +346,28 @@ class _DirectionsScreenState extends State<DirectionsScreen>
 
   /// The routes are being chosen: nobody is on the way yet.
   bool get _choosing =>
+      !_over &&
       !_noLocation &&
       !_nav.navigating &&
       !_nav.arrived &&
       (!_toFire || widget.choose);
 
   /// On the way, or there: the run panel is up.
-  bool get _onRun => !_noLocation && !_choosing;
+  bool get _onRun => _over || (!_noLocation && !_choosing);
+
+  String? get _street => _joined?.place?.street ?? widget.run?.street;
+  String? get _place => _joined?.place?.line ?? widget.run?.place;
+  String? get _areaName => _joined?.designation ?? widget.run?.areaName;
 
   /// What this leads to, in words: a fire by its street, anything else by
   /// its name.
-  String get _where => switch (widget.run?.street) {
+  String get _where => switch (_street) {
     final street? => t('Near {street}', {'street': street}),
     null => _fire,
   };
 
   /// The fire's own name in the app's language.
-  String get _fire => fireNameOr(widget.run?.areaName, widget.destName);
+  String get _fire => fireNameOr(_areaName, widget.destName);
 
   /// What the destination is drawn as: the fire, the staff's place, or the
   /// shelter a resident walks to.
@@ -365,20 +423,26 @@ class _DirectionsScreenState extends State<DirectionsScreen>
     _tick = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) setState(() {});
     });
-    if (widget.run != null) unawaited(_refreshDestination());
+    if (widget.run != null) {
+      _hearNews();
+      unawaited(_refreshDestination());
+    }
     if (widget.refreshDestination != null || widget.run != null) {
       _destinationTimer = Timer.periodic(
         DirectionsScreen.destinationEvery,
         (_) => _refreshDestination(),
       );
     }
-    _refineLocationThenRoute();
+    unawaited(_locate());
   }
 
   @override
   void dispose() {
     _tick?.cancel();
+    _last?.cancel();
+    _hint?.cancel();
     _destinationTimer?.cancel();
+    unawaited(_news?.dispose());
     LivePosition.instance.fix.removeListener(_onFix);
     LivePosition.instance.release(precise: true);
     unawaited(_displaySub?.cancel());
@@ -398,8 +462,8 @@ class _DirectionsScreenState extends State<DirectionsScreen>
 
   LocationMarkerPosition? _lastDot;
 
-  /// The map is drawn after the first fix: it starts with that one, not with
-  /// the next.
+  /// The map may be drawn after the first fix: it starts with that one, not
+  /// with the next.
   void _showLastDot() {
     if (_lastDot case final dot?) _dot.add(dot);
   }
@@ -460,61 +524,144 @@ class _DirectionsScreenState extends State<DirectionsScreen>
 
   void _onFix() {
     final fix = LivePosition.instance.fix.value;
-    if (fix != null) _nav.onFix(fix);
+    if (fix == null) return;
+    final now = DateTime.now();
+    final lag = now.difference(fix.time);
+    final (time, before) = (_fixTime, _lag);
+    _fixTime = fix.time;
+    _lag = lag;
+    // Where the phone's clock is wrong, a new fix is as late as the one before
+    // it: by the clock alone the signal was lost for the whole run.
+    final fresh =
+        lag.abs() <= _signalLostAfter ||
+        (time != null &&
+            fix.time.isAfter(time) &&
+            (lag - before!).abs() <= const Duration(seconds: 5));
+    _freshAt = fresh ? now : null;
+    if (fresh && !_found) return _startHere(fix);
+    _nav.onFix(fix, old: !fresh || _over);
   }
 
-  Future<void> _refineLocationThenRoute() async {
-    if (_noLocation) setState(() => _noLocation = false);
-    // Best-effort: use the freshest GPS as the start point.
+  /// The phone's place is known: the way starts there, again if it had started
+  /// where the phone last was.
+  void _startHere(LiveFix fix) {
+    _last?.cancel();
+    _hint?.cancel();
+    final again = _nav.routes.isNotEmpty;
+    if (_origin == null && !_looking && _onRun) {
+      // Found in a moment: a run opens there. Later the map glides there.
+      try {
+        _map.move(fix.point, MapFollow.navigationZoom);
+      } catch (_) {
+        // Not laid out yet.
+      }
+    }
+    setState(() {
+      _found = true;
+      _off = false;
+      _origin = fix.point;
+    });
+    _nav.onFix(fix, old: _over);
+    unawaited(
+      _nav.start(fix.point).then((_) {
+        if (again && mounted && !_nav.navigating) _fitRoute();
+      }),
+    );
+  }
+
+  /// Nothing found yet: the way from where the phone last was, until it is.
+  Future<void> _startWhereLast() async {
+    setState(() => _looking = true);
+    var at = LivePosition.instance.fix.value?.point;
+    try {
+      if (at == null) {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) at = LatLng(last.latitude, last.longitude);
+      }
+    } catch (_) {
+      // None on this device.
+    }
+    at ??= _origin ?? LastPlace.value;
+    if (at != null && mounted && !_found) _startFromOld(at);
+  }
+
+  /// An old place shows the way from there, but gives no turns.
+  void _startFromOld(LatLng at) {
+    setState(() => _origin = at);
+    _nav.onFix(LiveFix(point: at, time: DateTime.now()), old: true);
+    unawaited(_nav.start(at));
+  }
+
+  /// Looks for the phone. Once its location is allowed the open stream may be
+  /// the first to say; [_onFix] starts the way whoever it is.
+  Future<void> _locate() async {
+    if (_off) setState(() => _off = _slow = false);
+    var allowed = false;
     try {
       if (await Geolocator.isLocationServiceEnabled()) {
         var perm = await Geolocator.checkPermission();
         if (perm == LocationPermission.denied) {
           perm = await LocationAsk.request();
         }
-        if (perm != LocationPermission.denied &&
-            perm != LocationPermission.deniedForever) {
-          final pos = await Geolocator.getCurrentPosition();
-          _origin = LatLng(pos.latitude, pos.longitude);
-          // Permission is settled: from here on the position is live.
-          LivePosition.instance.offer(_origin!, accuracy: pos.accuracy);
-        }
+        allowed =
+            perm != LocationPermission.denied &&
+            perm != LocationPermission.deniedForever;
       }
     } catch (_) {
-      // keep the passed origin, if there is one
+      // No location on this device.
     }
-    if (!mounted) return;
-    if (_origin == null) {
+    if (!mounted || _found) return;
+    if (!allowed) {
       // Never route from a made-up point: say what is missing instead.
-      setState(() => _noLocation = true);
+      setState(() => _off = true);
+      if (_origin case final from?) _startFromOld(from);
       return;
     }
-    if (LivePosition.instance.fix.value == null) {
-      LivePosition.instance.offer(_origin!);
+    LivePosition.instance.retry();
+    _last?.cancel();
+    _last = Timer(_patience, () => unawaited(_startWhereLast()));
+    _hint?.cancel();
+    _hint = Timer(_slowAfter, () => setState(() => _slow = true));
+    try {
+      final at = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: _slowAfter),
+      );
+      if (!mounted) return;
+      LivePosition.instance.offer(
+        LatLng(at.latitude, at.longitude),
+        accuracy: at.accuracy,
+      );
+    } catch (_) {
+      // Not found in time: the stream goes on looking.
     }
-    await _nav.start(_origin!);
   }
 
+  /// The server says when the fire moves, ends or is joined to another one;
+  /// [_destinationTimer] stands in while it can't.
+  void _hearNews() {
+    unawaited(_news?.dispose());
+    _news = LiveRefresh([
+      incidentChannel(_areaId!),
+    ], () => unawaited(_refreshDestination()))..start();
+  }
+
+  Future<Map<String, dynamic>> _readArea(String id) =>
+      (widget.run?.readArea ?? ApiClient().getArea)(id);
+
   Future<void> _refreshDestination() async {
+    final read = ++_reads;
     try {
-      final run = widget.run;
       LatLng? to;
-      if (run != null) {
+      if (_areaId case final id?) {
         // One read for both: where the Area is now, and how far it has got.
-        final area =
-            await (run.readArea ?? () => ApiClient().getArea(run.areaId))();
-        final status = area['status'] as String?;
-        final alarm = AlarmStatus.of(area);
-        if (mounted &&
-            status != null &&
-            (status != _areaStatus ||
-                alarm.level != _alarm?.level ||
-                alarm.underControlAt != _alarm?.underControlAt)) {
-          setState(() {
-            _areaStatus = status;
-            _alarm = alarm;
-          });
-        }
+        var area = await _readArea(id);
+        final next = area['merged_into_area_id'] as String?;
+        final joined = area['status'] == 'merged' && next != null;
+        if (joined) area = await _readArea(next);
+        // A later read has newer news.
+        if (!mounted || read != _reads) return;
+        if (joined) _goOnTo(next, area);
+        _take(area);
         final lat = (area['centroid_lat'] as num?)?.toDouble();
         final lng = (area['centroid_lng'] as num?)?.toDouble();
         to = lat == null || lng == null ? null : LatLng(lat, lng);
@@ -526,6 +673,60 @@ class _DirectionsScreenState extends State<DirectionsScreen>
       if (moved > 30) await _nav.setDestination(to);
     } catch (_) {
       // Offline: keep going to where the incident was.
+    }
+  }
+
+  /// A coordinator joined this fire to its neighbour: the run goes on there.
+  void _goOnTo(String id, Map<String, dynamic> area) {
+    setState(() {
+      _areaId = id;
+      _joined = AreaView(area);
+    });
+    _hearNews();
+    ScaffoldMessenger.of(context).toast(
+      t('It was joined to a neighbouring incident. You go on to that one.'),
+    );
+  }
+
+  /// How far the fire has got. Over, it ends the run; opened again, it goes
+  /// on.
+  void _take(Map<String, dynamic> area) {
+    final status = area['status'] as String?;
+    final alarm = AlarmStatus.of(area);
+    if (status == null ||
+        (status == _areaStatus &&
+            alarm.level == _alarm?.level &&
+            alarm.underControlAt == _alarm?.underControlAt)) {
+      return;
+    }
+    final was = _over;
+    setState(() {
+      _areaStatus = status;
+      _alarm = alarm;
+    });
+    if (_over == was) return;
+    if (!_over) {
+      if (_cutShort && !_nav.navigating) _startOrStop();
+      _cutShort = false;
+      return;
+    }
+    // Where this phone is matters to nobody any more. The page under this one
+    // ends that too, but only at its next read.
+    final tracker = ResponderTracker.instance;
+    if (tracker.sharingFor.value == _areaId) unawaited(tracker.stop());
+    if (_nav.navigating) {
+      _cutShort = true;
+      _startOrStop();
+      unawaited(
+        _voice.speak(switch (status) {
+          'rejected' =>
+            'A coordinator rejected this incident. Navigation has ended.',
+          'declined' => 'A fire team found no fire. Navigation has ended.',
+          'merged' =>
+            'This incident was joined to another one. Navigation has ended.',
+          _ => 'The fire is out. Navigation has ended.',
+        }),
+      );
     }
   }
 
@@ -633,7 +834,11 @@ class _DirectionsScreenState extends State<DirectionsScreen>
     final origin = _origin;
     final navigating = _nav.navigating && !_nav.arrived;
     final lost = _signalLost;
-    final banner = lost
+    final banner = _over
+        ? _overBanner()
+        : _searching && _onRun
+        ? _searchingBanner()
+        : lost
         ? _signalLostBanner()
         : navigating
         ? _banner()
@@ -642,104 +847,107 @@ class _DirectionsScreenState extends State<DirectionsScreen>
       backgroundColor: context.pal.background,
       body: Stack(
         children: [
-          if (origin != null || _noLocation)
-            AppMap(
-              controller: _map,
-              // A run opens on the person and the next streets; anything else
-              // on the whole way there.
-              center: _onRun ? origin ?? _nav.destination : _nav.destination,
-              zoom: _onRun ? MapFollow.navigationZoom : 16,
-              fit: origin == null || _onRun
-                  ? null
-                  : CameraFit.coordinates(
-                      coordinates: [origin, _nav.destination],
-                      padding: _framePadding,
-                    ),
-              follow: _follow,
-              children: [
-                MapTiles.layer(light: context.pal.isLight),
-                // The fire's Area radius, under the routes and markers.
-                if (_toFire)
-                  CircleLayer(
-                    circles: [
-                      MapAreas.incidentRadius(
-                        context.pal,
-                        _nav.destination,
-                        metres: kAreaRadiusMetres,
-                      ),
-                    ],
+          AppMap(
+            controller: _map,
+            // A run opens on the person and the next streets; anything else
+            // on the whole way there; and with nobody found yet, on where it
+            // leads.
+            center: _onRun ? origin ?? _nav.destination : _nav.destination,
+            zoom: _onRun && origin != null ? MapFollow.navigationZoom : 16,
+            fit: origin == null || _onRun
+                ? null
+                : CameraFit.coordinates(
+                    coordinates: [origin, _nav.destination],
+                    padding: _framePadding,
                   ),
-                if (_toFire) FireRipple(centres: [_nav.destination]),
-                // The other ways, under the chosen one: dotted while they are
-                // being chosen (COO-09), solid on the run (COO-10).
-                if (_others case final others when others.isNotEmpty && !lost)
-                  GestureDetector(
-                    onTap: _tapRoute,
-                    child: PolylineLayer<int>(
-                      hitNotifier: _routeHits,
-                      minimumHitbox: 24,
-                      polylines: [
-                        for (final i in others)
-                          Polyline(
-                            points: _nav.routes[i].points,
-                            strokeWidth: _choosing ? 4 : 6,
-                            color: context.pal.routeAlt,
-                            pattern: _choosing
-                                ? StrokePattern.dashed(segments: const [2, 8])
-                                : const StrokePattern.solid(),
-                            hitValue: i,
-                          ),
-                      ],
-                    ),
-                  ),
-                // No road route to a fire: no line that could be taken for
-                // one (R06e) — the Area pin and the person stay live.
-                if (_nav.routes.isNotEmpty &&
-                    !(_toFire && _nav.route!.approximate))
-                  PolylineLayer(polylines: _lines(lost: lost)),
-                MarkerLayer(
-                  rotate: true,
-                  markers: [
-                    for (final kind in _water)
-                      for (final s
-                          in _waterSources[kind] ?? const <WaterSource>[])
-                        waterMarker(s),
-                    Marker(
-                      point: _nav.destination,
-                      width: MapMarker.target,
-                      height: MapMarker.target,
-                      child: MapMarker(
-                        kind: _destKind,
-                        label: _where,
-                        // COO-09's larger one while choosing; on the way it
-                        // is the person who stands out (COO-10).
-                        selected: !_onRun,
-                      ),
+            follow: _follow,
+            children: [
+              MapTiles.layer(light: context.pal.isLight),
+              // The fire's Area radius, under the routes and markers.
+              if (_toFire)
+                CircleLayer(
+                  circles: [
+                    MapAreas.incidentRadius(
+                      context.pal,
+                      _nav.destination,
+                      metres: kAreaRadiusMetres,
                     ),
                   ],
                 ),
-                YouAreHereLayer(
-                  follow: _follow,
-                  navigating: navigating,
-                  stale: lost,
-                  cover: _cover,
+              if (_toFire && !_over) FireRipple(centres: [_nav.destination]),
+              // The other ways, under the chosen one: dotted while they are
+              // being chosen (COO-09), solid on the run (COO-10).
+              if (_others case final others
+                  when others.isNotEmpty && !lost && !_over)
+                GestureDetector(
+                  onTap: _tapRoute,
+                  child: PolylineLayer<int>(
+                    hitNotifier: _routeHits,
+                    minimumHitbox: 24,
+                    polylines: [
+                      for (final i in others)
+                        Polyline(
+                          points: _nav.routes[i].points,
+                          strokeWidth: _choosing ? 4 : 6,
+                          color: context.pal.routeAlt,
+                          pattern: _choosing
+                              ? StrokePattern.dashed(segments: const [2, 8])
+                              : const StrokePattern.solid(),
+                          hitValue: i,
+                        ),
+                    ],
+                  ),
                 ),
-                // Beside Back while a shelter or a place is being chosen;
-                // COO-09 has none, and the run has its own under the banner.
-                if (_noLocation || (_choosing && !_toFire))
-                  MapLocationButtons(
-                    follow: _follow,
-                    alignment: Alignment.topRight,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      MediaQuery.viewPaddingOf(context).top + 8,
-                      16,
-                      16,
+              // No road route to a fire: no line that could be taken for
+              // one (R06e) — the Area pin and the person stay live. Nor one
+              // to a fire that is over.
+              if (_nav.routes.isNotEmpty &&
+                  !_over &&
+                  !(_toFire && _nav.route!.approximate))
+                PolylineLayer(polylines: _lines(lost: lost)),
+              MarkerLayer(
+                rotate: true,
+                markers: [
+                  for (final kind in _water)
+                    for (final s
+                        in _waterSources[kind] ?? const <WaterSource>[])
+                      waterMarker(s),
+                  Marker(
+                    point: _nav.destination,
+                    width: MapMarker.target,
+                    height: MapMarker.target,
+                    child: MapMarker(
+                      kind: _destKind,
+                      label: _where,
+                      // COO-09's larger one while choosing; on the way it
+                      // is the person who stands out (COO-10).
+                      selected: !_onRun,
                     ),
                   ),
-                MapTiles.attribution(),
-              ],
-            ),
+                ],
+              ),
+              YouAreHereLayer(
+                follow: _follow,
+                navigating: navigating,
+                stale: lost || !_found,
+                cover: _cover,
+              ),
+              // Beside Back while a shelter or a place is being chosen;
+              // COO-09 has none, and the run has its own under the banner.
+              if (_noLocation || (_choosing && !_toFire))
+                MapLocationButtons(
+                  follow: _follow,
+                  alignment: Alignment.topRight,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    MediaQuery.viewPaddingOf(context).top + 8,
+                    16,
+                    16,
+                  ),
+                ),
+              MapTiles.attribution(),
+            ],
+          ),
           const MapVeil(height: 120),
           SafeArea(
             child: Padding(
@@ -814,11 +1022,11 @@ class _DirectionsScreenState extends State<DirectionsScreen>
                         child: _recentre(),
                       ),
                     Flexible(
-                      child: _noLocation
+                      child: _onRun
+                          ? _runPanel()
+                          : _noLocation
                           ? _noLocationSheet()
-                          : _choosing
-                          ? _routeSheet()
-                          : _runPanel(),
+                          : _routeSheet(),
                     ),
                   ],
                 ),
@@ -1004,16 +1212,24 @@ class _DirectionsScreenState extends State<DirectionsScreen>
   /// What is on the map is where they last were: the banner says so in place
   /// of a turn, the way ahead is dotted, and the dot is dimmed.
   bool get _signalLost {
-    final fix = _nav.lastFix;
-    return _nav.navigating &&
-        !_nav.arrived &&
-        fix != null &&
-        DateTime.now().difference(fix.time) > _signalLostAfter;
+    if (!_nav.navigating || _nav.arrived || _nav.lastFix == null) return false;
+    final at = _freshAt;
+    return at == null || DateTime.now().difference(at) > _signalLostAfter;
   }
+
+  /// Location is on, and the phone has not found itself since the page opened.
+  bool get _searching => _looking && !_found && !_off;
 
   // ------------------------------------------------------------ sheets ---
   /// What to tell them under the numbers, if anything: most urgent first.
   String? get _note {
+    if (!_found && _nav.routes.isNotEmpty) {
+      return [
+        _off ? '${t('Your location is off')}.' : t('Finding your location…'),
+        t('The directions start where you last were.'),
+        if (_slow && !_off) t('Go near a window or outside.'),
+      ].join(' ');
+    }
     if (_nav.rerouting) return t('Finding a new route from where you are…');
     final problem = _nav.problem;
     if (problem != null) return t(problem);
@@ -1107,7 +1323,7 @@ class _DirectionsScreenState extends State<DirectionsScreen>
             AppButton(
               t('Try again'),
               run: true,
-              onPressed: _refineLocationThenRoute,
+              onPressed: () => unawaited(_locate()),
             ),
           ],
         ),
@@ -1166,7 +1382,15 @@ class _DirectionsScreenState extends State<DirectionsScreen>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (routes.isEmpty) const _FindingRoute(),
+                        if (routes.isEmpty)
+                          _FindingRoute(
+                            _found
+                                ? t('Finding the best route…')
+                                : t('Finding your location…'),
+                            hint: !_found && _slow
+                                ? t('Go near a window or outside.')
+                                : null,
+                          ),
                         for (var i = 0; i < routes.length; i++) ...[
                           if (i > 0) const SizedBox(height: 12),
                           _routeOption(i),
@@ -1437,23 +1661,31 @@ class _DirectionsScreenState extends State<DirectionsScreen>
 
   Future<void> _markArrived() async {
     final mark = widget.run?.markArrived;
-    if (mark == null || _arriving) return;
+    final id = _areaId;
+    if (mark == null || id == null || _arriving) return;
     setState(() => _arriving = true);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await mark();
+      await mark(id);
       messenger.toast(
         t('You are on scene. Marked arrived.'),
         ToastTone.success,
       );
       navigator.pop(true);
     } on ApiException catch (e) {
-      // Already on scene — the GPS check or another unit got there first —
-      // is the outcome wanted, not a failure.
-      if (e.statusCode == 409) {
+      if (const {403, 404, 409}.contains(e.statusCode)) {
         await _refreshDestination();
-        if (_areaStatus == 'arrived') {
+        if (!mounted) return;
+        // Joined to its neighbour a moment ago: they are at that one. Over:
+        // the page says so.
+        if (_areaId != id || _over) {
+          setState(() => _arriving = false);
+          return _over ? null : _markArrived();
+        }
+        // Already on scene — the GPS check or another unit got there first —
+        // is the outcome wanted, not a failure.
+        if (e.statusCode == 409 && _areaStatus == 'arrived') {
           messenger.toast(t('You are on scene.'), ToastTone.success);
           navigator.pop(true);
           return;
@@ -1475,9 +1707,9 @@ class _DirectionsScreenState extends State<DirectionsScreen>
   /// asks what is burning; declined opens the decline report, and once it is
   /// sent the run is over. Anyone else is marked on scene, as before.
   Future<void> _atTheScene() async {
-    final run = widget.run;
-    final decline = run?.declineNoFire;
-    if (run == null || decline == null) return _markArrived();
+    final decline = widget.run?.declineNoFire;
+    final id = _areaId;
+    if (id == null || decline == null) return _markArrived();
     final metres = _nav.progress?.remainingMetres;
     final where = _where;
     final choice = await showArrivalSheet(
@@ -1491,11 +1723,11 @@ class _DirectionsScreenState extends State<DirectionsScreen>
     );
     if (!mounted || choice == null) return;
     if (choice == ArrivalChoice.fire) {
-      ArrivalAnswers.thereIsAFire(run.areaId);
+      ArrivalAnswers.thereIsAFire(_areaId ?? id);
       return _markArrived();
     }
     final navigator = Navigator.of(context);
-    if (await decline() && mounted) navigator.pop(true);
+    if (await decline(_joined) && mounted) navigator.pop(true);
   }
 
   /// Faster than this (9 km/h) the vehicle is driving, not inching along.
@@ -1525,15 +1757,15 @@ class _DirectionsScreenState extends State<DirectionsScreen>
     final eta = _toFire ? null : _nav.eta;
     // The title over the line has the whole place: a name that says it too
     // isn't repeated under it (v2.0.5).
-    final named = run?.place != null && saysItsPlace(run?.areaName)
-        ? null
-        : run?.areaName;
+    final named = _place != null && saysItsPlace(_areaName) ? null : _areaName;
     final then = named != null
         ? ' — $_fire'
         : eta != null
         ? ' — ${t('arrive {time}', {'time': clockText(eta)})}'
         : '';
-    final line = arrived
+    final line = _over || (metres == null && !_found)
+        ? (named == null ? null : _fire)
+        : arrived
         ? (_toFire ? '${t('You are at the fire')}$then' : null)
         : lost && metres != null
         ? t('Last known: {distance} from {place}', {
@@ -1545,7 +1777,7 @@ class _DirectionsScreenState extends State<DirectionsScreen>
         : '${t('{distance}, about {n} min', {'distance': metres == null ? '—' : formatDistance(metres), 'n': seconds == null ? '—' : _minutes(seconds)})}$then';
     final trip = [
       Text(
-        (run?.place ?? widget.destName).toUpperCase(),
+        (_place ?? widget.destName).toUpperCase(),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: context.type.headline,
@@ -1584,8 +1816,9 @@ class _DirectionsScreenState extends State<DirectionsScreen>
               runSpacing: 8,
               children: [
                 LifecycleChip(_areaStatus ?? 'en_route'),
-                if (sharing == run.areaId) const _SharingChip(),
-                if (_alarm case final alarm? when alarm.known)
+                if (sharing == _areaId) const _SharingChip(),
+                // Over, the chip beside it says so already.
+                if (_alarm case final alarm? when alarm.known && !_over)
                   AlarmBadge(alarm, staff: true),
               ],
             ),
@@ -1602,7 +1835,7 @@ class _DirectionsScreenState extends State<DirectionsScreen>
           Text(n, style: context.type.caption),
         ],
         const SizedBox(height: 12),
-        if (run?.markArrived != null && !onScene) ...[
+        if (run?.markArrived != null && !onScene && !_over) ...[
           AppButton(
             t('I’m at the scene'),
             run: true,
@@ -1621,7 +1854,8 @@ class _DirectionsScreenState extends State<DirectionsScreen>
       ],
     );
     return DragDownSheet(
-      key: const ValueKey('run-panel'),
+      // Another one once the fire is over: it opens, folded away or not.
+      key: ValueKey(_over ? 'run-over' : 'run-panel'),
       subject: 'the trip details',
       // While driving to it, the panel gets out of the map's way: 3 s after
       // it opens, or as soon as the vehicle moves; a swipe brings it back.
@@ -1720,25 +1954,81 @@ class _DirectionsScreenState extends State<DirectionsScreen>
 
   /// R07's banner, in the next turn's place: a turn counted from an old
   /// position would be a wrong one.
-  Widget _signalLostBanner() => Semantics(
+  Widget _signalLostBanner() => _said(
+    key: const ValueKey('signal-lost'),
+    tone: AlertTone.warning,
+    title: t('GPS signal lost'),
+    body: t(
+      'Showing your last known position. Directions resume when the signal '
+      'returns.',
+    ),
+  );
+
+  /// In the same place until the phone has found itself.
+  Widget _searchingBanner() => _said(
+    key: const ValueKey('searching'),
+    tone: AlertTone.info,
+    title: t('Finding your location…'),
+    body: [
+      _origin == null
+          ? t('The map shows the fire until then.')
+          : t('Showing your last known position until then.'),
+      if (_slow) t('Go near a window or outside.'),
+    ].join(' '),
+  );
+
+  /// And once nobody needs the way there any more.
+  Widget _overBanner() {
+    final (tone, title, body) = switch (_areaStatus) {
+      'rejected' => (
+        AlertTone.danger,
+        t('Rejected'),
+        t('A coordinator rejected it. Nobody goes.'),
+      ),
+      'declined' => (
+        AlertTone.info,
+        t('No fire found'),
+        t('A fire team found no fire there.'),
+      ),
+      'merged' => (
+        AlertTone.danger,
+        t('Merged'),
+        t('Its reports joined a neighbouring incident. Go from that one.'),
+      ),
+      _ => (
+        AlertTone.success,
+        t('The fire is out'),
+        t('Nothing more is asked of you for this incident.'),
+      ),
+    };
+    return _said(
+      key: const ValueKey('over'),
+      tone: tone,
+      title: title,
+      body: body,
+    );
+  }
+
+  Widget _said({
+    required Key key,
+    required AlertTone tone,
+    required String title,
+    required String body,
+  }) => Semantics(
     liveRegion: true,
     container: true,
     child: InlineAlert(
-      key: const ValueKey('signal-lost'),
-      tone: AlertTone.warning,
+      key: key,
+      tone: tone,
       glass: true,
-      title: t('GPS signal lost'),
-      body: t(
-        'Showing your last known position. Directions resume when the signal '
-        'returns.',
-      ),
+      title: title,
+      body: body,
     ),
   );
 
   /// R06e's banner: where to head, with no turns until a route loads.
   Widget _noRouteBanner() {
-    final run = widget.run;
-    final place = run?.street ?? run?.place ?? widget.destName;
+    final place = _street ?? _place ?? widget.destName;
     return _bannerFrame(
       Row(
         children: [
@@ -1945,7 +2235,10 @@ class _RouteOption extends StatelessWidget {
 
 /// In the first card's place until there is a route to show.
 class _FindingRoute extends StatelessWidget {
-  const _FindingRoute();
+  const _FindingRoute(this.what, {this.hint});
+
+  final String what;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1961,9 +2254,16 @@ class _FindingRoute extends StatelessWidget {
         const Spinner(),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            t('Finding the best route…'),
-            style: context.type.rowValue,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(what, style: context.type.rowValue),
+              if (hint case final hint?) ...[
+                const SizedBox(height: 4),
+                Text(hint, style: context.type.bodySm),
+              ],
+            ],
           ),
         ),
       ],

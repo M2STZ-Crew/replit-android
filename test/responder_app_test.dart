@@ -85,6 +85,9 @@ void main() {
   late Map<String, Map<String, dynamic>> incidents;
   late List<Map<String, dynamic>> dispatches;
 
+  /// The page opened in a second without a signal.
+  late bool noCodes;
+
   /// GET /incidents/{id}/roll-call (backend v1.12.55); null answers 404.
   Map<String, dynamic>? rollCall;
 
@@ -109,6 +112,7 @@ void main() {
     );
     posted = [];
     dispatches = [];
+    noCodes = false;
     rollCall = null;
     HelpAlertCard.actedOn.clear();
     incidents = {
@@ -168,6 +172,7 @@ void main() {
         ]);
       }
       if (path == '/fire-codes') {
+        if (noCodes) throw const SocketException('no signal');
         return json([
           {'id': 'c6', 'code_number': 'FC-6'},
           {'id': 'c7', 'code_number': 'FC-7'},
@@ -461,6 +466,26 @@ void main() {
       await settle(tester);
       // A shortcut asks first (v1.12.59).
       expect(posted, isEmpty);
+      await settle(tester); // Send arms after half a second
+      await tester.tap(find.text('SEND FC-3'));
+      await settle(tester);
+      expect(posted, ['/fire-codes/c3/press']);
+      await done(tester);
+    });
+
+    // v2.0.18: "Need water is unavailable", for the whole run.
+    testWidgets('a page opened without a signal asks for the codes again', (
+      tester,
+    ) async {
+      noCodes = true;
+      await run(tester, 'arrived');
+      await tester.scrollUntilVisible(find.text('Fire is out'), 200);
+      await tester.tap(find.text('Fire is out'));
+      await settle(tester);
+      expect(find.text('Could not send. Check your signal.'), findsOneWidget);
+      noCodes = false;
+      await tester.tap(find.text('Fire is out'));
+      await settle(tester);
       await settle(tester); // Send arms after half a second
       await tester.tap(find.text('SEND FC-3'));
       await settle(tester);

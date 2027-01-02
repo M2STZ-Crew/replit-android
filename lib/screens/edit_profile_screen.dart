@@ -28,12 +28,14 @@ class EditProfileScreen extends StatefulWidget {
     this.mobile,
     this.dateOfBirth,
     this.gender,
+    this.api,
   });
 
   final String? fullName;
   final String? mobile;
   final String? dateOfBirth; // ISO yyyy-MM-dd
   final String? gender;
+  final ApiClient? api;
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
@@ -89,7 +91,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (picked != null) setState(() => _dob = picked);
   }
 
-  Future<void> _save() async {
+  /// The ID was checked for what they have now: another name needs it again
+  /// (v2.0.18). Until then anybody could be "verified".
+  Future<bool> _sendsIdAgain() async {
+    final yes = await showAppDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('Send your ID again?')),
+        content: Text(
+          t(
+            'Your National ID was checked for the name and birth date you have '
+            'now. If you change them, it has to be checked again.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(t('Keep them')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(t('Change them')),
+          ),
+        ],
+      ),
+    );
+    return yes == true;
+  }
+
+  Future<void> _save({bool checkAgain = false}) async {
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     // Letters, as on the ID (QA Z-10, v1.12.44; the server checks too).
     if (name.isNotEmpty && !looksLikeName(name)) {
@@ -103,13 +133,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
     setState(() => _saving = true);
-    final api = ApiClient();
+    final api = widget.api ?? ApiClient();
     try {
       await api.updateProfile(
         fullName: name.isEmpty ? null : name,
         mobile: _mobile.text.trim().isEmpty ? null : _mobile.text.trim(),
         dateOfBirth: _dob == null ? null : _iso(_dob!),
         gender: _gender,
+        checkAgain: checkAgain,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -117,9 +148,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       ).toast(t('Profile updated.'), ToastTone.success);
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).toast(e.message, ToastTone.error);
+      if (!mounted) return;
+      if (e.code == ApiClient.checkedWithId && !checkAgain) {
+        setState(() => _saving = false);
+        if (await _sendsIdAgain() && mounted) await _save(checkAgain: true);
+        return;
       }
+      ScaffoldMessenger.of(context).toast(e.message, ToastTone.error);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(

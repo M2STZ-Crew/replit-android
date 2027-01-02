@@ -151,8 +151,13 @@ void main() {
         // One that is missing says nothing yet.
         expect(line, findsNothing);
         await wait(tester);
+        // The minute may turn while the pages are drawn.
+        final since = [
+          for (final time in [at, DateTime.now()])
+            'No connection since ${clockText(time)}',
+        ];
         expect(
-          find.text('No connection since ${clockText(at)}'),
+          find.byWidgetPredicate((w) => w is Text && since.contains(w.data)),
           findsOneWidget,
         );
         expect(find.text('New incidents cannot reach you.'), findsOneWidget);

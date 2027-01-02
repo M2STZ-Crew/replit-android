@@ -804,12 +804,9 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
       context,
       area,
       choose: true,
-      markArrived: going ? () => _api.markArrived(widget.areaId) : null,
+      markArrived: going ? _api.markArrived : null,
       declineNoFire: going && _mayDecline(area)
-          ? () async {
-              declined = await _openDecline(area);
-              return declined;
-            }
+          ? (area) async => declined = await _openDecline(area)
           : null,
     );
     if (declined) {
@@ -1018,6 +1015,7 @@ class _LiveIncidentViewState extends State<LiveIncidentView>
         prank: choice.prank,
         serious: choice.serious,
         reportsSeen: seen,
+        statusSeen: area.status,
       ),
       choice.prank
           ? t('{name} rejected as a prank. The reporter gets a strike.', {

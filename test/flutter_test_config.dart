@@ -13,9 +13,9 @@ import 'package:replit/widgets/you_are_here.dart';
 ///
 /// flutter_test answers every HTTP request itself, and a WebSocket handshake
 /// cannot survive that stand-in — it fails outside anything the app can catch.
-/// So the app's one socket is replaced with one that connects and then says
-/// nothing: no channel ever goes live, and every screen polls, exactly as it
-/// does on a phone whose socket is down. Tests of the socket itself
+/// So the app's one socket is replaced with one that connects, greets and then
+/// says nothing: no channel ever goes live, and every screen polls, exactly as
+/// it does on a phone whose socket is down. Tests of the socket itself
 /// (live_hub_test.dart) build their own [LiveHub], and screen tests that need
 /// live messages hand the screen a fake feed.
 ///
@@ -23,7 +23,10 @@ import 'package:replit/widgets/you_are_here.dart';
 /// says nothing, and you_are_here_test.dart feeds its own. Its position is the
 /// app's own (v2.0.3): with none here, two streams open at once went unseen.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
-  LiveHub.instance = LiveHub(connect: (_, _) async => _SilentWire());
+  // A new one each time: a test may end before its connection is through.
+  setUp(
+    () => LiveHub.instance = LiveHub(connect: (_, _) async => _SilentWire()),
+  );
   MapLocationSource.headings = () => const Stream.empty();
   // Nor a speaker for the tone under the SOS button (v2.0.9).
   HoldTone.onHeard = (_) {};
@@ -45,7 +48,8 @@ class _StoppedWatch extends Stopwatch {
 }
 
 class _SilentWire implements LiveWire {
-  final StreamController<dynamic> _frames = StreamController();
+  final StreamController<dynamic> _frames = StreamController()
+    ..add('{"type": "connected"}');
 
   @override
   Stream<dynamic> get frames => _frames.stream;

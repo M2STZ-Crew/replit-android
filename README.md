@@ -102,13 +102,15 @@ flutter run --dart-define-from-file=env.json
 The flag is required for the token and API address to reach the app. Forget it
 and you get OpenStreetMap tiles and `10.0.2.2:8000`.
 
-To build an installable APK:
+To build an APK for a phone of your own:
 
 ```bash
 flutter build apk --release --dart-define-from-file=env.json
 ```
 
-The file lands at `build/app/outputs/flutter-apk/app-release.apk`.
+The file lands at `build/app/outputs/flutter-apk/app-release.apk`. Everybody else gets
+RepLiT from Google Play (`docs/ci-release.md`), so this one says on its home screen that it
+is outdated.
 
 ---
 

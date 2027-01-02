@@ -53,6 +53,16 @@ void main() {
             400,
           );
         }
+        if (body['email'] == 'soon@example.com') {
+          return http.Response(
+            jsonEncode({
+              'error': 'email_link_cooldown',
+              'message': 'We just sent a link to juan@example.com.',
+              'details': {'retry_after_seconds': 42},
+            }),
+            429,
+          );
+        }
         sent.add(body);
         return http.Response('{"message":"sent"}', 200);
       }
@@ -276,6 +286,27 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('another one within a minute: it says how long to wait', (
+      tester,
+    ) async {
+      await section(tester, {'email': 'jdelacruz.firres@replit.com'});
+      await tester.ensureVisible(find.text('Personal email'));
+      await tester.tap(find.text('Personal email'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'soon@example.com');
+      await tester.enterText(passwordField, 'my-password');
+      await tester.tap(find.text('SEND LINK'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'We just sent a link to the email before. Wait 42 seconds, then try '
+          'another one.',
+        ),
+        findsOneWidget,
+      );
+      expect(sent, isEmpty);
     });
 
     testWidgets('a confirmed one stays until the new one is confirmed', (

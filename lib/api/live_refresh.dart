@@ -32,6 +32,9 @@ class LiveRefresh {
 
   final List<LiveFeed> _feeds;
   final List<StreamSubscription<Map<String, dynamic>>> _subs = [];
+
+  /// The server says what changes, so a page need not ask as often.
+  bool get live => _feeds.every((feed) => feed.live.value);
   Timer? _settle;
 
   void start() {

@@ -63,6 +63,8 @@ import 'package:replit/screens/sos_report_screen.dart';
 import 'package:replit/screens/camera_capture_screen.dart';
 import 'package:replit/store_build.dart';
 import 'package:replit/theme.dart';
+import 'package:replit/updates/app_updates.dart';
+import 'package:replit/updates/update_nudge.dart';
 
 import 'citizen_flow_test.dart' show FakeGeo, fix;
 import 'map_live_test.dart' show FakeMapFeed;
@@ -833,6 +835,40 @@ void main() {
         light: light,
       );
     });
+    // The file of the old download page (v2.0.18).
+    testWidgets('01u map, outdated ($mode)', skip: skip, (tester) async {
+      UpdateNudge.outdated.value = true;
+      addTearDown(UpdateNudge.reset);
+      await shoot(
+        tester,
+        '01u_map_outdated',
+        MapScreen(api: api(), feed: FakeMapFeed()),
+        light: light,
+      );
+    });
+    for (final saved in [false, true]) {
+      final name = saved ? '01v_outdated_saved' : '01v_outdated_sheet';
+      testWidgets('$name ($mode)', skip: skip, (tester) async {
+        StoreBuild.playOverride = false;
+        addTearDown(() => StoreBuild.playOverride = null);
+        if (saved) openedOffline(offline: false, reports: 1);
+        await shoot(
+          tester,
+          name,
+          MapScreen(api: api(), feed: FakeMapFeed()),
+          light: light,
+          act: (tester) async {
+            unawaited(showUpdateSheet(tester.element(find.byType(MapScreen))));
+            await tester.pump();
+          },
+        );
+        if (saved) {
+          answered();
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(ApiClient.signInTimeout);
+        }
+      });
+    }
     testWidgets('01r map with a risk estimate ($mode)', skip: skip, (
       tester,
     ) async {

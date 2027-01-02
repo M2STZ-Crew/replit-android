@@ -192,6 +192,17 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
         // In the app's words already (ApiClient).
         case 'disposable_email':
           _say(email: e.message);
+        // Another address within a minute (v2.0.18): "Try again" was no help.
+        case 'email_link_cooldown':
+          _say(
+            email: t(
+              'We just sent a link to the email before. Wait {n} seconds, '
+              'then try another one.',
+              {'n': (e.details?['retry_after_seconds'] as num?)?.toInt() ?? 60},
+            ),
+          );
+        case 'limit_reached':
+          _say(password: e.message);
         case 'wrong_password':
           _say(password: t('The password is not right.'));
         default:

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,8 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/api/api_cache.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/notification_router.dart';
+import 'package:replit/screens/coordinator/area_decision_screen.dart';
 import 'package:replit/screens/notifications_screen.dart';
 import 'package:replit/theme.dart';
 
@@ -152,24 +155,112 @@ void main() {
   });
 
   group('the router itself', () {
-    testWidgets('opens nothing when the account cannot be read', (
-      tester,
-    ) async {
+    Future<NavigatorState> home(WidgetTester tester) async {
       final nav = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
-        MaterialApp(navigatorKey: nav, home: const SizedBox()),
+        MaterialApp(
+          theme: buildAppTheme(),
+          navigatorKey: nav,
+          home: const Scaffold(),
+        ),
       );
+      return nav.currentState!;
+    }
+
+    Future<void> settle(WidgetTester tester, [int tenths = 10]) async {
+      for (var i = 0; i < tenths; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // v2.0.18: a tap did nothing, and said nothing.
+    testWidgets('without an answer about the account it says so, and tries '
+        'again when asked', (tester) async {
+      final nav = await home(tester);
+      var down = true;
       final router = NotificationRouter(
         api: ApiClient(
-          client: MockClient((_) async => http.Response('{}', 503)),
+          client: MockClient((req) async {
+            if (down) return http.Response('{}', 503);
+            return http.Response(
+              jsonEncode(switch (req.url.path) {
+                '/auth/me' => barangayCoordinator,
+                '/incidents/a1' => {'id': 'a1', 'status': 'reported'},
+                _ => <Object>[],
+              }),
+              200,
+            );
+          }),
         ),
       );
       final opened = await router.open(
-        nav.currentState!,
+        nav,
         type: 'incident_new',
         data: const {'area_id': 'a1'},
       );
-      expect(opened, isFalse);
+      expect(opened, isTrue, reason: 'it has said why not');
+      await settle(tester);
+      expect(
+        find.text('Could not open it. Check your signal.'),
+        findsOneWidget,
+      );
+      expect(find.byType(AreaDecisionScreen), findsNothing);
+
+      down = false;
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(find.byType(AreaDecisionScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('a refusal opens nothing, as before', (tester) async {
+      final nav = await home(tester);
+      for (final status in [403, 404]) {
+        final router = NotificationRouter(
+          api: ApiClient(
+            client: MockClient((_) async => http.Response('{}', status)),
+          ),
+        );
+        expect(
+          await router.open(
+            nav,
+            type: 'incident_new',
+            data: const {'area_id': 'a1'},
+          ),
+          isFalse,
+        );
+        await settle(tester);
+        expect(find.byType(SnackBar), findsNothing);
+      }
+    });
+
+    testWidgets('a new fire opens by what the phone knows, without waiting '
+        'for a server that does not answer', (tester) async {
+      final nav = await home(tester);
+      ApiCache.instance.put(ApiCache.me, fireCoordinator);
+      final asked = <String>[];
+      final never = Completer<http.Response>();
+      final router = NotificationRouter(
+        api: ApiClient(
+          client: MockClient((req) {
+            asked.add(req.url.path);
+            return never.future;
+          }),
+        ),
+      );
+      unawaited(
+        router.open(nav, type: 'incident_new', data: const {'area_id': 'a1'}),
+      );
+      await settle(tester, 30);
+      expect(asked, contains('/incidents/a1'));
+      expect(asked, isNot(contains('/auth/me')), reason: 'it is known');
+      await settle(tester, 20);
+      expect(find.byType(AreaDecisionScreen), findsOneWidget);
+      // The requests that hang end with their own limit.
+      await tester.pumpWidget(const SizedBox());
+      never.complete(http.Response('{}', 503));
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('a barangay coordinator lands on the Area, not on the web', (
@@ -229,18 +320,23 @@ void main() {
     late List<String> calls;
     late List<Map<String, dynamic>> rows;
 
+    /// What the server waits for before it marks anything read.
+    Completer<void>? hang;
+
     ApiClient api() => ApiClient(
       client: MockClient((req) async {
         calls.add('${req.method} ${req.url.path}');
         if (req.url.path == '/notifications') {
           return http.Response(jsonEncode(rows), 200);
         }
+        await hang?.future;
         return http.Response('{"message":"ok"}', 200);
       }),
     );
 
     setUp(() {
       calls = [];
+      hang = null;
       rows = [
         {
           'id': 'n1',
@@ -268,6 +364,7 @@ void main() {
     Future<List<Map<String, dynamic>>> pump(
       WidgetTester tester, {
       bool opens = true,
+      Future<bool>? until,
     }) async {
       final opened = <Map<String, dynamic>>[];
       tester.view.physicalSize = const Size(402, 874);
@@ -280,7 +377,7 @@ void main() {
             api: api(),
             opener: (nav, n) async {
               opened.add(n);
-              return opens;
+              return until ?? opens;
             },
           ),
         ),
@@ -310,6 +407,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, contains('POST /notifications/n1/read'));
       expect(opened.single['id'], 'n1');
+    });
+
+    // v2.0.18: with a weak signal the tap did nothing for half a minute.
+    testWidgets('opening does not wait until the row is marked read, and a '
+        'second tap opens nothing more', (tester) async {
+      hang = Completer();
+      final opening = Completer<bool>();
+      final opened = await pump(tester, until: opening.future);
+      final row = find.text('Fire reported: Area 12');
+      await tester.tap(row);
+      await tester.pump();
+      expect(opened, hasLength(1));
+      await tester.tap(row);
+      await tester.pump();
+      expect(opened, hasLength(1));
+      opening.complete(true);
+      hang!.complete();
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pump();
+      expect(opened, hasLength(2));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a row with nowhere to go only marks read', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../alerts/fire_on_screen.dart';
+import '../i18n/i18n.dart';
 import '../models/active_report.dart';
 import '../screens/area_detail_screen.dart';
 import '../screens/bfp/bfp_alarm_requests_screen.dart';
@@ -14,6 +15,9 @@ import '../screens/responder/responder_incident_screen.dart';
 import '../screens/subadmin/coordinator_nav.dart';
 import '../screens/verification_screen.dart';
 import '../updates/app_updates.dart' show showUpdateSheet;
+import '../widgets/toast.dart';
+import 'account_check.dart';
+import 'api_cache.dart';
 import 'api_client.dart';
 
 /// Where a notification leads (v1.12.6).
@@ -199,11 +203,18 @@ class NotificationRouter {
   /// comes with the first would open it twice.
   static ({String areaId, Route<void> route})? _question;
 
+  /// How long a page waits for what the server says of its fire. It opens
+  /// without, and asks for itself.
+  static const Duration patience = Duration(seconds: 4);
+
   /// Open the screen for a notification of [type] carrying [data], for the
   /// account [me] if it has just been loaded. Returns false when there is
-  /// nothing to open for this account, or it could not be loaded — never
-  /// throws: a notification that will not open must not crash the app it was
-  /// meant to bring someone into.
+  /// nothing to open for this account — never throws: a notification that will
+  /// not open must not crash the app it was meant to bring someone into.
+  ///
+  /// With a weak signal it opens by what the phone knows (v2.0.18): a tap on a
+  /// new fire asked the server first who is signed in, and gave up without a
+  /// word. What needs the server says so, with a way to try again.
   Future<bool> open(
     NavigatorState nav, {
     required String? type,
@@ -217,7 +228,7 @@ class NotificationRouter {
       return true;
     }
     try {
-      me ??= await _api.getMe();
+      me ??= AccountCheck.remembered ?? await _api.getMe();
       final target = targetFor(type, me);
       final areaId = data['area_id'] as String?;
       // A coordinator who taps a new fire has seen it: stop their reminders
@@ -289,14 +300,29 @@ class NotificationRouter {
           return false;
       }
       return true;
-    } catch (_) {
+    } on SessionExpiredException {
       return false;
+    } catch (e) {
+      if (!noAnswerFrom(e) || !nav.mounted) return false;
+      ScaffoldMessenger.maybeOf(nav.context)?.failed(
+        t('Could not open it. Check your signal.'),
+        again: () => unawaited(open(nav, type: type, data: data, me: me)),
+      );
+      return true;
     }
   }
 
   /// The live tracker of the signed-in citizen's own report.
   Future<bool> _track(NavigatorState nav, String areaId) async {
-    final area = await _api.getArea(areaId);
+    final mine = ActiveReportStore.mine;
+    var area = ApiCache.instance.peek<Map<String, dynamic>>(
+      ApiCache.area(areaId),
+    );
+    // Where its map begins; the page reads the rest for itself.
+    if (area == null && mine?.areaId == areaId) {
+      area = {'centroid_lat': mine!.lat, 'centroid_lng': mine.lng};
+    }
+    area ??= await _api.getArea(areaId);
     final lat = (area['centroid_lat'] as num?)?.toDouble();
     final lng = (area['centroid_lng'] as num?)?.toDouble();
     if (lat == null || lng == null || !nav.mounted) return false;
@@ -332,7 +358,14 @@ class NotificationRouter {
       );
       return true;
     }
-    final incident = await _api.getIncident(areaId);
+    Map<String, dynamic> incident;
+    try {
+      incident = await _api.getIncident(areaId).timeout(patience);
+    } catch (e) {
+      if (e is SessionExpiredException || !noAnswerFrom(e)) rethrow;
+      // Its page opens all the same, and goes on asking.
+      incident = {'id': areaId};
+    }
     if (!nav.mounted) return false;
     await openCoordinatorIncident(
       nav.context,

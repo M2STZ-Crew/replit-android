@@ -16,7 +16,6 @@ import 'api/report_job.dart';
 import 'api/report_queue.dart';
 import 'screens/splash_screen.dart';
 import 'widgets/launch_mark.dart';
-import 'updates/app_updates.dart';
 import 'updates/update_nudge.dart';
 import 'theme.dart';
 import 'theme_choice.dart';
@@ -74,7 +73,7 @@ Future<void> main() async {
         ),
         (_) => false,
       );
-  // "1.11.0 (57)", as App Distribution lists this build.
+  // "2.0.18": the version alone names a build since v1.12.37.
   await AppVersion.load();
   // A report in progress survives the app being closed: read it now so the
   // first screen after sign-in can go straight back to it.
@@ -158,14 +157,6 @@ Future<void> main() async {
   // than the phone knew: from RoleGate again (v2.0.16).
   SessionEnd.onTrip = StartOver.signIn;
   AccountCheck.onChanged = StartOver.account;
-  // An update Android downloaded in the background (v1.12.48): its
-  // "downloaded" notification opens Check for updates, which installs it.
-  AppUpdates.onOpenRequested = () {
-    final nav = PushService.navigatorKey.currentState;
-    if (nav == null || UpdateSheet.isShowing) return;
-    unawaited(showUpdateSheet(nav.context));
-  };
-  unawaited(AppUpdates.listenForOpen());
   runApp(const RepLitApp());
 }
 

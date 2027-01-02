@@ -11,6 +11,7 @@ import '../widgets/felt.dart';
 import 'change_password_screen.dart';
 import '../api/push_service.dart';
 import '../api/session.dart';
+import '../api/web_only.dart';
 import '../models/verification_state.dart';
 import '../privacy/contact_mask.dart';
 import '../updates/app_updates.dart';
@@ -234,9 +235,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (!await confirmLogOut(context) || !mounted) return;
     setState(() => _loggingOut = true);
     final navigator = Navigator.of(context);
-    await PushService.instance.unregister();
-    await _api.logout();
-    await Session.instance.clear();
+    await WebOnly.signOut(_api);
     if (!mounted) return;
     navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

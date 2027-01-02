@@ -188,7 +188,7 @@ class MapFollow extends ChangeNotifier {
     this.positions = (positions ?? MapLocationSource.positions()).map((at) {
       _here = at;
       _pilot?.track();
-      return at;
+      return _drawn(at);
     });
     this.headings = (headings ?? MapLocationSource.headings()).map((to) {
       _facing = to;
@@ -196,6 +196,17 @@ class MapFollow extends ChangeNotifier {
       return to;
     });
   }
+
+  /// The marker package gives an error, and no dot, for a place that does not
+  /// say how sure it is (v2.0.18): that one is drawn without a halo.
+  static LocationMarkerPosition? _drawn(LocationMarkerPosition? at) =>
+      at == null || !at.accuracy.isNaN
+      ? at
+      : LocationMarkerPosition(
+          latitude: at.latitude,
+          longitude: at.longitude,
+          accuracy: 0,
+        );
 
   /// How close the map comes when it starts following.
   static const double followZoom = 17;

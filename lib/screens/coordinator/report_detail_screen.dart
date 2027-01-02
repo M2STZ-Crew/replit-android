@@ -40,8 +40,10 @@ class ReportDetailScreen extends StatelessWidget {
       ((r['selected_agencies'] as List?) ?? const []).whereType<String>(),
     );
     final byHand = r['place_by_hand'] == true;
+    final mocked = r['place_mocked'] == true;
     final rough = placeCautionOf(
       exactTo: (r['device_gps_accuracy_m'] as num?)?.toDouble(),
+      mocked: mocked,
     );
     final late = timeCautionOf(parseTime(r['written_at']));
     return Scaffold(
@@ -114,9 +116,12 @@ class ReportDetailScreen extends StatelessWidget {
                           leading: const IconPlate(AppIcons.locationOn),
                           title: byHand
                               ? t('Where they set it on the map')
+                              : mocked
+                              ? t('Where the phone said it was')
                               : t('Where the phone was'),
                           subtitle: [
-                            // A street is not known of a place this rough.
+                            // A street is not known of a place this rough,
+                            // and a made-up one has none.
                             if (rough == null) ?snap.data?.line,
                             degrees(lat, lng),
                           ].join(' · '),
@@ -127,10 +132,16 @@ class ReportDetailScreen extends StatelessWidget {
                       InlineAlert(
                         tone: AlertTone.warning,
                         title: rough,
-                        body: t(
-                          'The phone gave only an approximate location. The '
-                          'photo or what they wrote may show the place.',
-                        ),
+                        body: mocked
+                            ? t(
+                                'An app on the phone made it up. The photo or '
+                                'what they wrote may show the place.',
+                              )
+                            : t(
+                                'The phone gave only an approximate location. '
+                                'The photo or what they wrote may show the '
+                                'place.',
+                              ),
                       ),
                       const SizedBox(height: 16),
                     ],

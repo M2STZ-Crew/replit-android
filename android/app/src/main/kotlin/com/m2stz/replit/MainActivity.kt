@@ -17,20 +17,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
-
-    /** "updates" when the "downloaded" notification started RepLiT, until
-     *  Dart asks for it (takeOpen). */
-    private var pendingOpen: String? = null
-    private var updatesChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Android closed RepLiT meanwhile, or it is opened from the recent
@@ -38,7 +29,6 @@ class MainActivity : FlutterActivity() {
         val again = savedInstanceState != null ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         AlertTap.read(this, intent, again)
-        if (!again) pendingOpen = intent.getStringExtra(UpdateDownloads.EXTRA_OPEN)
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+ would slide the app's first frame up under its
@@ -120,53 +110,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // lib/updates/app_updates.dart: "Check for updates". Android's
-        // DownloadManager downloads the newest APK from the repository's GitHub
-        // releases into files/updates, in the background (UpdateDownloads,
-        // v1.12.48); this checks it against the release's SHA-256 and hands it
-        // to Android's installer.
-        updatesChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "replit/updates")
-        updatesChannel?.setMethodCallHandler { call, result ->
-            when (call.method) {
-                "updatesDir" -> result.success(updatesDir().absolutePath)
-                "install" -> installUpdate(
-                    call.argument<String>("path"),
-                    call.argument<String>("sha256"),
-                    result
-                )
-                "startDownload" -> try {
-                    result.success(
-                        UpdateDownloads.start(
-                            this,
-                            call.argument<String>("url") ?: "",
-                            call.argument<String>("file") ?: "",
-                            call.argument<String>("title") ?: "RepLiT",
-                            call.argument<String>("description") ?: "",
-                            call.argument<String>("readyTitle") ?: "RepLiT",
-                            call.argument<String>("readyText") ?: "",
-                            call.argument<String>("channel") ?: "app_update_en_v1"
-                        )
-                    )
-                } catch (e: Exception) {
-                    // No DownloadManager (turned off), no external storage:
-                    // Dart downloads it itself, as before.
-                    result.error("UNAVAILABLE", e.message, null)
-                }
-                "downloadStatus" -> result.success(
-                    UpdateDownloads.status(this, call.argument<Number>("id")?.toLong() ?: -1L)
-                )
-                "pendingDownload" -> result.success(UpdateDownloads.pendingInfo(this))
-                "cancelDownload" -> {
-                    UpdateDownloads.cancel(this)
-                    result.success(null)
-                }
-                "takeOpen" -> {
-                    result.success(pendingOpen)
-                    pendingOpen = null
-                }
-                else -> result.notImplemented()
-            }
-        }
     }
 
     /** Whether RepLiT's notifications show on this phone, those of [channelId]
@@ -295,15 +238,11 @@ class MainActivity : FlutterActivity() {
         exactAsked = null
     }
 
-    /** An alert tapped with RepLiT already running; or the "downloaded"
-     *  notification: Dart opens Check for updates. */
+    /** An alert tapped with RepLiT already running. */
     override fun onNewIntent(intent: Intent) {
         AlertTap.read(this, intent)
         super.onNewIntent(intent)
         setIntent(intent)
-        val open = intent.getStringExtra(UpdateDownloads.EXTRA_OPEN) ?: return
-        val channel = updatesChannel
-        if (channel != null) channel.invokeMethod("open", open) else pendingOpen = open
     }
 
     /** The phone's vibrator; null when it has none. */
@@ -412,72 +351,6 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
-    /** Where a downloaded update waits: files/updates on the app's external
-     *  storage, where DownloadManager can write (v1.12.48); cache/updates on a
-     *  phone without one. The updates FileProvider shares both
-     *  (res/xml/update_paths.xml). An APK left in cache/updates by an earlier
-     *  version goes. */
-    private fun updatesDir(): File {
-        val legacy = File(cacheDir, "updates")
-        val external = UpdateDownloads.dir(this) ?: return legacy.apply { mkdirs() }
-        if (legacy.exists()) legacy.deleteRecursively()
-        return external
-    }
-
-    /** Check the downloaded APK against the release's SHA-256, off the main
-     *  thread, then open Android's installer on it. The first time, Android
-     *  also asks to allow installs from RepLiT, then carries on. */
-    private fun installUpdate(path: String?, sha256: String?, result: MethodChannel.Result) {
-        val dir = updatesDir().canonicalFile
-        val apk = path?.let { File(it).canonicalFile }
-        if (apk == null || apk.parentFile != dir || !apk.isFile || sha256.isNullOrBlank()) {
-            return result.error("DOWNLOAD_FAILURE", "No downloaded update to install.", null)
-        }
-        Thread {
-            val matches = try {
-                sha256.equals(sha256Of(apk), ignoreCase = true)
-            } catch (e: IOException) {
-                false
-            }
-            runOnUiThread {
-                if (!matches) {
-                    apk.delete()
-                    result.error("CORRUPT", "The download does not match the release.", null)
-                    return@runOnUiThread
-                }
-                try {
-                    val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
-                    startActivity(
-                        Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(uri, "application/vnd.android.package-archive")
-                            .addFlags(
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            )
-                    )
-                    // Handed over: the background download, and its
-                    // "downloaded" notification, are done with.
-                    UpdateDownloads.forget(this)
-                    result.success(true)
-                } catch (e: Exception) {
-                    result.error("INSTALLATION_FAILURE", e.message, null)
-                }
-            }
-        }.start()
-    }
-
-    private fun sha256Of(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(1 shl 16)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 
     /** The "Developer options" switch at the top of that Settings page. */
     /**

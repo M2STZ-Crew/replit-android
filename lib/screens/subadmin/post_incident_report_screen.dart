@@ -873,7 +873,10 @@ class _PostIncidentReportScreenState extends State<PostIncidentReportScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(t('In your own words.'), style: help),
+          Text(
+            t('In your own words, without the names of victims.'),
+            style: help,
+          ),
         ],
       ),
       SectionHeader(t('False alarm'), meta: t('Only if there was no fire')),

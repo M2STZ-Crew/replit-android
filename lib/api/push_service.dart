@@ -18,9 +18,11 @@ import '../alerts/fire_on_screen.dart';
 import '../alerts/inbox_watcher.dart';
 import '../alerts/phone_alerts.dart';
 import '../alerts/ringer.dart';
+import '../models/active_report.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/toast.dart';
 import 'api_cache.dart';
+import 'alerts_end.dart';
 import 'api_client.dart';
 import 'notification_router.dart';
 import 'report_queue.dart';
@@ -188,11 +190,23 @@ class PushService {
   /// RepLiT was started again. Asked with every look ([PhoneAlerts.look]).
   Future<void> keepRegistered({required bool? shown}) async {
     if (!Session.instance.isAuthenticated || _registering) return;
-    if (_registered && (shown == null || shown == _toldShown)) return;
+    if (_registered &&
+        (shown == null || shown == _toldShown) &&
+        !await _moved()) {
+      return;
+    }
     final tried = _triedAt;
     if (tried != null && DateTime.now().difference(tried) < _again) return;
     if (!await isEnabled()) return;
     await _register(shown: shown);
+  }
+
+  /// Whether this phone's alerts go elsewhere than the server was told: its
+  /// address may have been given up ([AlertsEnd]) just when somebody signed in
+  /// (v2.0.18).
+  Future<bool> _moved() async {
+    final now = await _safeToken();
+    return now != null && now != _token;
   }
 
   /// Tells the server of this phone: where its alerts go, and whether it shows
@@ -202,6 +216,7 @@ class PushService {
     _registering = true;
     _triedAt = DateTime.now();
     try {
+      await AlertsEnd.cancel();
       final token = await _address();
       if (token == null) return false;
       _token = token;
@@ -284,9 +299,77 @@ class PushService {
     await _register(shown: await PhoneAlerts.shown());
   }
 
+  /// What says that a fire has begun, or goes on.
+  static const _burning = {
+    'incident_new',
+    'incident_reminder',
+    'neighborhood_alert',
+    'fire_alert',
+    'fire_verified',
+  };
+
+  /// A phone that slept without a signal gets its alerts when it wakes. One
+  /// this old is asked about first, for this long (v2.0.18): a station heard a
+  /// new fire that had been rejected a minute and a half before.
+  static const Duration late = Duration(seconds: 45);
+  static const Duration _lateWait = Duration(seconds: 4);
+
+  static bool _isLate(RemoteMessage message) {
+    final sent = message.sentTime;
+    return sent != null &&
+        DateTime.now().difference(sent) > late &&
+        _burning.contains(message.data['type']) &&
+        message.data['area_id'] is String;
+  }
+
+  Future<bool> _isOver(String areaId) async {
+    try {
+      final area = await _api.getArea(areaId).timeout(_lateWait);
+      return const {
+        'rejected',
+        'declined',
+        'merged',
+        'fire_out',
+        'post_incident_report',
+        'closed',
+      }.contains(area['status']);
+    } catch (_) {
+      // Not known: rung once too often rather than not at all.
+      return false;
+    }
+  }
+
+  /// The question about a fire near them that waits until their own report is
+  /// written. The newest: the others are in Alerts.
+  RemoteMessage? _question;
+
+  /// "Do you see it too?" opened over the camera, in front of a fire
+  /// (v2.0.18).
+  Future<void> _askAfterReport(RemoteMessage message) async {
+    final first = _question == null;
+    _question = message;
+    if (!first) return;
+    await ReportComposer.over;
+    final question = _question;
+    _question = null;
+    if (question == null) return;
+    // They have just said that they see it.
+    if (ActiveReportStore.mine?.areaId == question.data['area_id']) return;
+    onOpened(question);
+  }
+
   /// A push that came while the app is open. Public for tests.
   @visibleForTesting
   void onForeground(RemoteMessage message) {
+    if (!_isLate(message)) return _take(message);
+    unawaited(
+      _isOver(message.data['area_id'] as String).then((over) {
+        if (!over) _take(message);
+      }),
+    );
+  }
+
+  void _take(RemoteMessage message) {
     final type = message.data['type'] as String?;
     // The account's own news: Profile, showing it, asks again (v1.12.42).
     if (type == 'national_id_reviewed') ApiCache.instance.accountChangedNow();
@@ -296,7 +379,9 @@ class PushService {
     // ("11 Corroborate", 100 m) — or, for staff, the incident.
     if (type == 'neighborhood_alert') {
       unawaited(Ringer.instance.ring(sound));
-      if (!ShowsFire.isAsked(message.data['area_id'] as String?)) {
+      if (ReportComposer.active) {
+        unawaited(_askAfterReport(message));
+      } else if (!ShowsFire.isAsked(message.data['area_id'] as String?)) {
         onOpened(message);
       }
       return;
@@ -411,15 +496,25 @@ class PushService {
     );
   }
 
-  /// On logout: drop this device's token server-side (while still authenticated).
+  /// How long the server has to take this phone off.
+  static const Duration _tellIn = Duration(seconds: 4);
+
+  /// On logout, and with the alerts switched off: takes this phone off the
+  /// account, while somebody is still signed in. Without an answer the phone
+  /// sees to it by itself ([AlertsEnd], v2.0.18).
   Future<void> unregister() async {
-    // No alerts wanted (or signing out): nothing to report while closed.
-    await LocationBeacon.cancelClosed();
+    // No alerts wanted (or signing out): nothing to report while closed. The
+    // server is told beside that, whatever Android answers.
+    unawaited(LocationBeacon.cancelClosed());
     final token = _token ?? await _safeToken();
-    if (token != null) await _api.unregisterDevice(token);
     _token = null;
     _registered = false;
     _toldShown = null;
+    if (token == null) return;
+    final told = await _api
+        .unregisterDevice(token)
+        .timeout(_tellIn, onTimeout: () => false);
+    if (!told) await AlertsEnd.soon();
   }
 
   Future<String?> _safeToken() async {

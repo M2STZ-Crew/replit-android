@@ -257,14 +257,21 @@ void main() {
 
     testWidgets('without a connection it says since when', (tester) async {
       area['stations_reached'] = 4;
-      await pump(tester, page());
       final at = DateTime.now();
+      await pump(tester, page());
       connected = false;
       await look(tester);
       expect(find.byType(NoConnection), findsNothing, reason: 'one miss only');
       await look(tester);
+      // The minute may turn while the page is drawn.
+      final since = [
+        for (final time in [at, DateTime.now()])
+          'No connection since ${clockText(time)}.',
+      ];
       expect(
-        find.textContaining('No connection since ${clockText(at)}.'),
+        find.byWidgetPredicate(
+          (w) => w is Text && since.any((s) => w.data?.contains(s) ?? false),
+        ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

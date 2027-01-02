@@ -11,6 +11,65 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.18 — 2 January 2027 — Directions that start indoors, and end with the fire
+
+The second part of what the check of the whole system found. What a fire's place is worth,
+where a merged fire went and a status that changed meanwhile need the server's v1.12.75;
+with an older one the app is as it was.
+
+**RepLiT comes from Google Play only**
+
+- The file from the download page has ended (2 January 2027: "end it. and remove that
+  download page also, because we are in google play now!"). GitHub publishes no app file
+  any more, and Firebase sends the team none.
+- **A phone that still runs the file says "This RepLiT is outdated"** on its home page, with
+  a button to Google Play ("can you detect if the app is still in apk?"). A copy knows by
+  itself which one it is, without internet. × puts the message away until RepLiT starts
+  again, and it blocks nothing. Google Play's copy and iPhones never show it.
+- Google Play cannot install over the file, so the message says to uninstall it first. It
+  waits while the phone holds a report that is not sent yet: uninstalling would delete it.
+- "Check for updates" shows the same way there, in three steps.
+- RepLiT no longer downloads or installs anything, and no longer asks for the permission to.
+
+**Coordinators and crews**
+
+- **"I am going" inside a building shows the map at once.** The page stayed empty until the
+  phone had found itself, which can take minutes there. Now it says "Finding your
+  location…", shows the fire and the way from where the phone last was, and after 20
+  seconds what helps. The turns start with the first real position.
+- **The directions end with the fire.** The voice went on leading to one that was out,
+  rejected, or none at all. It says so now, once, and the page does too. From that moment
+  the phone no longer shares where it is. A fire that was joined to its neighbour is
+  followed there.
+- "GPS signal lost" no longer stands over the whole way on a phone whose clock is wrong.
+- **"Place comes from a fake-GPS app"** on a fire's card, its page and its reports.
+- **Accept and Reject go by what is true now.** The page asks every 6 seconds, and a fire
+  that has got further meanwhile is shown before it can be rejected.
+- "Need water" and the other calls are asked for again when they are pressed, if the phone
+  could not load them before. One pressed twice rings once.
+- An alert that arrives late, because the phone slept, no longer rings for a fire that is
+  over.
+- The post-incident report asks for no names of victims. The keyboard no longer comes
+  back by itself after a truck, a driver or the equipment was picked.
+- The page of the personal email says how long to wait before another one.
+
+**Everyone**
+
+- **A tapped alert opens what it is about**, also with a slow server, or says "Could not
+  open it".
+- **"Do you see it too?" waits** while somebody is writing a report of their own.
+- Neighbours are asked by where they are. A place older than half an hour is no longer
+  sent while the app is closed.
+- The live line gives up after 15 seconds without an answer and tries again. It could stand
+  still until the app was closed.
+- **Logging out without internet ends the phone's alerts** as soon as it is connected
+  again (`AlertsEnd`), and never takes longer than ten seconds.
+- Changing a name or birth date that the National ID was checked with asks first, since the
+  ID is then checked again.
+- Sign-ins stay out of Google's backup, and off the next phone.
+- On an iPhone a saved report survives an update of the app.
+- The dot for where you are is drawn for a position that does not say how exact it is.
+
 ## v2.0.17 — 2 January 2027 — The app says when nobody was reached, and where to call
 
 The user asked for a check of the whole system on 31 December 2026, to find what goes wrong

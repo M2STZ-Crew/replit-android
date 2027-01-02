@@ -623,6 +623,63 @@ void main() {
     }
   });
 
+  testWidgets('a field left for a drawer does not take the keyboard back, and '
+      'a drawer’s own field has it', (tester) async {
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => Column(
+          children: [
+            const TextField(key: ValueKey('narrative')),
+            TextButton(
+              onPressed: () => showAppSheet<void>(
+                context: context,
+                builder: (_) => const SizedBox(height: 200),
+              ),
+              child: const Text('Pick'),
+            ),
+            TextButton(
+              onPressed: () => showAppSheet<void>(
+                context: context,
+                builder: (_) => const SizedBox(
+                  height: 200,
+                  child: TextField(key: ValueKey('search'), autofocus: true),
+                ),
+              ),
+              child: const Text('Search'),
+            ),
+          ],
+        ),
+      ),
+      still: true,
+    );
+    bool writing(String field) => tester
+        .state<EditableTextState>(
+          find.descendant(
+            of: find.byKey(ValueKey(field)),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .widget
+        .focusNode
+        .hasFocus;
+
+    await tester.tap(find.byKey(const ValueKey('narrative')));
+    await tester.pump();
+    expect(writing('narrative'), isTrue);
+    await tester.tap(find.text('Pick'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(writing('narrative'), isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.tap(find.text('Search'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writing('search'), isTrue);
+  });
+
   testWidgets('a camera’s screen stays dark on the light ground, the status '
       'bar’s glyphs with it', (tester) async {
     late AppPalette inside;
