@@ -6,14 +6,20 @@ import 'package:flutter/material.dart';
 import '../alerts/fire_on_screen.dart';
 import '../api/api_cache.dart';
 import '../api/api_client.dart';
+import '../api/last_answer.dart';
 import '../api/report_queue.dart';
 import '../models/active_report.dart';
+import '../models/report_reach.dart';
 import '../models/resident_status.dart';
 import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
 import '../widgets/app_nav_bar.dart';
+import '../widgets/call_911.dart';
 import '../widgets/design.dart';
+import '../widgets/no_connection.dart';
+import '../widgets/saved_report_note.dart';
+import '../widgets/still_burning.dart';
 import 'live_update_screen.dart';
 import '../widgets/app_icons.dart';
 import '../i18n/fire_names.dart';
@@ -33,6 +39,7 @@ import '../widgets/toast.dart';
 ///   1. received — the photo and fix are stored (the 201 itself);
 ///   2. matched — clustered into an area, joined or first;
 ///   3. notified — responders have it, and neighbours within 100 m were asked;
+///      or no station could be reached, and it says to call 911 (v2.0.17);
 ///   4. accepted — a coordinator or agency accepted it and responders are on
 ///      the way, then on scene (v11: one Accept sends everyone);
 ///   5. fire out — and then it says so, plainly, and the report is done.
@@ -197,12 +204,15 @@ class ReportStatusScreen extends StatefulWidget {
       );
       return true;
     }
-    if (ReportQueue.instance.pending.value.isNotEmpty) {
+    final saved = ReportQueue.instance.pending.value;
+    if (saved.isNotEmpty) {
+      // One from long ago must not stand in the way of a new fire.
+      if (saved.every((r) => r.mayBeOver)) {
+        unawaited(StillBurning.ask(context, saved.first));
+        return true;
+      }
       AppNavBar.switchTo(context, AppTab.map);
-      messenger.toast(
-        t('Saved on this phone. It sends itself when the signal is back.'),
-        ToastTone.info,
-      );
+      messenger.toast(savedReportText(), ToastTone.info);
       return true;
     }
     return false;
@@ -227,7 +237,7 @@ class ReportStatusScreen extends StatefulWidget {
   State<ReportStatusScreen> createState() => _ReportStatusScreenState();
 }
 
-enum _Step { done, now, later }
+enum _Step { done, now, later, stopped }
 
 /// How the five steps are drawn, from roomy to tight. The first that
 /// leaves the circle its room is shown (v1.12.61; answered "Only if
@@ -243,11 +253,20 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
 
   /// The area as last read; null until it answers (or with no area id).
   Map<String, dynamic>? _area;
+  final LastAnswer _answers = LastAnswer();
+
+  /// The stations were still being rung as the page opened: that step ticks
+  /// itself off when it is done, not with the two before it.
+  late final bool _openedRinging;
+
+  /// Until the two before it have: one that is done sooner waits for its turn.
+  Timer? _ticking;
 
   @override
   void initState() {
     super.initState();
     if (widget.practice) {
+      _openedRinging = false;
       _playPractice();
       return;
     }
@@ -266,6 +285,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
     } else if (known != null) {
       _area = {'status': known};
     }
+    _openedRinging = _reach == ReportReach.ringing;
+    if (widget.justSent) {
+      _ticking = Timer(const Duration(milliseconds: 500), () {});
+    }
     if (_areaId != null && !_over) {
       _load();
       _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
@@ -275,6 +298,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
   @override
   void dispose() {
     _poll?.cancel();
+    _ticking?.cancel();
     if (!widget.practice) {
       ReportStatusScreen._showing--;
       WidgetsBinding.instance.removeObserver(this);
@@ -341,6 +365,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
     try {
       final area = await _api.getArea(id);
       if (!mounted) return;
+      _answers.came();
       setState(() => _area = area);
       if ('${area['status']}' == 'merged') {
         await _followMerge();
@@ -348,7 +373,9 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
       }
       if (_over) _poll?.cancel();
     } catch (_) {
-      // Keep the last reading; the next tick tries again.
+      // Keep the last reading, and say from when it is; the next tick tries
+      // again.
+      if (mounted) setState(_answers.missed);
     }
   }
 
@@ -411,6 +438,13 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
   bool get _onScene =>
       _noFire || const {'arrived', 'fire_out'}.contains(_stage);
 
+  /// How far the alarm got; null once somebody answered it, and where it
+  /// can't be known.
+  ReportReach? get _reach =>
+      widget.practice || _areaId == null || _stage != 'reported'
+      ? null
+      : reportReach(_area, sentAt: widget.submittedAt);
+
   int? get _reports => (_area?['report_count'] as num?)?.toInt();
 
   void _follow() {
@@ -464,8 +498,16 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         : reports > 1
         ? t('Within 50 m of an active incident')
         : t('A new incident — the first report here');
+    final reach = _reach;
+    final ringing = reach == ReportReach.ringing;
+    final noAnswer = reach == ReportReach.noAnswer;
+    final nobody = reach == ReportReach.nobody;
+    final call = reach?.call911 ?? false;
+    final lost = _over ? null : _answers.lostSince;
 
     final (String phase, double fraction) = switch (_stage) {
+      _ when nobody => (t('No answer'), 0.4),
+      _ when noAnswer => (t('No answer'), 0.6),
       'fire_out' => (t('Fire out'), 1.0),
       'rejected' || 'declined' => (t('Closed'), 1.0),
       'arrived' => (t('On scene'), 0.9),
@@ -493,6 +535,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         ? t('No emergency found').toUpperCase()
         : _refused
         ? t('NOT CONFIRMED')
+        : nobody
+        ? t('CALL 911 NOW')
+        : noAnswer
+        ? t('NO ANSWER YET')
         : t('GETTING YOU HELP');
 
     final lead = widget.practice
@@ -511,6 +557,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
             'A coordinator could not confirm it. Still happening? Report '
             'again or call a hotline.',
           )
+        : nobody
+        ? t('RepLiT could not reach a fire station.')
+        : noAnswer
+        ? t('No fire station has answered your report. Call 911 too.')
         : t('This screen follows your report until the fire is out.');
 
     final steps = <_StepInfo>[
@@ -529,20 +579,44 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
         line: matchLine,
       ),
       (
-        state: _Step.done,
-        title: t('Responders notified'),
+        state: ringing
+            ? _Step.now
+            : nobody
+            ? _Step.stopped
+            : _Step.done,
+        title: ringing
+            ? t('Notifying responders')
+            : nobody
+            ? t('No station could be reached')
+            : t('Responders notified'),
         line: widget.practice
             ? t('In a real report, neighbours within 100 m are alerted too')
+            : ringing
+            ? t('The fire stations are being alerted')
+            : nobody
+            ? t('Call 911 now')
             : t('Neighbours within 100 m were alerted too'),
       ),
       (
-        state: _refused || _accepted ? _Step.done : _Step.now,
+        state: _refused
+            ? _Step.stopped
+            : _accepted
+            ? _Step.done
+            : ringing || nobody
+            ? _Step.later
+            : _Step.now,
         title: _refused
             ? t('Not confirmed')
             : _accepted
             ? t('Accepted')
             : t('Waiting to be accepted'),
-        line: _refused
+        line: ringing
+            ? t('Once a station has it')
+            : nobody
+            ? t('A station sees it once it opens RepLiT')
+            : noAnswer
+            ? t('Call 911 too')
+            : _refused
             ? t('Closed by a coordinator')
             : _onScene
             ? t('Responders reached the scene')
@@ -554,7 +628,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
             ? t('Open it from Your reports to follow it')
             : t('Now'),
       ),
-      if (!_refused)
+      if (!_refused && !call)
         (
           state: _over
               ? _Step.done
@@ -638,6 +712,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                     ),
                   ],
                   SizedBox(height: alarmIsTitle ? ease(14, 26) : 16 - 8 * snug),
+                  if (lost != null)
+                    NoConnection(
+                      lost,
+                      padding: EdgeInsets.only(bottom: 16 - 8 * snug),
+                    ),
                 ],
               ),
               flex: _ringSlot(fraction, phase),
@@ -659,7 +738,14 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                         if (_over)
                           AppButton(t('Done'), run: true, onPressed: _done)
                         else ...[
-                          if (_areaId != null)
+                          if (call)
+                            AppButton(
+                              t('Call 911'),
+                              icon: AppIcons.call,
+                              run: true,
+                              onPressed: () => unawaited(call911(context)),
+                            )
+                          else if (_areaId != null)
                             AppButton(
                               t('Track it live'),
                               run: true,
@@ -672,7 +758,9 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
                               padding: const EdgeInsets.symmetric(vertical: 14),
                             ),
                             child: Text(
-                              t('Something else? Call a hotline'),
+                              call
+                                  ? t('All hotlines')
+                                  : t('Something else? Call a hotline'),
                               style: context.type.label.copyWith(
                                 color: context.pal.label,
                               ),
@@ -692,7 +780,13 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
   /// marker and two lines, 8 apart on a tall phone.
   Widget _stepList(_Fit fit, List<_StepInfo> steps, double roomy) {
     // The last step reached: its line is where the report is now.
-    final current = _onScene ? 4 : 3;
+    final reach = _reach;
+    final current = _onScene
+        ? 4
+        : reach == ReportReach.ringing || reach == ReportReach.nobody
+        ? 2
+        : 3;
+    final waits = !_openedRinging || (_ticking?.isActive ?? false);
     final gap = switch (fit) {
       _Fit.roomy => 4 + 4 * roomy,
       _Fit.folded => 2.0,
@@ -719,11 +813,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen>
               _Fit.tight when i == current => step.line,
               _ => null,
             },
-            refused: _refused && i == current,
             pad: pad,
-            // The three that are done as the page opens; a later one when
-            // it is reached.
-            tickAt: widget.justSent && i < 3 ? i : null,
+            // Those that are done as the page opens; a later one when it is
+            // reached.
+            tickAt: widget.justSent && i < (waits ? 3 : 2) ? i : null,
           ),
         ],
       ],
@@ -942,7 +1035,6 @@ class _StepRow extends StatelessWidget {
     required this.state,
     required this.title,
     required this.line,
-    this.refused = false,
     this.pad = 10,
     this.tickAt,
   });
@@ -952,7 +1044,6 @@ class _StepRow extends StatelessWidget {
 
   /// Null folds the step to its title.
   final String? line;
-  final bool refused;
 
   /// Above and below the row: 10 on a tall phone, as in the frame.
   final double pad;
@@ -967,7 +1058,7 @@ class _StepRow extends StatelessWidget {
     final later = state == _Step.later;
     final Widget marker = switch (state) {
       // As Figma's Progress step draws one that stopped.
-      _Step.done when refused => Container(
+      _Step.stopped => Container(
         width: 24,
         height: 24,
         alignment: Alignment.center,
@@ -1018,7 +1109,7 @@ class _StepRow extends StatelessWidget {
               transitionBuilder: (child, shown) =>
                   ScaleTransition(scale: shown, child: child),
               child: KeyedSubtree(
-                key: ValueKey((state, refused)),
+                key: ValueKey(state),
                 child: tickAt == null
                     ? marker
                     : _Pop(after: 0.12 + 0.2 * tickAt!, child: marker),

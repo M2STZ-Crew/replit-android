@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../alerts/phone_alerts.dart';
 import '../../models/alarm.dart';
 import '../../models/area_view.dart';
 import '../../models/coordinator_powers.dart';
+import '../../widgets/alerts_off.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/felt.dart';
@@ -104,7 +106,7 @@ class _QueueTabState extends State<QueueTab> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _feed,
+      listenable: Listenable.merge([_feed, PhoneAlerts.trouble]),
       builder: (context, _) => SafeArea(
         bottom: false,
         child: Column(
@@ -172,11 +174,15 @@ class _QueueTabState extends State<QueueTab> {
             else
               ListLoadError(onRetry: _feed.load),
           ]
-        : switch (_segment) {
-            QueueSegment.decide => _decideList(),
-            QueueSegment.active => _activeList(),
-            QueueSegment.file => _fileList(),
-          };
+        : [
+            if (PhoneAlerts.trouble.value case final trouble?)
+              AlertsOff(trouble),
+            ...switch (_segment) {
+              QueueSegment.decide => _decideList(),
+              QueueSegment.active => _activeList(),
+              QueueSegment.file => _fileList(),
+            },
+          ];
     for (final s in QueueSegment.values) {
       _news[s]!.tell(_feed.loaded ? _idsOf(s) : null);
     }
@@ -508,6 +514,7 @@ class _QueueTabState extends State<QueueTab> {
           status: a.status,
           alarm: a.alarm,
           city: a.elsewhere ? a.inCity : null,
+          cautions: Cautions(a, padding: const EdgeInsets.only(top: 6)),
           agency: _feed.agency ?? 'fire_volunteer',
           title: t('Fire report'),
           place: cardPlace(a, place),

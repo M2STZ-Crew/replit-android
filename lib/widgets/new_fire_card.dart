@@ -12,7 +12,7 @@ import '../i18n/i18n.dart';
 import '../models/area_view.dart';
 import '../theme.dart';
 import 'app_icons.dart';
-import 'coordinator_kit.dart' show AreaPlace, cardPlace;
+import 'coordinator_kit.dart' show AreaPlace, Cautions, cardPlace;
 import 'design.dart';
 import 'map_cards.dart' show MapPlaceCard;
 import 'map_flight.dart';
@@ -109,6 +109,9 @@ class _NewFireLayerState extends State<NewFireLayer>
   /// that failed waits for the list to be read again.
   final Map<String, AreaView> _askedOf = {};
   final Set<String> _failed = {};
+
+  /// How often a fire's reports came without a photo, and when last.
+  final Map<String, ({int times, DateTime at})> _bare = {};
 
   @override
   String? get fireShown => _fires.firstOrNull;
@@ -277,11 +280,21 @@ class _NewFireLayerState extends State<NewFireLayer>
   static bool _beside(Size size) =>
       size.height < 560 && size.width > size.height;
 
+  /// A photo is stored beside its alarm and may come after it (backend
+  /// v1.12.74): looked for four times more, each after twice as long.
+  bool _mayFollow(String id) {
+    final bare = _bare[id];
+    return bare != null &&
+        bare.times < 5 &&
+        NewFireLayer.now().difference(bare.at) >=
+            const Duration(seconds: 8) * math.pow(2, bare.times - 1);
+  }
+
   /// The photo and the words, from the fire's reports. Asked for again when
-  /// more came in, and when it failed.
+  /// more came in, when it failed, and a few times while there is no photo.
   Future<void> _ask(AreaView fire) async {
     final id = fire.id;
-    if (_told[id]?.reports == fire.reports ||
+    if (_told[id]?.reports == fire.reports && !_mayFollow(id) ||
         identical(_askedOf[id], fire) ||
         !_asking.add(id)) {
       return;
@@ -304,6 +317,12 @@ class _NewFireLayerState extends State<NewFireLayer>
             reports.map(wordsOf).nonNulls.firstOrNull,
         reports: fire.reports,
       );
+      if (seen != null) {
+        _bare.remove(id);
+      } else {
+        final times = (_bare[id]?.times ?? 0) + 1;
+        _bare[id] = (times: times, at: NewFireLayer.now());
+      }
     } catch (_) {
       _failed.add(id);
     } finally {
@@ -616,6 +635,10 @@ class NewFireCard extends StatelessWidget {
                                         : t('{n} reports', {'n': fire.reports}),
                                   ].join(' · '),
                                   style: type.bodySm,
+                                ),
+                                Cautions(
+                                  fire,
+                                  padding: const EdgeInsets.only(top: 4),
                                 ),
                                 if (compact && more == 0)
                                   _said(context, lines: 1, gap: 4),

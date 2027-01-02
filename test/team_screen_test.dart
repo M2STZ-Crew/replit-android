@@ -284,6 +284,8 @@ void main() {
     // What can be used already is real: the title and the button.
     expect(find.text('ADD A RESPONDER'), findsOneWidget);
     handle.dispose();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(ApiClient.answerLimit);
   });
 
   testWidgets('nobody yet', (tester) async {

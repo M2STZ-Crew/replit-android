@@ -11,6 +11,61 @@ the version alone names a release everywhere.
 
 ---
 
+## v2.0.17 — 2 January 2027 — The app says when nobody was reached, and where to call
+
+The user asked for a check of the whole system on 31 December 2026, to find what goes wrong
+before it goes wrong in a fire. These are the app's most serious findings, fixed. Most
+need the server's v1.12.74; with an older one the app is as it was.
+
+**Somebody who reports a fire**
+
+- **"Call 911 now", when no fire station could be reached**, and once more when none has
+  answered within 6 minutes: on the report's page, with the button to call, and as an
+  alert. It said "Responders notified" under a green tick, whether anyone had heard it or
+  not.
+- **The place is exact, or it says so.** A phone that gives only its approximate location
+  put a fire up to 2 km away, in the next city, as "Location locked". The app looks again,
+  asks for the exact location, and otherwise shows a map to set the place by hand
+  (`PlacePinScreen`). The same where there is no GPS at all.
+- **A camera or a location that was refused** is no dead end any more: both pages have
+  "Call 911", the hotlines, and the way to the phone's Settings.
+- **A saved report goes out with the app closed.** Android sends it once there is signal
+  (`ReportJob`); only the open app did, though the page said "It sends itself". On an
+  iPhone the page says to keep the app open.
+- **A report that has waited for an hour asks "Is it still burning?"** before it goes, and
+  the stations read when it was written. It rang them as a fire that started now.
+- **"No connection since 2:32 PM"** stands on a report's pages, which went on saying the
+  last thing they knew.
+- **No button waits for ever.** With signal bars but no answer, every request ends after
+  25 seconds, one with a photo after 75, and a report is saved on the phone after 30.
+- A report counts as sent only once the server has made a fire of it.
+- When the only crew can't come after all, the page no longer says "On the way".
+
+**Coordinators and crews**
+
+- **Alerts that are off are said**, in red on Duty and Queue, with the way to the setting:
+  notifications refused, this alert's sound off, "Do not disturb", a phone on silent, or
+  one that can't get alerts at all. It read "incidents arrive here with a sound".
+- **"No connection since 2:32 PM. New incidents cannot reach you."** over every tab. The
+  lists stood still and said that nobody needed them.
+- **"I can't go"**, until the arrival. With nobody else going, the fire's stations are
+  alerted again. Going to a second fire says that it leaves the first.
+- **The second crew keeps its way.** "Navigate" and "I'm at the scene" were gone as soon
+  as the first crew had arrived.
+- **How exact a fire's place is, and when it was written**, on its card, its page and its
+  reports.
+- A fire whose neighbour has just reported it too can't be rejected without a look at the
+  new report.
+- Sharing the position starts again after the app was closed on the way, also for a
+  coordinator who is going; and it is the time of the GPS fix that goes with it, so a phone
+  without GPS no longer stands still as if it were new.
+- A new fire's card looks again for a photo that comes after the alarm.
+- A post-incident report begins with the own organization's people only.
+- Changing the personal email asks for the password.
+
+**Less data.** The map's layers come from the phone at once, and are sent again only when
+they have changed.
+
 ## v2.0.16 — 31 December 2026 — The app opens without internet
 
 Seen while testing on 31 December 2026: opened without internet, the app stopped at

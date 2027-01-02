@@ -137,6 +137,8 @@ void main() {
         'alarm_raised',
         // A resident near the fire answered "I need help" (v1.12.70).
         'help_requested',
+        // No station could be reached, or none has answered (v2.0.17).
+        'report_unanswered',
       });
       expect(fireAlertTypes.contains('incident_update'), isFalse);
     });

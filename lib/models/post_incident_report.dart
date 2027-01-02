@@ -332,17 +332,26 @@ class PostIncidentPrefill {
   final List<RosterMember> roster;
 
   /// From GET /incidents/{id}/dispatches. Withdrawn dispatches are left out —
-  /// those responders did not go. The truck is the one most responders crewed;
+  /// those responders did not go — and so are those of other organizations
+  /// than [team], who file their own (v2.0.17: a brigade's report began with
+  /// BFP's people on its roster). The truck is the one most responders crewed;
   /// the driver is whoever was dispatched in a driver role.
   factory PostIncidentPrefill.fromDispatches(
-    List<Map<String, dynamic>> dispatches,
-  ) {
-    final went = dispatches.where((d) => d['status'] != 'withdrawn').toList()
-      ..sort(
-        (a, b) => ((a['dispatched_at'] as String?) ?? '').compareTo(
-          (b['dispatched_at'] as String?) ?? '',
-        ),
-      );
+    List<Map<String, dynamic>> dispatches, {
+    String? team,
+  }) {
+    bool ours(Map<String, dynamic> d) {
+      final of = d['organization_id'];
+      return team == null || of == null || of == team;
+    }
+
+    final went =
+        dispatches.where((d) => d['status'] != 'withdrawn' && ours(d)).toList()
+          ..sort(
+            (a, b) => ((a['dispatched_at'] as String?) ?? '').compareTo(
+              (b['dispatched_at'] as String?) ?? '',
+            ),
+          );
 
     final trucks = <String, int>{};
     for (final d in went) {

@@ -36,9 +36,50 @@ class MapCache {
   /// whether or not its chip is on.
   static const Duration refreshAfter = Duration(hours: 24);
 
+  /// The layer each endpoint under /map fills.
+  static const Map<String, String> slots = {
+    'evacuation-sites': 'evac',
+    'risk-zones': 'risk',
+    'hydrants': 'hydrants',
+    'bodies-of-water': 'water',
+    'underground-cisterns': 'cisterns',
+    'barangays': 'barangays',
+    'facilities': 'facilities',
+  };
+
+  /// The server's mark (ETag) of the rows it sent, as long as they are held.
+  static final Expando<String> _marks = Expando();
+  static final Expando<bool> _saved = Expando();
+
+  /// Notes the [mark] the server gave [rows], for [put].
+  static void sign(List<dynamic> rows, String? mark) => _marks[rows] = mark;
+
+  /// Notes that [rows] are the saved copy, and that the server has none newer.
+  static void stillHolds(List<dynamic> rows) => _saved[rows] = true;
+
+  /// The mark of the saved copy. Sent along, it saves the server from sending
+  /// the same layer again: Metro Manila's shelters alone are 900 kB (v2.0.17).
+  Future<String?> markOf(String layer) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('$_prefix${layer}_mark');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Saves [rows], unless they are the saved copy: then only that it still
+  /// holds today.
   Future<void> put(String layer, List<dynamic> rows) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('$_prefix$layer', jsonEncode(rows));
+    if (_saved[rows] != true) {
+      final mark = _marks[rows];
+      final kept = '$_prefix${layer}_mark';
+      // The mark last: a phone that stops in between asks for all of it again.
+      await prefs.remove(kept);
+      await prefs.setString('$_prefix$layer', jsonEncode(rows));
+      if (mark != null) await prefs.setString(kept, mark);
+    }
     await prefs.setString(
       '$_prefix${layer}_at',
       DateTime.now().toUtc().toIso8601String(),

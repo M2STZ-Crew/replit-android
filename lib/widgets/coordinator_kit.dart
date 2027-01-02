@@ -217,6 +217,57 @@ class ElsewhereNote extends StatelessWidget {
   );
 }
 
+/// What a crew has to know before it goes by where and when the reports say
+/// the fire is: the place is only rough, or was set by hand, and the report
+/// waited for a signal (v2.0.17). Nothing for a fire that is as usual, or
+/// over.
+class Cautions extends StatelessWidget {
+  Cautions(AreaView area, {super.key, this.padding = EdgeInsets.zero})
+    : place = area.toDecide || area.active ? area.placeCaution : null,
+      time = area.toDecide || area.active ? area.timeCaution : null;
+
+  final String? place;
+  final String? time;
+
+  /// Round the lines, and gone with them.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      if (place case final said?) (AppIcons.locationSearching, said),
+      if (time case final said?) (AppIcons.schedule, said),
+    ];
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final pal = context.pal;
+    final style = context.type.bodySm.copyWith(color: pal.warn);
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (icon, said)) in lines.indexed) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: ExcludeSemantics(
+                    child: AppIcon(icon, size: 16, color: pal.warn),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Text(said, style: style)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// What a segment's count means: coral needs you, red is under way, green is
 /// settled.
 enum SegmentTone { attention, live, settled }
@@ -644,6 +695,7 @@ class AreaCard extends StatelessWidget {
     this.action,
     this.alarm,
     this.city,
+    this.cautions,
     this.onTap,
     this.emphasis = AreaEmphasis.normal,
   });
@@ -667,6 +719,9 @@ class AreaCard extends StatelessWidget {
 
   /// "In Makati", for a fire of another city (v2.0.13).
   final String? city;
+
+  /// Under its place.
+  final Cautions? cautions;
   final VoidCallback? onTap;
   final AreaEmphasis emphasis;
 
@@ -748,6 +803,7 @@ class AreaCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: context.type.bodySm,
                           ),
+                          ?cautions,
                         ],
                       ),
                     ),

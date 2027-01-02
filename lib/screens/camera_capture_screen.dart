@@ -8,12 +8,14 @@ import 'package:geolocator/geolocator.dart';
 
 import '../alerts/touch.dart';
 import '../diagnostics/report_timing.dart';
+import '../location/live_position.dart' show aboutDistance;
 import '../location/place_names.dart';
 import '../location/sos_location.dart';
 import '../models/active_report.dart';
 import '../theme.dart';
 import '../tutorial/lit_lessons.dart';
 import '../tutorial/practice.dart';
+import '../widgets/call_for_help.dart';
 import '../widgets/coordinator_kit.dart' show IconPlate;
 import '../widgets/design.dart';
 import '../widgets/incident_map.dart';
@@ -72,6 +74,13 @@ class _CameraCaptureState extends State<_CameraCapture>
   int _camIndex = 0;
   bool _camReady = false;
   String? _camError;
+
+  /// RepLiT may not use the camera.
+  bool _camDenied = false;
+
+  /// Settings were opened from here: what was allowed there counts as soon as
+  /// they are back.
+  bool _inSettings = false;
   bool _capturing = false;
   bool _torch = false;
 
@@ -97,6 +106,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     WidgetsBinding.instance.addObserver(this);
     _location.position.addListener(_onPosition);
     _location.problem.addListener(_onPosition);
+    _location.looking.addListener(_onPosition);
     unawaited(_start());
     if (_practice) Practice.tell(PracticeEvent.cameraOpened);
     _geocodeIfNew();
@@ -109,6 +119,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     // here if it was never granted).
     unawaited(_location.warmUp());
     await _location.questionOver();
+    if (!_practice) await _location.askForExact();
     if (mounted) await _initCamera();
   }
 
@@ -118,6 +129,7 @@ class _CameraCaptureState extends State<_CameraCapture>
     WidgetsBinding.instance.removeObserver(this);
     _location.position.removeListener(_onPosition);
     _location.problem.removeListener(_onPosition);
+    _location.looking.removeListener(_onPosition);
     _controller?.dispose();
     super.dispose();
   }
@@ -130,7 +142,8 @@ class _CameraCaptureState extends State<_CameraCapture>
 
   void _geocodeIfNew() {
     final p = _position;
-    if (p != null && !identical(p, _geocodedFor)) {
+    // A street named for a place that is off by a kilometre is a wrong one.
+    if (p != null && SosLocation.isExact(p) && !identical(p, _geocodedFor)) {
       _geocodedFor = p;
       _nameThePlace(p.latitude, p.longitude);
     }
@@ -138,6 +151,14 @@ class _CameraCaptureState extends State<_CameraCapture>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _inSettings) {
+      _inSettings = false;
+      if (_location.problem.value != null) unawaited(_location.warmUp());
+      if (_camError != null) {
+        _retryCamera();
+        return;
+      }
+    }
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
     if (state == AppLifecycleState.inactive) {
@@ -148,6 +169,34 @@ class _CameraCaptureState extends State<_CameraCapture>
   }
 
   // ------------------------------------------------------------ camera ---
+  void _retryCamera() {
+    setState(() {
+      _camError = null;
+      _camDenied = false;
+    });
+    unawaited(_initCamera());
+  }
+
+  Future<void> _openSettings() async {
+    _inSettings = true;
+    try {
+      await Geolocator.openAppSettings();
+    } catch (_) {
+      _inSettings = false;
+    }
+  }
+
+  void _noCamera(CameraException e, String otherwise) {
+    if (!mounted) return;
+    setState(() {
+      _camReady = false;
+      _camDenied = e.code.startsWith('CameraAccess');
+      _camError = _camDenied
+          ? t('Camera permission denied.')
+          : e.description ?? otherwise;
+    });
+  }
+
   Future<void> _initCamera() async {
     try {
       final cams = await availableCameras();
@@ -164,11 +213,7 @@ class _CameraCaptureState extends State<_CameraCapture>
       _camIndex = back >= 0 ? back : 0;
       await _setController(_camIndex);
     } on CameraException catch (e) {
-      if (mounted) {
-        setState(
-          () => _camError = e.description ?? t('Camera permission denied.'),
-        );
-      }
+      _noCamera(e, t('Camera unavailable.'));
     } catch (_) {
       if (mounted) setState(() => _camError = t('Camera unavailable.'));
     }
@@ -200,12 +245,7 @@ class _CameraCaptureState extends State<_CameraCapture>
         });
       }
     } on CameraException catch (e) {
-      if (mounted) {
-        setState(() {
-          _camReady = false;
-          _camError = e.description ?? t('Could not start the camera.');
-        });
-      }
+      _noCamera(e, t('Could not start the camera.'));
     }
   }
 
@@ -474,30 +514,70 @@ class _CameraCaptureState extends State<_CameraCapture>
     builder: (context, box) => SingleChildScrollView(
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: box.maxHeight),
-        child: _cameraError(),
+        child: _cameraError(
+          short: box.maxHeight < MediaQuery.textScalerOf(context).scale(400),
+          tight: box.maxHeight < MediaQuery.textScalerOf(context).scale(200),
+        ),
       ),
     ),
   );
 
-  Widget _cameraError() {
+  Widget _cameraError({required bool short, required bool tight}) {
+    final type = context.type;
+    final title = t('Camera unavailable');
+    final action = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Refused twice, the phone does not ask again: only its Settings
+        // help then (v2.0.17).
+        if (_camDenied)
+          AppButton(
+            t('Open settings'),
+            height: tight ? 48 : 54,
+            onPressed: _openSettings,
+          )
+        else
+          AppButton.secondary(t('Retry camera'), onPressed: _retryCamera),
+        if (!_practice) ...[
+          const SizedBox(height: 8),
+          CallForHelp(height: tight ? 44 : 48),
+        ],
+      ],
+    );
+    // On a short phone only what helps now, all of it in view.
+    if (short && !_practice) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24, vertical: tight ? 4 : 8),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              title.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: type.headline,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _camError!,
+              textAlign: TextAlign.center,
+              style: type.body.copyWith(color: context.pal.textSoft),
+            ),
+            SizedBox(height: tight ? 10 : 16),
+            action,
+          ],
+        ),
+      );
+    }
     return EmptyState(
       icon: AppIcons.noPhotography,
       tone: context.pal.live,
-      title: t('Camera unavailable'),
+      title: title,
       // In the practice, the shutter takes a drawing instead.
       body: _practice
           ? '$_camError\n\n${t('For practice, tap the shutter to use a '
             'drawing instead.')}'
-          : '$_camError\n\n${t('A live photo of the scene is required to '
-            'send a report — it is what proves where and when this was '
-            'taken.')}',
-      action: AppButton.secondary(
-        t('Retry camera'),
-        onPressed: () {
-          setState(() => _camError = null);
-          _initCamera();
-        },
-      ),
+          : '$_camError\n${t('A report needs a live photo of the scene.')}',
+      action: action,
     );
   }
 
@@ -532,16 +612,35 @@ class _CameraCaptureState extends State<_CameraCapture>
 
   Widget _locationCard() {
     final problem = _location.problem.value;
+    final at = _position;
+    final rough = at != null && !SosLocation.isExact(at);
+    final stuck = at == null && problem != null;
+    final settings =
+        _location.trouble == LocationTrouble.off ||
+        _location.trouble == LocationTrouble.refusedForGood;
     final title =
-        _address ??
-        (_position != null
+        (rough ? null : _address) ??
+        (at != null && !rough
             ? t('Location found')
             : problem != null
             ? t('Location needed')
+            : rough && !_location.looking.value
+            ? t('Location may be {distance} off', {
+                'distance': aboutDistance(at.accuracy),
+              })
             : t('Locating you…'));
     return Panel(
       // A tap retries when the fix failed (location off, permission denied).
-      onTap: problem != null ? () => _location.warmUp() : null,
+      onTap: problem == null
+          ? null
+          : () {
+              if (!settings) {
+                unawaited(_location.warmUp());
+                return;
+              }
+              _inSettings = true;
+              unawaited(_location.openSettings());
+            },
       color: context.pal.surfaceSolid.withValues(alpha: 0.92),
       padding: const EdgeInsets.all(18),
       child: Row(
@@ -559,15 +658,20 @@ class _CameraCaptureState extends State<_CameraCapture>
                 Text(title, style: context.type.subtitle),
                 const SizedBox(height: 5),
                 Text(
-                  _position == null && problem != null
-                      ? t('{problem} Tap to retry.', {'problem': problem})
+                  stuck
+                      ? settings
+                            ? t('{problem} Tap for settings.', {
+                                'problem': problem,
+                              })
+                            : t('{problem} Tap to retry.', {'problem': problem})
+                      // Its degrees would look exact.
+                      : rough
+                      ? t('You can set the place on the map next.')
                       : _coords(),
-                  maxLines: 2,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: context.type.meta.copyWith(
-                    color: _position == null && problem != null
-                        ? context.pal.live
-                        : null,
+                    color: stuck ? context.pal.live : null,
                   ),
                 ),
               ],

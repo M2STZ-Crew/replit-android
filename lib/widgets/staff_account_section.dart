@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
+import '../api/sign_in_limits.dart';
 import '../i18n/i18n.dart';
 import '../i18n/language_switch.dart';
 import '../screens/change_password_screen.dart';
@@ -45,45 +46,32 @@ class StaffAccountSection extends StatefulWidget {
 
 class _StaffAccountSectionState extends State<StaffAccountSection> {
   late String? _personal = widget.me?['personal_email'] as String?;
-  late bool _confirmed = widget.me?['personal_email_verified'] == true;
+  late final bool _confirmed = widget.me?['personal_email_verified'] == true;
 
   Future<void> _editPersonal() async {
     final email = await showAppDialog<String>(
       context: context,
-      builder: (_) => _PersonalEmailDialog(initial: _personal),
+      builder: (_) => _PersonalEmailDialog(api: widget.api, initial: _personal),
     );
     if (email == null || !mounted) return;
-    try {
-      await widget.api.setPersonalEmail(email);
-      if (!mounted) return;
-      setState(() {
-        if (_personal?.toLowerCase() != email.toLowerCase()) _confirmed = false;
-        _personal = email;
-      });
-      ScaffoldMessenger.of(context).toast(
-        _confirmed
-            ? t('That email is already confirmed.')
-            : t('We sent a link to {email}. Open it to confirm.', {
-                'email': email,
-              }),
-        ToastTone.success,
-      );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).toast(switch (e.code) {
-        'not_personal' => t(
-          'Use your own email: @replit.com addresses have no mailbox.',
-        ),
-        // In the app's words already (ApiClient).
-        'disposable_email' => e.message,
-        _ => t('The email could not be saved. Try again.'),
-      }, ToastTone.error);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).toast(t('The email could not be saved. Try again.'), ToastTone.error);
-    }
+    final before = _personal;
+    final same = before?.toLowerCase() == email.toLowerCase();
+    final kept = _confirmed && !same;
+    // One that is confirmed stays until the new one is (backend v1.12.74).
+    if (!_confirmed) setState(() => _personal = email);
+    ScaffoldMessenger.of(context).toast(
+      _confirmed && same
+          ? t('That email is already confirmed.')
+          : kept
+          ? t('We sent a link to {email}. Until you open it, {before} stays.', {
+              'email': email,
+              'before': before,
+            })
+          : t('We sent a link to {email}. Open it to confirm.', {
+              'email': email,
+            }),
+      ToastTone.success,
+    );
   }
 
   @override
@@ -132,10 +120,13 @@ class _StaffAccountSectionState extends State<StaffAccountSection> {
   }
 }
 
-/// The personal email, typed: their own, where password links go.
+/// The personal email, typed: their own, where password links go. Whoever
+/// reads those links has the account, so it takes the password (v2.0.17): a
+/// phone left unlocked for a minute is not enough.
 class _PersonalEmailDialog extends StatefulWidget {
-  const _PersonalEmailDialog({this.initial});
+  const _PersonalEmailDialog({required this.api, this.initial});
 
+  final ApiClient api;
   final String? initial;
 
   @override
@@ -146,31 +137,73 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
   late final TextEditingController _email = TextEditingController(
     text: widget.initial ?? '',
   );
+  final TextEditingController _password = TextEditingController();
+  bool _sending = false;
+
+  /// What is wrong with the email, or with the password or the sending.
   String? _error;
+  String? _refused;
 
   @override
   void dispose() {
     _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  void _send() {
+  void _say({String? email, String? password}) {
+    if (!mounted) return;
+    Touch.problem();
+    setState(() {
+      _sending = false;
+      _error = email;
+      _refused = password;
+    });
+  }
+
+  Future<void> _send() async {
+    if (_sending) return;
     final email = _email.text.trim();
+    final noMailbox = t(
+      'Use your own email: @replit.com addresses have no mailbox.',
+    );
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      Touch.problem();
-      setState(() => _error = t('Enter an email like name@gmail.com.'));
-      return;
+      return _say(email: t('Enter an email like name@gmail.com.'));
     }
     if (email.toLowerCase().endsWith('@replit.com')) {
-      Touch.problem();
-      setState(
-        () => _error = t(
-          'Use your own email: @replit.com addresses have no mailbox.',
-        ),
-      );
-      return;
+      return _say(email: noMailbox);
     }
-    Navigator.of(context).pop(email);
+    if (_password.text.isEmpty) {
+      return _say(password: t('Enter your password.'));
+    }
+    setState(() {
+      _sending = true;
+      _error = _refused = null;
+    });
+    try {
+      await widget.api.setPersonalEmail(email, password: _password.text);
+      if (mounted) Navigator.of(context).pop(email);
+    } on SessionExpiredException catch (e) {
+      _say(password: e.message);
+    } on ApiException catch (e) {
+      switch (e.code) {
+        case 'not_personal':
+          _say(email: noMailbox);
+        // In the app's words already (ApiClient).
+        case 'disposable_email':
+          _say(email: e.message);
+        case 'wrong_password':
+          _say(password: t('The password is not right.'));
+        default:
+          _say(
+            password:
+                slowDownMessage(e) ??
+                t('The email could not be saved. Try again.'),
+          );
+      }
+    } catch (_) {
+      _say(password: t('The email could not be saved. Try again.'));
+    }
   }
 
   @override
@@ -195,7 +228,7 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
             autofocus: true,
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
-            onSubmitted: (_) => _send(),
+            textInputAction: TextInputAction.next,
             style: context.type.input,
             decoration: InputDecoration(
               hintText: 'name@gmail.com',
@@ -203,19 +236,37 @@ class _PersonalEmailDialogState extends State<_PersonalEmailDialog> {
               errorMaxLines: 3,
             ),
           ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('personal-email-password'),
+            inputFormatters: const [NoEmojiFormatter()],
+            controller: _password,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _send(),
+            style: context.type.input,
+            decoration: InputDecoration(
+              hintText: t('Your RepLiT password'),
+              errorText: _refused,
+              errorMaxLines: 4,
+            ),
+          ),
         ],
       ),
+      scrollable: true,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t('CANCEL'), style: TextStyle(color: context.pal.muted)),
         ),
         TextButton(
-          onPressed: _send,
+          onPressed: _sending ? null : _send,
           child: Text(
             t('SEND LINK'),
             style: TextStyle(
-              color: context.pal.accent,
+              color: _sending ? context.pal.muted : context.pal.accent,
               fontWeight: FontWeight.w800,
             ),
           ),

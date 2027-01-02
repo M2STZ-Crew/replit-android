@@ -536,6 +536,53 @@ void main() {
     expect(on(find.byType(Image)), findsNothing);
   });
 
+  // v2.0.17 (backend v1.12.74): the alarm no longer waits for the picture.
+  testCard('a photo that comes after the alarm is looked for a few times', (
+    tester,
+  ) async {
+    await pump(tester);
+    const bare = {'id': 'r1', 'photo_url': null, 'notes': 'Two houses'};
+    reports['Boni'] = [bare];
+    fires.insert(0, fire('Boni', 14.5751, 121.0433));
+    await read(tester);
+    expect(on(find.text('“Two houses”')), findsOneWidget);
+    expect(on(find.byType(Image)), findsNothing);
+    await read(tester);
+    expect(askedFor, ['Boni'], reason: 'not before 8 seconds');
+
+    now = now.add(const Duration(seconds: 8));
+    await read(tester);
+    expect(askedFor, hasLength(2));
+    await read(tester);
+    expect(askedFor, hasLength(2));
+
+    reports['Boni'] = [
+      {...bare, 'photo_url': 'https://photos.test/r1.png'},
+    ];
+    now = now.add(const Duration(seconds: 16));
+    await read(tester);
+    expect(on(find.byType(Image)), findsOneWidget);
+    // It is there: nothing more to ask.
+    now = now.add(const Duration(minutes: 10));
+    await read(tester);
+    expect(askedFor, hasLength(3));
+  });
+
+  testCard('a report without a photo is not asked about for ever', (
+    tester,
+  ) async {
+    await pump(tester);
+    reports['Boni'] = [
+      {'id': 'r1', 'photo_url': null, 'notes': 'Two houses'},
+    ];
+    fires.insert(0, fire('Boni', 14.5751, 121.0433));
+    for (var i = 0; i < 9; i++) {
+      await read(tester, ms: 400);
+      now = now.add(const Duration(minutes: 10));
+    }
+    expect(askedFor, hasLength(5));
+  });
+
   testCard('a tap as it comes up is for what was there before', (tester) async {
     await pump(tester);
     fires.insert(0, fire('Boni', 14.5751, 121.0433));

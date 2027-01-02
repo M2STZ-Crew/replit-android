@@ -8,10 +8,12 @@ import 'package:latlong2/latlong.dart';
 
 import '../alerts/fire_on_screen.dart';
 import '../api/api_client.dart';
+import '../api/last_answer.dart';
 import '../api/tracking_socket.dart';
 import '../location/live_position.dart';
 import '../widgets/fire_ripple.dart';
 import '../models/active_report.dart';
+import '../models/report_reach.dart';
 import '../models/resident_status.dart';
 import '../models/responder_unit.dart';
 import '../models/tracking.dart';
@@ -36,6 +38,8 @@ import '../widgets/responsive_frame.dart';
 import '../models/alarm_status.dart';
 import '../widgets/alarm_status_banner.dart';
 import '../widgets/app_map.dart';
+import '../widgets/call_911.dart';
+import '../widgets/no_connection.dart';
 import '../widgets/toast.dart';
 import '../widgets/whole_words.dart';
 
@@ -116,6 +120,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   Timer? _poll;
   int _ticks = 0;
   Map<String, dynamic>? _area;
+  final LastAnswer _answers = LastAnswer();
   bool _loading = true;
 
   /// The status as last heard, from the snapshot or the area read.
@@ -279,12 +284,15 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
 
   Future<void> _refreshTracking() async {
     if (_trackingDenied) return;
+    final asked = _changes;
     try {
-      _onSnapshot(await _api.getTracking(widget.areaId));
+      _onSnapshot(await _api.getTracking(widget.areaId), asked: asked);
     } on ApiException catch (e) {
       if (e.statusCode == 403 || e.statusCode == 404) _deny();
     } catch (_) {
-      // No signal: keep what is on screen; the next tick tries again.
+      // No signal: keep what is on screen, and say from when it is; the next
+      // tick tries again.
+      if (mounted) setState(_answers.missed);
     }
   }
 
@@ -298,12 +306,13 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     setState(() => _trackingDenied = true);
   }
 
-  void _onSnapshot(Map<String, dynamic> json) {
+  void _onSnapshot(Map<String, dynamic> json, {int? asked}) {
     final snap = TrackingSnapshot.tryParse(json);
     if (snap == null || !mounted) return;
+    _answers.came();
     setState(() {
       _snap = snap;
-      _adopt(snap.status);
+      _adopt(snap.status, asked: asked);
     });
     _frameOnce();
     _finishIfOver();
@@ -332,14 +341,21 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
     });
   }
 
-  /// Take a status from either source — but never a step back along the
-  /// rail: an area read that set out before the socket's snapshot must not
-  /// undo it when it lands.
-  void _adopt(String? raw) {
-    if (raw == null) return;
+  /// How often the status changed here: what a read that set out before the
+  /// last time says is older than what is shown.
+  int _changes = 0;
+
+  /// Take a status from either source. A step back along the rail is one too
+  /// (v2.0.17): the only crew can't come, and its stations are alerted again.
+  /// The page went on saying "On the way". Not from a read that was [asked]
+  /// for before the last change, though: it must not undo that when it lands.
+  void _adopt(String? raw, {int? asked}) {
+    if (raw == null || raw == _rawStatus) return;
     final next = kResidentRail.indexOf(residentStatus(raw));
     final now = kResidentRail.indexOf(residentStatus(_rawStatus));
-    if (_rawStatus != null && next >= 0 && now >= 0 && next < now) return;
+    final back = _rawStatus != null && next >= 0 && now >= 0 && next < now;
+    if (back && asked != null && asked != _changes) return;
+    _changes++;
     _rawStatus = raw;
   }
 
@@ -450,9 +466,11 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
   }
 
   Future<void> _refreshStatus() async {
+    final asked = _changes;
     try {
       final area = await _api.getArea(widget.areaId);
       if (!mounted) return;
+      _answers.came();
       setState(() {
         _area = area;
         _adopt(
@@ -460,11 +478,13 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
             area['status'] as String?,
             declinedAt: area['declined_at'],
           ),
+          asked: asked,
         );
       });
       _finishIfOver();
     } catch (_) {
-      // keep the last known status
+      // Keep the last known status.
+      if (mounted) setState(_answers.missed);
     }
   }
 
@@ -583,6 +603,32 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
       if (u.key == key) return t(u.title);
     }
     return key;
+  }
+
+  /// What comes next, or, while no station has answered, that it is time to
+  /// call 911 (v2.0.17).
+  Widget _whatNext(String status, DateTime? reported) {
+    final reach = status != 'reported' || reported == null
+        ? null
+        : reportReach(_area, sentAt: reported);
+    if (reach == null || !reach.call911) {
+      return InlineAlert(
+        title: t('What happens next'),
+        body: reach == ReportReach.ringing
+            ? t('The fire stations are being alerted. Stay somewhere safe.')
+            : _next(status),
+      );
+    }
+    final nobody = reach == ReportReach.nobody;
+    return InlineAlert(
+      tone: AlertTone.danger,
+      title: nobody ? t('Call 911 now') : t('No answer yet'),
+      body: nobody
+          ? t('RepLiT could not reach a fire station.')
+          : t('No fire station has answered your report. Call 911 too.'),
+      action: t('Call 911'),
+      onAction: () => unawaited(call911(context)),
+    );
   }
 
   String _next(String status) => switch (status) {
@@ -1002,6 +1048,10 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                             ],
                           ],
                         ),
+                      NoConnection(
+                        over ? null : _answers.lostSince,
+                        padding: const EdgeInsets.only(top: 12),
+                      ),
                       // What is burning, once the first fire team on scene
                       // says (v1.12.49).
                       if (_area?['fire_type'] != null) ...[
@@ -1039,10 +1089,7 @@ class _LiveUpdateScreenState extends State<LiveUpdateScreen>
                         ..._verified(),
                         ..._responders(status),
                         const SizedBox(height: 22),
-                        InlineAlert(
-                          title: t('What happens next'),
-                          body: _next(status),
-                        ),
+                        _whatNext(status, reported),
                         const SizedBox(height: 10),
                         seen,
                       ],

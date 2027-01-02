@@ -72,6 +72,10 @@ class _HomeScreenState extends State<HomeScreen>
   /// platform will not say.
   bool? _locationOk;
 
+  /// Only the approximate location is allowed, which is up to 2 km off. Better
+  /// put right now than in front of a fire (v2.0.17).
+  bool _approximate = false;
+
   /// Opened in the LIT tutorial's practice report: the hold is the real
   /// one, and opens the real camera, but nothing is timed or redirected.
   final bool _practice = Practice.active;
@@ -139,7 +143,13 @@ class _HomeScreenState extends State<HomeScreen>
           on &&
           (perm == LocationPermission.always ||
               perm == LocationPermission.whileInUse);
-      if (mounted) setState(() => _locationOk = ok);
+      final approximate = ok && !await LocationAsk.isExact();
+      if (mounted) {
+        setState(() {
+          _locationOk = ok;
+          _approximate = approximate;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _locationOk = null);
     }
@@ -150,9 +160,13 @@ class _HomeScreenState extends State<HomeScreen>
       if (!await Geolocator.isLocationServiceEnabled()) {
         await Geolocator.openLocationSettings();
       } else {
-        final perm = await LocationAsk.request();
+        final perm = _approximate
+            ? await Geolocator.checkPermission()
+            : await LocationAsk.request();
         if (perm == LocationPermission.deniedForever) {
           await Geolocator.openAppSettings();
+        } else if (perm != LocationPermission.denied) {
+          await LocationAsk.exact(orSettings: _approximate);
         }
       }
     } catch (_) {
@@ -306,6 +320,11 @@ class _HomeScreenState extends State<HomeScreen>
       false => (
         context.pal.live,
         t('Location off — tap to turn on'),
+        _fixLocation,
+      ),
+      _ when _approximate => (
+        context.pal.warn,
+        t('Approximate location — tap to fix'),
         _fixLocation,
       ),
       _ when offline => (

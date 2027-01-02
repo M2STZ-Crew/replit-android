@@ -16,6 +16,13 @@ String formatDistance(double metres) {
   return '${(metres / 1000).toStringAsFixed(1)} km';
 }
 
+/// What is only known roughly: "350 m", "2 km", "1.4 km".
+String aboutDistance(double metres) {
+  if (metres < 975) return '${(metres / 50).round() * 50} m';
+  final km = (metres / 1000).toStringAsFixed(1);
+  return '${km.endsWith('.0') ? km.substring(0, km.length - 2) : km} km';
+}
+
 /// "450 m away", "1.3 km away".
 String distanceAway(double metres) =>
     t('{distance} away', {'distance': formatDistance(metres)});

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'api_client.dart';
+import 'report_job.dart';
 import 'session.dart';
 import 'session_end.dart';
 
@@ -23,15 +24,22 @@ class QueuedReport {
     required this.queuedAt,
     required this.photoPath,
     this.accuracyM,
+    this.byHand = false,
     this.testing,
+    this.confirmedAt,
   });
 
   final String id;
   final double lat;
   final double lng;
   final double? accuracyM;
+
+  /// Its place was set on the map, not by the phone (v2.0.17).
+  final bool byHand;
   final List<String> agencies;
   final String notes;
+
+  /// When it was written.
   final DateTime queuedAt;
   final String photoPath;
 
@@ -39,16 +47,51 @@ class QueuedReport {
   /// was not known, as for a report from before.
   final bool? testing;
 
+  /// When somebody said that it is still burning ([mayBeOver]).
+  final DateTime? confirmedAt;
+
+  /// How long a fire that was written down is taken to be burning.
+  static const Duration burning = Duration(minutes: 60);
+
+  /// The fire may be out by now: the phone asks before it sends this
+  /// (v2.0.17). A report that had waited for a day rang every station as a
+  /// fire that started now.
+  bool get mayBeOver =>
+      DateTime.now().difference(confirmedAt ?? queuedAt) > burning;
+
+  /// How long it has been waiting. By this phone's own clock, so that a wrong
+  /// one does not matter.
+  Duration get waited {
+    final since = DateTime.now().difference(queuedAt);
+    return since.isNegative ? Duration.zero : since;
+  }
+
+  QueuedReport confirmed() => QueuedReport(
+    id: id,
+    lat: lat,
+    lng: lng,
+    accuracyM: accuracyM,
+    byHand: byHand,
+    agencies: agencies,
+    notes: notes,
+    queuedAt: queuedAt,
+    photoPath: photoPath,
+    testing: testing,
+    confirmedAt: DateTime.now(),
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'lat': lat,
     'lng': lng,
     'accuracy_m': accuracyM,
+    'by_hand': byHand,
     'agencies': agencies,
     'notes': notes,
     'queued_at': queuedAt.toUtc().toIso8601String(),
     'photo_path': photoPath,
     'testing': testing,
+    'confirmed_at': confirmedAt?.toUtc().toIso8601String(),
   };
 
   static QueuedReport fromJson(Map<String, dynamic> j) => QueuedReport(
@@ -56,11 +99,13 @@ class QueuedReport {
     lat: (j['lat'] as num).toDouble(),
     lng: (j['lng'] as num).toDouble(),
     accuracyM: (j['accuracy_m'] as num?)?.toDouble(),
+    byHand: j['by_hand'] == true,
     agencies: (j['agencies'] as List).cast<String>(),
     notes: (j['notes'] as String?) ?? '',
     queuedAt: DateTime.parse(j['queued_at'] as String).toLocal(),
     photoPath: j['photo_path'] as String,
     testing: j['testing'] as bool?,
+    confirmedAt: DateTime.tryParse('${j['confirmed_at']}')?.toLocal(),
   );
 }
 
@@ -73,7 +118,10 @@ class QueuedReport {
 /// (v2.0.16). One the server *refused* is not queued, because sending it again
 /// would be refused again. The photo is written to the app's documents
 /// directory and the rest to SharedPreferences, so a queued report survives
-/// the app being closed.
+/// the app being closed, and is sent then too ([ReportJob], v2.0.17).
+///
+/// One that waited for more than an hour is not sent before somebody says that
+/// it is still burning ([asks], v2.0.17).
 ///
 /// What the server has against the *account* never costs a report: signed in
 /// on another phone meanwhile, say, it waits until somebody signs in here.
@@ -86,7 +134,9 @@ class QueuedReport {
 /// lost in transit would file the same report twice — counting one resident as
 /// two corroborating reporters. So before each resend the queue asks
 /// `/reports/mine` whether a report at exactly these coordinates already
-/// landed, and if it did, drops the copy instead of sending it.
+/// landed, and if it did, drops the copy instead of sending it. It has landed
+/// when there is a fire of it (v2.0.17): until then it is kept and not sent
+/// again, as the server makes the fire by itself.
 class ReportQueue {
   ReportQueue._();
 
@@ -105,6 +155,22 @@ class ReportQueue {
   /// instead of the report vanishing without a word.
   final ValueNotifier<String?> lastRejection = ValueNotifier(null);
 
+  /// The report that could go out now, if it is still burning there
+  /// ([QueuedReport.mayBeOver]): StillBurning asks, and [confirm] or [discard]
+  /// has the answer.
+  final ValueNotifier<QueuedReport?> asks = ValueNotifier(null);
+
+  /// A saved report goes out with the app closed as well.
+  static bool get sendsItself => ReportJob.works;
+
+  /// Whether trying again by itself may help: there was no answer, or the
+  /// server could not take it for now.
+  bool get again => _again;
+  bool _again = false;
+
+  /// This is the job that runs with the app closed: it tries once.
+  bool _closed = false;
+
   /// Fires once per queued report that reaches the server.
   final StreamController<QueuedReport> _delivered =
       StreamController.broadcast();
@@ -115,7 +181,7 @@ class ReportQueue {
   Directory? _dirOverride;
   Timer? _timer;
   Future<void>? _loading;
-  bool _flushing = false;
+  Future<int>? _flushing;
 
   /// Point the queue at a fake server and a temp directory (tests only).
   @visibleForTesting
@@ -129,10 +195,13 @@ class ReportQueue {
     _timer?.cancel();
     _timer = null;
     _loading = null;
-    _flushing = false;
+    _flushing = null;
+    _again = false;
+    _closed = false;
     pending.value = const [];
     offline.value = false;
     lastRejection.value = null;
+    asks.value = null;
   }
 
   Future<Directory> _dir() async {
@@ -149,15 +218,8 @@ class ReportQueue {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_prefsKey);
-      if (raw == null) return;
-      final items = (jsonDecode(raw) as List)
-          .cast<Map<String, dynamic>>()
-          .map(QueuedReport.fromJson)
-          // A report whose photo is gone cannot be sent — the server
-          // requires one — so it is not kept pretending to wait.
-          .where((r) => File(r.photoPath).existsSync())
-          .toList();
+      final items = _stored(prefs);
+      if (items.isEmpty) return;
       pending.value = List.unmodifiable(items);
       _schedule();
     } catch (_) {
@@ -165,12 +227,33 @@ class ReportQueue {
     }
   }
 
-  Future<void> _save() async {
+  static List<QueuedReport> _stored(SharedPreferences prefs) {
+    final raw = prefs.getString(_prefsKey);
+    if (raw == null) return const [];
+    return (jsonDecode(raw) as List)
+        .cast<Map<String, dynamic>>()
+        .map(QueuedReport.fromJson)
+        // A report whose photo is gone cannot be sent — the server
+        // requires one — so it is not kept pretending to wait.
+        .where((r) => File(r.photoPath).existsSync())
+        .toList();
+  }
+
+  /// Changes the list here and on the phone. The one on the phone is read
+  /// again first: the job that runs with the app closed may have sent a report
+  /// since, or the app written one.
+  Future<void> _change(
+    List<QueuedReport> Function(List<QueuedReport> reports) how,
+  ) async {
+    pending.value = List.unmodifiable(how(pending.value));
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final reports = how(_stored(prefs));
     await prefs.setString(
       _prefsKey,
-      jsonEncode(pending.value.map((r) => r.toJson()).toList()),
+      jsonEncode([for (final r in reports) r.toJson()]),
     );
+    pending.value = List.unmodifiable(reports);
   }
 
   /// Whether the account signed in here is a testing one, or null when that
@@ -189,6 +272,7 @@ class ReportQueue {
     required List<String> agencies,
     required String notes,
     required List<int> photoBytes,
+    bool byHand = false,
     bool? testing,
     bool reached = false,
   }) async {
@@ -203,21 +287,24 @@ class ReportQueue {
       lat: lat,
       lng: lng,
       accuracyM: accuracyM,
+      byHand: byHand,
       agencies: agencies,
       notes: notes,
       queuedAt: now,
       photoPath: photo.path,
       testing: testing,
     );
-    pending.value = List.unmodifiable([...pending.value, report]);
     offline.value = !reached;
-    await _save();
+    await _change((reports) => [...reports, report]);
     _schedule();
     return report;
   }
 
   void _schedule() {
-    if (pending.value.isEmpty) {
+    if (_closed) return;
+    final waiting = pending.value;
+    unawaited(ReportJob.sync(waiting: waiting.any((r) => !r.mayBeOver)));
+    if (waiting.isEmpty) {
       _timer?.cancel();
       _timer = null;
       return;
@@ -225,11 +312,30 @@ class ReportQueue {
     _timer ??= Timer.periodic(retryEvery, (_) => flush());
   }
 
-  Future<void> _remove(QueuedReport report) async {
-    pending.value = List.unmodifiable(
-      pending.value.where((r) => r.id != report.id),
+  /// It is still burning there: [report] goes out, now or once there is a
+  /// signal. Asked again only if it waits for another hour.
+  Future<int> confirm(QueuedReport report) async {
+    if (asks.value?.id == report.id) asks.value = null;
+    await _change(
+      (reports) => [
+        for (final r in reports) r.id == report.id ? r.confirmed() : r,
+      ],
     );
-    await _save();
+    _schedule();
+    return flush();
+  }
+
+  /// It is not: [report] is never sent.
+  Future<void> discard(QueuedReport report) => _remove(report);
+
+  Future<void> _remove(QueuedReport report) async {
+    if (asks.value?.id == report.id) asks.value = null;
+    await _change(
+      (reports) => [
+        for (final r in reports)
+          if (r.id != report.id) r,
+      ],
+    );
     try {
       final f = File(report.photoPath);
       if (f.existsSync()) await f.delete();
@@ -239,41 +345,52 @@ class ReportQueue {
     _schedule();
   }
 
-  /// Try to send everything queued. Returns how many reports got through.
-  Future<int> flush() async {
+  /// The job with the app closed: one attempt. True when another may help.
+  Future<bool> sendWhileClosed() async {
+    _closed = true;
+    await flush();
+    return again;
+  }
+
+  /// Try to send everything queued. Returns how many reports got through, in
+  /// the attempt that is under way if there is one.
+  Future<int> flush() =>
+      _flushing ??= _flush().whenComplete(() => _flushing = null);
+
+  Future<int> _flush() async {
     await load();
-    if (_flushing || pending.value.isEmpty) return 0;
-    _flushing = true;
+    _again = false;
     var sent = 0;
-    try {
-      for (final report in List.of(pending.value)) {
-        final account = testingAccount;
-        if (report.testing == true && account == false) {
-          await _remove(report);
-          continue;
-        }
-        // Not known yet, right after signing in: a real report does not wait
-        // for that, a test does.
-        if (report.testing == true && account == null) continue;
-        if (report.testing == false && account == true) continue;
-        final outcome = await _deliver(report);
-        if (outcome == _Outcome.unreachable) {
-          offline.value = true;
-          break;
-        }
-        offline.value = false;
-        if (outcome == _Outcome.sent) {
+    for (final report in List.of(pending.value)) {
+      final account = testingAccount;
+      if (report.testing == true && account == false) {
+        await _remove(report);
+        continue;
+      }
+      // Not known yet, right after signing in: a real report does not wait
+      // for that, a test does.
+      if (report.testing == true && account == null) continue;
+      if (report.testing == false && account == true) continue;
+      final outcome = await _deliver(report);
+      offline.value = outcome == _Outcome.unreachable;
+      switch (outcome) {
+        case _Outcome.unreachable:
+          _again = true;
+          return sent;
+        case _Outcome.sent:
           sent++;
           await _remove(report);
           _delivered.add(report);
-        } else if (outcome == _Outcome.refused) {
+        case _Outcome.refused:
           await _remove(report);
-        }
-        // _Outcome.later: signed out, or the server can't take it for now —
-        // keep it and move on.
+        case _Outcome.later:
+          _again = true;
+        // Somebody has to do something first: sign in, or say whether it is
+        // still burning.
+        case _Outcome.asks:
+          asks.value = report;
+        case _Outcome.held:
       }
-    } finally {
-      _flushing = false;
     }
     return sent;
   }
@@ -282,12 +399,14 @@ class ReportQueue {
     final asked = Session.instance.current;
     try {
       try {
-        if (await _alreadyLanded(report)) return _Outcome.sent;
+        final landed = await _landed(report);
+        if (landed != null) return landed ? _Outcome.sent : _Outcome.later;
       } on ApiException catch (e) {
         // Nothing about the report yet, only about the account.
         if (e.statusCode == 401) await SessionEnd.of(asked);
-        return _Outcome.later;
+        return noAnswerFrom(e) ? _Outcome.later : _Outcome.held;
       }
+      if (report.mayBeOver) return _Outcome.asks;
       final bytes = await File(report.photoPath).readAsBytes();
       await _api.submitReport(
         lat: report.lat,
@@ -296,16 +415,21 @@ class ReportQueue {
         agencies: report.agencies,
         notes: report.notes,
         photoBytes: bytes,
+        byHand: report.byHand,
+        waited: report.waited,
+        within: ApiClient.savedReportLimit,
       );
       return _Outcome.sent;
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         await SessionEnd.of(asked);
-        return _Outcome.later;
+        return _Outcome.held;
       }
-      if (noAnswerFrom(e) || hasItsOwnPage(e)) return _Outcome.later;
-      if (e.statusCode == 409 && await _landedMeanwhile(report)) {
-        return _Outcome.sent;
+      if (noAnswerFrom(e)) return _Outcome.later;
+      if (hasItsOwnPage(e)) return _Outcome.held;
+      if (e.statusCode == 409) {
+        final landed = await _landedMeanwhile(report);
+        if (landed != null) return landed ? _Outcome.sent : _Outcome.later;
       }
       lastRejection.value = e.message;
       return _Outcome.refused;
@@ -321,18 +445,19 @@ class ReportQueue {
   /// Refused for a report that is open already: it may be this one. The form
   /// gives up on a slow connection, and what it sent can still arrive after
   /// the look before this attempt (v2.0.16).
-  Future<bool> _landedMeanwhile(QueuedReport report) async {
+  Future<bool?> _landedMeanwhile(QueuedReport report) async {
     try {
-      return await _alreadyLanded(report);
+      return await _landed(report);
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
   /// Whether an earlier attempt reached the server even though its reply
-  /// never came back. Coordinates are compared exactly: they travel as the
-  /// same double both times, so a match is this report and not a neighbour's.
-  Future<bool> _alreadyLanded(QueuedReport report) async {
+  /// never came back: null if not, false while there is no fire of it yet.
+  /// Coordinates are compared exactly: they travel as the same double both
+  /// times, so a match is this report and not a neighbour's.
+  Future<bool?> _landed(QueuedReport report) async {
     final mine = await _api.getMyReports();
     final since = report.queuedAt.subtract(const Duration(minutes: 2));
     for (final raw in mine.cast<Map<String, dynamic>>()) {
@@ -341,11 +466,11 @@ class ReportQueue {
       final created = DateTime.tryParse('${raw['created_at']}');
       if (lat == null || lng == null || created == null) continue;
       if (lat == report.lat && lng == report.lng && created.isAfter(since)) {
-        return true;
+        return raw['area_id'] != null;
       }
     }
-    return false;
+    return null;
   }
 }
 
-enum _Outcome { sent, refused, later, unreachable }
+enum _Outcome { sent, refused, later, held, asks, unreachable }

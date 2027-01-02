@@ -113,8 +113,8 @@ const Map<String, String> kTagalog = {
   'SHOW THEM': 'IPAKITA SA KANILA',
   'Starting the camera': 'Binubuksan ang camera',
   'Camera unavailable': 'Hindi magamit ang camera',
-  'A live photo of the scene is required to send a report — it is what proves where and when this was taken.':
-      'Kailangan ng live na litrato ng lugar para makapag-send ng report — ito ang patunay kung saan at kailan ito kinuha.',
+  'A report needs a live photo of the scene.':
+      'Kailangan ng report ang live na litrato ng lugar.',
   'Retry camera': 'Subukan ulit ang camera',
   'Location found': 'Nakita na ang lokasyon',
   'Location needed': 'Kailangan ang lokasyon',
@@ -319,6 +319,9 @@ const Map<String, String> kTagalog = {
   'Mobile number': 'Mobile number',
   'Password': 'Password',
   'Your password': 'Ang password mo',
+  'Your RepLiT password': 'Ang password mo sa RepLiT',
+  'We sent a link to {email}. Until you open it, {before} stays.':
+      'Nagpadala kami ng link sa {email}. Hangga’t hindi mo ito binubuksan, mananatili ang {before}.',
   'Show password': 'Ipakita ang password',
   'Hide password': 'Itago ang password',
   'Use mobile number': 'Gamitin ang mobile number',
@@ -714,6 +717,46 @@ const Map<String, String> kTagalog = {
       'Pumapayag ako na maibahagi ang location at mga report ko sa mga responder at sa kanilang ahensiya habang may emergency.',
   'You have a report open until the fire is out.':
       'May bukas kang report hanggang mapatay ang sunog.',
+  // v2.0.17: the exact place, and what helps when there is none.
+  'Move the map until the pin is on the fire.':
+      'Igalaw ang mapa hanggang nasa sunog ang pin.',
+  'Your phone does not say where you are. Move the map until the pin is on the fire.':
+      'Hindi masabi ng phone mo kung nasaan ka. Igalaw ang mapa hanggang nasa sunog ang pin.',
+  'Your phone only knows it to about {distance}. Move the map until the pin is on the fire.':
+      'Hanggang mga {distance} lang ang alam ng phone mo. Igalaw ang mapa hanggang nasa sunog ang pin.',
+  'Not sent yet. Set the place on the map first.':
+      'Hindi pa naipadala. Ilagay muna ang lugar sa mapa.',
+  'Set on map': 'Ilagay sa mapa',
+  'Change': 'Palitan',
+  'Set on the map · {place}': 'Inilagay sa mapa · {place}',
+  'Location may be {distance} off': 'Puwedeng mali nang {distance}',
+  'You can set the place on the map next.':
+      'Puwede mong ilagay ang lugar sa mapa sa susunod.',
+  'Place set on the map by hand': 'Mano-manong inilagay ang lugar sa mapa',
+  'Place may be {distance} off':
+      'Puwedeng {distance} ang layo ng tunay na lugar',
+  'Written {when}, sent later': 'Isinulat {when}, mas huling naipadala',
+  'written {when}': 'isinulat {when}',
+  'Where they set it on the map': 'Kung saan nila inilagay sa mapa',
+  'The phone had no signal when it was written.':
+      'Walang signal ang phone noong isinulat ito.',
+  'The phone gave only an approximate location. The photo or what they wrote may show the place.':
+      'Tantiyang lokasyon lang ang ibinigay ng phone. Baka makita ang lugar sa litrato o sa isinulat nila.',
+  'Approximate location — tap to fix':
+      'Tantiyang lokasyon lang — i-tap para ayusin',
+  '{problem} Tap for settings.': '{problem} I-tap para sa settings.',
+  'Open settings': 'Buksan ang settings',
+  'RepLiT covers Metro Manila only. Call 911 for help where you are.':
+      'Metro Manila lang ang sakop ng RepLiT. Tumawag sa 911 para sa tulong kung nasaan ka.',
+  // v2.0.17: a saved report that waited for more than an hour.
+  'Is it still burning?': 'Nasusunog pa rin ba?',
+  'Your report from {when} could not be sent.':
+      'Hindi naipadala ang report mo ({when}).',
+  'Yes, send it': 'Oo, ipadala',
+  'No, delete it': 'Hindi, burahin',
+  'Written {when}': 'Isinulat {when}',
+  'Saved on this phone. Keep RepLiT open until it is sent.':
+      'Naka-save sa phone na ito. Huwag isara ang RepLiT hanggang maipadala.',
   'Saved on this phone. It sends itself when the signal is back.':
       'Naka-save sa phone na ito. Kusa itong ipapadala pagbalik ng signal.',
   'Grouped with reports within 50 m': 'Isinama sa mga report sa loob ng 50 m',
@@ -739,6 +782,31 @@ const Map<String, String> kTagalog = {
   'Report received': 'Natanggap ang report',
   'Photo and GPS stored': 'Naka-save ang litrato at GPS',
   'Responders notified': 'Naabisuhan ang mga responder',
+  // v2.0.17: whether a station heard of the report.
+  'Notifying responders': 'Inaabisuhan ang mga responder',
+  'The fire stations are being alerted': 'Inaalerto na ang mga fire station',
+  'The fire stations are being alerted. Stay somewhere safe.':
+      'Inaalerto na ang mga fire station. Manatili sa ligtas na lugar.',
+  'Once a station has it': 'Kapag nakuha na ng isang station',
+  'No answer': 'Walang sagot',
+  'NO ANSWER YET': 'WALA PANG SUMASAGOT',
+  'No answer yet': 'Wala pang sumasagot',
+  'No fire station has answered your report. Call 911 too.':
+      'Wala pang fire station na sumagot sa report mo. Tumawag din sa 911.',
+  'Call 911 too': 'Tumawag din sa 911',
+  'CALL 911 NOW': 'TUMAWAG NA SA 911',
+  'Call 911 now': 'Tumawag na sa 911',
+  'No station could be reached': 'Walang naabot na station',
+  'RepLiT could not reach a fire station.':
+      'Walang naabot na fire station ang RepLiT.',
+  'A station sees it once it opens RepLiT':
+      'Makikita ito ng station kapag binuksan ang RepLiT',
+  'Your report': 'Report mo',
+  'No connection since {time}.': 'Walang koneksyon mula {time}.',
+  'No connection since {time}': 'Walang koneksyon mula {time}',
+  'New incidents cannot reach you.':
+      'Hindi ka maaabot ng mga bagong insidente.',
+  'This page is from then.': 'Mula pa noon ang page na ito.',
   'Neighbours within 100 m were alerted too':
       'Inalerto rin ang mga kapitbahay sa loob ng 100 m',
   'Waiting to be accepted': 'Naghihintay na tanggapin',
@@ -1708,6 +1776,19 @@ const Map<String, String> kTagalog = {
   'Starts when you tap I am going. Stops at fire out.':
       'Nagsisimula kapag pinindot mo ang Papunta na ako. Tumitigil sa fire out.',
   'No incident needs {unit}': 'Walang insidenteng nangangailangan ng {unit}',
+  'Alerts are off on this phone': 'Naka-off ang mga alerto sa phone na ito',
+  'New incidents do not ring here.':
+      'Hindi tutunog dito ang mga bagong insidente.',
+  'Turn on': 'I-on',
+  'This phone cannot get alerts': 'Hindi maabot ng mga alerto ang phone na ito',
+  'It rings only while RepLiT is open.':
+      'Tumutunog lang ito habang bukas ang RepLiT.',
+  'Do not disturb is on': 'Naka-on ang Do not disturb',
+  'The sound is off on this phone': 'Naka-off ang tunog ng phone na ito',
+  'New incidents arrive without a sound.':
+      'Walang tunog ang pagdating ng mga bagong insidente.',
+  'Incidents that ask for {agencyLabel} appear here.':
+      'Dito lalabas ang mga insidenteng humihingi ng {agencyLabel}.',
   'Incidents that ask for {agencyLabel} arrive here with a sound.':
       'Darating dito nang may tunog ang mga insidenteng humihingi ng {agencyLabel}.',
   'Live now': 'Live ngayon',
@@ -1731,6 +1812,28 @@ const Map<String, String> kTagalog = {
   'Going verifies this incident for every agency.':
       'Kapag pumunta ka, magiging verified ang insidenteng ito para sa bawat ahensiya.',
   'Cancel, go back': 'Kanselahin, bumalik',
+  "I can't go": 'Hindi ako makakapunta',
+  "Can't go to {name}?": 'Hindi makakapunta sa {name}?',
+  'Everyone on this fire sees that you are not coming. If nobody else is going, its stations are alerted again.':
+      'Makikita ng lahat sa sunog na ito na hindi ka darating. Kung wala nang ibang papunta, aalertuhin ulit ang mga istasyon nito.',
+  'You are no longer going.': 'Hindi ka na papunta.',
+  'You are on another fire now': 'Nasa ibang sunog ka ngayon',
+  'Going to this one takes you off it.':
+      'Kapag pumunta ka rito, aalis ka roon.',
+  'A new report came in. Look at it before you reject.':
+      'May bagong report. Tingnan muna ito bago mo i-reject.',
+  'You are not going to this fire. Tap I am going first.':
+      'Hindi ka papunta sa sunog na ito. I-tap muna ang Papunta na ako.',
+  'You are at the fire already. Its Coordinator marks it fire out.':
+      'Nasa sunog ka na. Ang Coordinator nito ang magmamarka ng fire out.',
+  'This fire has not alerted your station. You can follow it, but not do this.':
+      'Hindi pa inaalerto ng sunog na ito ang istasyon mo. Masusubaybayan mo ito, pero hindi mo ito magagawa.',
+  'One of the two incidents has ended, so they stay separate.':
+      'Tapos na ang isa sa dalawang insidente, kaya mananatili silang hiwalay.',
+  'Crews are on their way to both incidents, so they stay separate.':
+      'May mga crew na papunta sa dalawang insidente, kaya mananatili silang hiwalay.',
+  'Too many tries for now. Try again later.':
+      'Masyado nang maraming subok sa ngayon. Subukan ulit mamaya.',
   'You are going. Your location is shared while you go.':
       'Papunta ka na. Ibinabahagi ang lokasyon mo habang papunta ka.',
   'Verified.': 'Verified.',
@@ -3090,6 +3193,11 @@ const Map<String, String> kTagalog = {
   'Keep filling it in': 'Ituloy ang pagpuno',
   'Leave': 'Umalis',
   'No report from your team': 'Walang report mula sa team mo',
+  'No report from': 'Walang report mula sa',
+  'Stopped waiting for a team’s report':
+      'Hindi na hinihintay ang report ng isang team',
+  'Left the response': 'Umalis sa pagresponde',
+  'Nobody going any more': 'Wala nang papunta',
   'Sent {time}': 'Ipinadala {time}',
   'CIAR attached {time}': 'Inilakip ang CIAR {time}',
   'Scene profile, water, backup, crew and narrative':

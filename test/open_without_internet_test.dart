@@ -222,11 +222,12 @@ void main() {
     await settle(tester);
   }
 
-  /// The page closed, with nothing of it left running.
+  /// The page closed, with nothing of it left running: a question without an
+  /// answer is given up as well.
   Future<void> close(WidgetTester tester) async {
     check.stop();
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(ApiClient.uploadLimit);
   }
 
   group('what the phone may open with', () {
@@ -291,7 +292,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(questions(), 2);
       check.stop();
-      await tester.pump(AccountCheck.patience);
+      await tester.pump(ApiClient.signInTimeout);
     });
 
     testWidgets('a server that is down has been reached: there is a signal', (
@@ -500,7 +501,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(check.waiting.value, isFalse);
-      await tester.pump(AccountCheck.patience);
+      await tester.pump(ApiClient.signInTimeout);
       expect(check.waiting.value, isFalse);
       expect(queue.offline.value, isFalse);
     });
@@ -604,7 +605,6 @@ void main() {
       expect(find.byType(MapScreen), findsOneWidget);
       expect(questions(), 2, reason: 'asked again behind the map');
       await close(tester);
-      await tester.pump(AccountCheck.patience);
     });
 
     testWidgets('crews get into their pages too', (tester) async {
@@ -794,22 +794,20 @@ void main() {
       await written(tester, saved);
       expect(queue.pending.value, hasLength(1));
       expect(find.byType(MapScreen), findsOneWidget);
-      await close(tester);
       queue.reset();
-      await tester.pump(AccountCheck.patience);
+      await close(tester);
     });
 
-    testWidgets('otherwise a slow connection has all the time it needs', (
-      tester,
-    ) async {
+    testWidgets('otherwise a slow connection has 30 s', (tester) async {
       answer = (_) => Completer<http.Response>().future;
       await send(tester);
-      await tester.pump(const Duration(seconds: 60));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      expect(queue.pending.value, isEmpty);
+      await tester.pump(const Duration(seconds: 28));
       expect(find.byType(SosReportScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await written(tester, saved);
+      expect(queue.pending.value, hasLength(1));
+      expect(find.byType(MapScreen), findsOneWidget);
+      queue.reset();
       await close(tester);
     });
 

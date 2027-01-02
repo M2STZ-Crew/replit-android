@@ -26,6 +26,11 @@ import 'location_ask.dart';
 ///
 /// It stops by itself when the server refuses a point (403/404): the dispatch
 /// ended — fire out, withdrawn — and there is nothing left to share.
+///
+/// Every point goes out once, with the time the phone was there (v2.0.17). A
+/// phone that had lost the GPS kept sending its last point as a new one: it
+/// stood still on every map and looked alive, and two of them near the fire
+/// counted as having arrived.
 class ResponderTracker {
   ResponderTracker._();
 
@@ -51,6 +56,7 @@ class ResponderTracker {
   Timer? _beat;
   String? _dispatchId;
   Position? _latest;
+  Position? _posted;
   bool _posting = false;
 
   /// Bumped by every [stop], so a [start] still waiting on the permission
@@ -65,7 +71,10 @@ class ResponderTracker {
     required String dispatchId,
   }) async {
     if (sharingFor.value == incidentId && _dispatchId == dispatchId) return;
-    await stop();
+    // Not waited for: two pages that start at the same moment had the same
+    // ticket, and one of their two timers and GPS streams was never stopped
+    // (v2.0.17).
+    unawaited(stop());
     final ticket = _ticket;
     if (!await _permitted(dispatchId)) return;
     if (ticket != _ticket) return; // stopped, or started again, meanwhile
@@ -83,6 +92,7 @@ class ResponderTracker {
     _beat = null;
     _dispatchId = null;
     _latest = null;
+    _posted = null;
     sharingFor.value = null;
     unawaited(_sub?.cancel());
     _sub = null;
@@ -122,17 +132,20 @@ class ResponderTracker {
     final p = _latest;
     final incidentId = sharingFor.value;
     if (p == null || incidentId == null || _posting) return;
+    if (identical(p, _posted)) return;
     _posting = true;
     try {
       await api.postResponderLocation(
         incidentId,
         lat: p.latitude,
         lng: p.longitude,
+        at: p.timestamp,
         accuracyM: p.accuracy >= 0 ? p.accuracy : null,
         speedMps: p.speed >= 0 ? p.speed : null,
         headingDeg: (p.heading >= 0 && p.heading < 360) ? p.heading : null,
         dispatchId: _dispatchId,
       );
+      _posted = p;
     } on ApiException catch (e) {
       // No active dispatch any more (fire out, withdrawn), or no incident.
       if (e.statusCode == 403 || e.statusCode == 404) await stop();

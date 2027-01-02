@@ -14,6 +14,8 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:replit/widgets/design.dart';
+import 'package:replit/alerts/phone_alerts.dart';
 import 'package:replit/api/api_client.dart';
 import 'package:replit/i18n/fire_names.dart';
 import 'package:replit/i18n/i18n.dart';
@@ -410,6 +412,7 @@ void main() {
     bool emailFails = false,
     int fireOutVotes = 0,
     List<Map<String, dynamic>> barangays = const [],
+    List<Map<String, dynamic>>? dispatches,
   }) {
     final known = areas ?? fires();
     // On-scene requests: a new one joins the list.
@@ -482,7 +485,7 @@ void main() {
               },
           ]);
         }
-        if (p.endsWith('/dispatches')) return json(units());
+        if (p.endsWith('/dispatches')) return json(dispatches ?? units());
         if (p.endsWith('/responders/locations')) return json([]);
         if (p.endsWith('/requests')) {
           if (req.method != 'POST') return json(asked);
@@ -745,6 +748,7 @@ void main() {
       ).writeAsBytesSync(bytes!.buffer.asUint8List());
     });
     writeWords('$out/${name}_${light ? 'light' : 'dark'}.txt');
+    await ResponderTracker.instance.stop();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     debugDisableShadows = true;
@@ -930,6 +934,45 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump(const Duration(milliseconds: 500));
         await tester.tap(find.text(t('I am going too')));
+      },
+    );
+    draw(
+      'c05c_accept_on_another_fire',
+      decision,
+      act: (tester) async {
+        ResponderTracker.instance.sharingFor.value = 'elsewhere';
+        addTearDown(() => ResponderTracker.instance.sharingFor.value = null);
+        await tester.tap(
+          find.text(t('Accept').toUpperCase()).hitTestable().first,
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.text(t('I am going too')));
+      },
+    );
+    // v2.0.17: what the report says of its place.
+    Map<String, Map<String, dynamic>> rough() => {
+      'a1': {...fires()['a1']!, 'place_exact_to_m': 1800},
+      'a2': {...fires()['a2']!, 'place_by_hand': true, 'written_at': ago(95)},
+    };
+    draw(
+      'c24_queue_rough_place',
+      shell,
+      client: () => api(areas: rough(), overlaps: const []),
+    );
+    for (final id in ['a1', 'a2']) {
+      draw(
+        'c24_decision_rough_place_$id',
+        (c) => AreaDecisionScreen(areaId: id, me: me, api: c),
+        client: () => api(areas: rough(), overlaps: const []),
+      );
+    }
+    draw(
+      'c22_queue_alerts_off',
+      shell,
+      act: (_) async {
+        PhoneAlerts.trouble.value = AlertTrouble.off;
+        addTearDown(() => PhoneAlerts.trouble.value = null);
       },
     );
     Future<void> reject(WidgetTester tester) => tester.tap(
@@ -1392,6 +1435,36 @@ void main() {
       body: LiveIncidentView(areaId: 'a4', me: me, api: c),
     );
     draw('c11_live', live);
+    // v2.0.17: their own way there, and "I can't go".
+    draw(
+      'c11g_live_going',
+      live,
+      client: () => api(
+        dispatches: [
+          ...units(),
+          {
+            'id': 'mine',
+            'responder_id': me['id'],
+            'responder_name': me['full_name'],
+            'organization_id': me['primary_org_id'],
+            'organization_name': me['organization_name'],
+            'agency_type': 'fire_volunteer',
+            'status': 'active',
+          },
+        ],
+      ),
+      act: (tester) async {
+        final link = find.byWidgetPredicate(
+          (w) => w is TextLink && w.label == t("I can't go"),
+        );
+        await tester.dragUntilVisible(
+          link,
+          find.byType(ListView).last,
+          const Offset(0, -150),
+        );
+        await Scrollable.ensureVisible(tester.element(link), alignment: 0.5);
+      },
+    );
     draw(
       'c12_fire_out',
       live,

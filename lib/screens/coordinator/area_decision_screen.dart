@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,7 @@ import '../../models/coordinator_powers.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/area_map_preview.dart';
+import '../../widgets/cannot_go_sheet.dart';
 import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/hold_button.dart';
@@ -19,6 +21,7 @@ import '../directions_screen.dart';
 import '../subadmin/incident_record_screen.dart';
 import 'report_detail_screen.dart';
 import '../../widgets/loading.dart';
+import '../../widgets/no_connection.dart';
 import '../../widgets/no_emoji.dart';
 import '../../i18n/i18n.dart';
 import '../../widgets/alarm_status_banner.dart';
@@ -59,6 +62,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     incidentChannel(widget.areaId),
   ], _load);
 
+  Timer? _poll;
   AreaView? _area;
   List<Map<String, dynamic>> _reports = const [];
   bool _responding = false;
@@ -83,6 +87,9 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     super.initState();
     _load();
     _live.start();
+    // As every other page of a fire: without the live line it is late, not
+    // wrong (v2.0.17).
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
     // Opening the Area is seeing it: no more reminder pings for it.
     if (widget.me['role'] == 'sub_admin') {
       unawaited(_api.markIncidentSeen(widget.areaId));
@@ -91,6 +98,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
 
   @override
   void dispose() {
+    _poll?.cancel();
     unawaited(_live.dispose());
     super.dispose();
   }
@@ -130,6 +138,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
         'post_incident_report',
         'closed',
       }.contains(area.status)) {
+        _poll?.cancel();
         _loadSummary();
       }
     } catch (_) {
@@ -224,6 +233,8 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
   Future<void> _reject() async {
     final area = _area;
     if (area == null) return;
+    // As the page shows them now: it goes on reading behind the sheet.
+    final seen = math.max(area.reports, _reports.length);
     final choice = await showFrameSheet<RejectChoice>(
       context,
       builder: (_) => RejectSheet(area: area, reports: _reports),
@@ -237,6 +248,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
         choice.reason,
         prank: choice.prank,
         serious: choice.serious,
+        reportsSeen: seen,
       );
       if (!mounted) return;
       _toast(
@@ -376,6 +388,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
     final over = const {'post_incident_report', 'closed'}.contains(area.status);
     const gap = SizedBox(height: 16);
     return [
+      const CrewOffline(padding: EdgeInsets.only(bottom: 16)),
       AlarmStatusBanner(area.alarm, staff: true, compact: true),
       Wrap(
         spacing: 8,
@@ -395,6 +408,7 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
         ],
       ),
       gap,
+      Cautions(area, padding: const EdgeInsets.only(bottom: 16)),
       if (ElsewhereNote.isFor(area)) ...[ElsewhereNote(area), gap],
       if (area.centre != null) ...[
         AreaMapPreview(centres: [area.centre!], label: area.name),
@@ -473,6 +487,9 @@ class _AreaDecisionScreenState extends State<AreaDecisionScreen>
       title: t('Citizen · {pct}% verified', {'pct': pct}),
       subtitle: [
         if (at != null) clockText(at),
+        // It waited on a phone for a signal.
+        if (parseTime(r['written_at']) case final written?)
+          t('written {when}', {'when': whenText(written)}),
         if (photo) t('photo'),
         if (asked.isNotEmpty) t('asked {asked}', {'asked': asked}),
       ].join(' · '),
@@ -734,8 +751,8 @@ class GoSheetState extends State<GoSheet> {
                 )
               : _whatAcceptDoes(),
         ),
-        const SizedBox(height: 16),
         if (!widget.alreadyAccepted) ...[
+          const SizedBox(height: 16),
           ListRow(
             title: t('I am going too'),
             subtitle: t('Dispatch a unit with this Accept'),
@@ -745,9 +762,10 @@ class GoSheetState extends State<GoSheet> {
             ),
             onTap: () => setState(() => _going = !_going),
           ),
-          const SizedBox(height: 16),
         ],
         if (_going) ...[
+          LeavesAnotherFire(area.id),
+          const SizedBox(height: 16),
           SectionHeader(
             t('Unit'),
             meta: _last == null ? null : t('Last used first'),
@@ -774,7 +792,8 @@ class GoSheetState extends State<GoSheet> {
                 ),
               ),
           const SizedBox(height: 12),
-        ],
+        ] else
+          const SizedBox(height: 16),
         AppButton(
           _going
               ? (widget.alreadyAccepted ? t('I am going') : t('Accept and go'))

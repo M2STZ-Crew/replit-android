@@ -1,9 +1,14 @@
 
 package com.m2stz.replit
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationAttributes
@@ -11,6 +16,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -98,6 +104,19 @@ class MainActivity : FlutterActivity() {
                         vibrator()?.cancel()
                         result.success(true)
                     }
+                    // lib/location/location_ask.dart: the exact location, where
+                    // only the approximate one is allowed (v2.0.17).
+                    "exactLocation" -> askForExactLocation(result)
+                    // lib/alerts/phone_alerts.dart: whether an alert would
+                    // show here and be heard, and the page of Settings that
+                    // changes it (v2.0.17).
+                    "alerts" -> result.success(alerts(call.argument<String>("channel")))
+                    "alertSettings" -> result.success(
+                        openAlertSettings(
+                            call.argument<String>("what"),
+                            call.argument<String>("channel")
+                        )
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -148,6 +167,132 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Whether RepLiT's notifications show on this phone, those of [channelId]
+     *  with them; and what keeps them quiet: "dnd" (Do not disturb),
+     *  "channel" (this alert's own sound is off), "silent" (the phone's), or
+     *  nothing. */
+    private fun alerts(channelId: String?): Map<String, Any?> {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channelId != null) {
+                manager?.getNotificationChannel(channelId)
+            } else {
+                null
+            }
+        var blocked = false
+        var soundless = false
+        var ringsThrough = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channel != null) {
+            blocked = channel.importance == NotificationManager.IMPORTANCE_NONE
+            soundless = channel.sound == null ||
+                channel.importance < NotificationManager.IMPORTANCE_DEFAULT
+            ringsThrough = channel.canBypassDnd()
+        }
+        val doNotDisturb = when (manager?.currentInterruptionFilter) {
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_NONE -> !ringsThrough
+            else -> false
+        }
+        val audio = getSystemService(AudioManager::class.java)
+        val silent = audio != null && (
+            audio.ringerMode != AudioManager.RINGER_MODE_NORMAL ||
+                audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0
+            )
+        return mapOf(
+            "shown" to
+                (NotificationManagerCompat.from(this).areNotificationsEnabled() && !blocked),
+            "quiet" to when {
+                doNotDisturb -> "dnd"
+                soundless -> "channel"
+                silent -> "silent"
+                else -> null
+            }
+        )
+    }
+
+    /** The page of the phone's Settings for what [alerts] found in the way;
+     *  RepLiT's own notifications for anything else. False when this phone has
+     *  no such page. */
+    private fun openAlertSettings(what: String?, channelId: String?): Boolean {
+        val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", packageName, null))
+        val sound = Intent(Settings.ACTION_SOUND_SETTINGS)
+        val pages = when {
+            what == "dnd" -> listOf(Intent("android.settings.ZEN_MODE_SETTINGS"), sound)
+            what == "silent" -> listOf(sound)
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> listOf(app)
+            what == "channel" || blockedAlone(channelId) -> listOf(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, channelId),
+                app
+            )
+            else -> listOf(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                app
+            )
+        }
+        for (page in pages) {
+            try {
+                startActivity(page)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // The next one.
+            } catch (_: SecurityException) {
+                // The next one.
+            }
+        }
+        return false
+    }
+
+    /** The notifications show, only those of [channelId] do not. */
+    private fun blockedAlone(channelId: String?): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channelId != null &&
+            NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+            getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(channelId)?.importance ==
+            NotificationManager.IMPORTANCE_NONE
+
+    /** Who waits for the answer to the question below. */
+    private var exactAsked: MethodChannel.Result? = null
+
+    private fun mayUseExactLocation(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** Android 12 lets a person share the approximate location only, and asks
+     *  them about the exact one when an app asks for both again. Before that
+     *  there is no such choice. */
+    private fun askForExactLocation(result: MethodChannel.Result) {
+        if (mayUseExactLocation() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return result.success(mayUseExactLocation())
+        }
+        exactAsked?.success(false)
+        exactAsked = result
+        requestPermissions(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ),
+            ASK_EXACT_LOCATION
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        if (requestCode != ASK_EXACT_LOCATION) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+            return
+        }
+        exactAsked?.success(mayUseExactLocation())
+        exactAsked = null
     }
 
     /** An alert tapped with RepLiT already running; or the "downloaded"
@@ -374,6 +519,8 @@ class MainActivity : FlutterActivity() {
         ) != 0
 
     companion object {
+        private const val ASK_EXACT_LOCATION = 4117
+
         /** The hum under a held button: its steps in milliseconds, and its
          *  strength from the first to the last, of 255. */
         private const val HUM_STEP = 50L

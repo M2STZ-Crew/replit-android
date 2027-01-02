@@ -31,9 +31,11 @@ void main() {
   late List<String> asked;
   late List<String> rung;
   late FakeGeo geo;
+  var offline = false;
 
   http.Client server() => MockClient((req) async {
     asked.add('${req.method} ${req.url.path}');
+    if (offline) throw http.ClientException('no signal');
     final body = switch (req.url.path) {
       '/auth/me' => {'id': 'u1', 'role': 'general_user'},
       '/areas/a1' => area,
@@ -53,6 +55,7 @@ void main() {
       ..fresh = (Completer<Position>()..complete(fix(14.5378, 121.0014)));
     GeolocatorPlatform.instance = geo;
     SosLocation.instance.reset();
+    offline = false;
     asked = [];
     rung = [];
     area = {
@@ -189,6 +192,27 @@ void main() {
       await tester.tap(find.text('BACK TO MAP'));
       await tester.pumpAndSettle();
       expect(find.text('the map'), findsOneWidget);
+    });
+
+    // v2.0.17: the fire may be out, or much nearer, by now.
+    testWidgets('says since when it has no connection, and still asks', (
+      tester,
+    ) async {
+      await app(tester);
+      await ask(tester);
+      expect(find.textContaining('No connection since'), findsNothing);
+      offline = true;
+      await tester.pump(const Duration(seconds: 15));
+      await settle(tester);
+      expect(find.textContaining('No connection since'), findsNothing);
+      await tester.pump(const Duration(seconds: 15));
+      await settle(tester);
+      expect(find.textContaining('No connection since'), findsOneWidget);
+      expectAsking();
+      offline = false;
+      await tester.pump(const Duration(seconds: 15));
+      await settle(tester);
+      expect(find.textContaining('No connection since'), findsNothing);
     });
 
     testWidgets('goes on asking when another fire is out', (tester) async {

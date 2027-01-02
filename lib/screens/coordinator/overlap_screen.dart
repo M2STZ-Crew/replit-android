@@ -10,6 +10,7 @@ import '../../widgets/coordinator_kit.dart';
 import '../../widgets/design.dart';
 import '../../widgets/map_cards.dart';
 import '../../widgets/map_marker.dart';
+import '../../widgets/no_connection.dart';
 import 'coordinator_feed.dart';
 import '../../i18n/fire_names.dart';
 import '../../i18n/i18n.dart';
@@ -175,6 +176,7 @@ class _OverlapScreenState extends State<OverlapScreen> {
                     kScrollFadeEndPadding,
                   ),
                   children: [
+                    const CrewOffline(padding: EdgeInsets.only(bottom: 16)),
                     if (centres.isNotEmpty) ...[
                       AreaMapPreview(centres: centres),
                       const SizedBox(height: 16),

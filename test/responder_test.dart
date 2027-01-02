@@ -167,12 +167,12 @@ void main() {
         expect(posted, hasLength(2));
         expect(posted.last['lat'], 14.503);
 
+        // No new fix, nothing new to say (v2.0.17); then it goes on.
+        await tester.pump(const Duration(seconds: 15));
+        expect(posted, hasLength(2));
+        geo.streams.single.add(at(14.504));
         await tester.pump(const Duration(seconds: 5));
-        expect(
-          posted,
-          hasLength(3),
-          reason: 'the beat keeps going with no new fix',
-        );
+        expect(posted, hasLength(3));
         await tracker.stop();
       },
     );
@@ -193,6 +193,22 @@ void main() {
         hasLength(1),
         reason: 'nothing more is sent after the refusal',
       );
+    });
+
+    testWidgets('two pages that start it at the same moment leave nothing '
+        'running behind', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      tracker.api = server();
+      await Future.wait([
+        tracker.start(incidentId: 'a1', dispatchId: 'd1'),
+        tracker.start(incidentId: 'a1', dispatchId: 'd1'),
+      ]);
+      expect(tracker.sharingFor.value, 'a1');
+      await tracker.stop();
+      // The GPS is off, and so is the five-second beat: flutter_test fails on
+      // a timer that is left.
+      await tester.pump();
+      expect(geo.streams.where((s) => s.hasListener), isEmpty);
     });
 
     testWidgets('opening the incident again does not start a second stream', (

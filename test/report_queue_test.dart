@@ -112,6 +112,7 @@ void main() {
         'id': 'r1',
         'device_lat': r.lat,
         'device_lng': r.lng,
+        'area_id': 'a1',
         'created_at': DateTime.now().toUtc().toIso8601String(),
       },
     ];
@@ -276,6 +277,7 @@ void main() {
             {
               'device_lat': r.lat,
               'device_lng': r.lng,
+              'area_id': 'a1',
               'created_at': DateTime.now().toUtc().toIso8601String(),
             },
           ];

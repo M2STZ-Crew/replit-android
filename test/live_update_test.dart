@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -260,6 +261,61 @@ void main() {
       containsAll(['fire_volunteer', 'medical']),
       reason: 'the next Track it live starts from this',
     );
+  });
+
+  // v2.0.17 (backend v1.12.74): the only crew can't come, so the stations are
+  // alerted again. The page went on saying "On the way".
+  testWidgets('a crew that can\'t come after all: no longer "On the way"', (
+    tester,
+  ) async {
+    var status = 'en_route';
+    final late = <Completer<http.Response>>[];
+    var holding = false;
+    http.Response area(String status) => http.Response(
+      jsonEncode({
+        'id': 'a1',
+        'designation': 'Area 1.2',
+        'status': status,
+        'report_count': 1,
+        'centroid_lat': 14.5380,
+        'centroid_lng': 121.0016,
+      }),
+      200,
+    );
+    await pump(
+      tester,
+      ApiClient(
+        client: MockClient((req) async {
+          if (req.url.path != '/areas/a1') return http.Response('[]', 200);
+          if (!holding) return area(status);
+          late.add(Completer());
+          return late.last.future;
+        }),
+      ),
+    );
+    Future<void> wait(int seconds) async {
+      for (var i = 0; i < seconds; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    expect(find.text('ON THE WAY'), findsWidgets);
+    status = 'verified';
+    await wait(13);
+    expect(find.text('ON THE WAY'), findsNothing);
+
+    // Two reads on their way at once: the older one lands last.
+    holding = true;
+    await wait(24);
+    expect(late, hasLength(2));
+    late[1].complete(area('en_route'));
+    await wait(1);
+    expect(find.text('ON THE WAY'), findsNWidgets(2));
+    late[0].complete(area('verified'));
+    await wait(1);
+    expect(find.text('ON THE WAY'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(ApiClient.answerLimit);
   });
 
   testWidgets('once the fire is out it says so and stops offering help', (

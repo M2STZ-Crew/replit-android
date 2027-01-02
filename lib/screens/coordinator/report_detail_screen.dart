@@ -39,6 +39,11 @@ class ReportDetailScreen extends StatelessWidget {
     final asked = askedFor(
       ((r['selected_agencies'] as List?) ?? const []).whereType<String>(),
     );
+    final byHand = r['place_by_hand'] == true;
+    final rough = placeCautionOf(
+      exactTo: (r['device_gps_accuracy_m'] as num?)?.toDouble(),
+    );
+    final late = timeCautionOf(parseTime(r['written_at']));
     return Scaffold(
       backgroundColor: pal.background,
       body: SafeArea(
@@ -107,14 +112,36 @@ class ReportDetailScreen extends StatelessWidget {
                         future: PlaceNames.of(lat, lng),
                         builder: (context, snap) => ListRow(
                           leading: const IconPlate(AppIcons.locationOn),
-                          title: t('Where the phone was'),
+                          title: byHand
+                              ? t('Where they set it on the map')
+                              : t('Where the phone was'),
                           subtitle: [
-                            ?snap.data?.line,
+                            // A street is not known of a place this rough.
+                            if (rough == null) ?snap.data?.line,
                             degrees(lat, lng),
                           ].join(' · '),
                         ),
                       ),
                     const SizedBox(height: 16),
+                    if (rough != null) ...[
+                      InlineAlert(
+                        tone: AlertTone.warning,
+                        title: rough,
+                        body: t(
+                          'The phone gave only an approximate location. The '
+                          'photo or what they wrote may show the place.',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (late != null) ...[
+                      InlineAlert(
+                        tone: AlertTone.warning,
+                        title: late,
+                        body: t('The phone had no signal when it was written.'),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (r['gps_discrepancy_flag'] == true)
                       InlineAlert(
                         tone: AlertTone.warning,

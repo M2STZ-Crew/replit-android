@@ -1,9 +1,22 @@
 import 'package:latlong2/latlong.dart';
 import '../i18n/fire_names.dart';
 import '../i18n/i18n.dart';
+import '../location/live_position.dart' show aboutDistance;
 import '../location/place_names.dart';
+import '../location/sos_location.dart';
 import 'field_ops.dart';
 import 'alarm_status.dart';
+
+/// The same of one report ([AreaView.placeCaution], [AreaView.timeCaution]).
+String? placeCautionOf({double? exactTo, bool byHand = false}) => byHand
+    ? t('Place set on the map by hand')
+    : exactTo != null && exactTo > SosLocation.exactEnough
+    ? t('Place may be {distance} off', {'distance': aboutDistance(exactTo)})
+    : null;
+
+String? timeCautionOf(DateTime? written) => written == null
+    ? null
+    : t('Written {when}, sent later', {'when': whenText(written)});
 
 /// One incident Area as the coordinator screens read it, from a GET
 /// /incidents row (IncidentSummary) or GET /incidents/{id} (IncidentDetail).
@@ -153,6 +166,18 @@ class AreaView {
   DateTime? at(String key) => parseTime(raw[key]);
 
   DateTime? get reportedAt => at('reported_at');
+
+  /// What a crew has to know before it goes by the place: that no phone gave
+  /// it exactly, or that it was set by hand ("Place may be 2 km off",
+  /// backend v1.12.74). Null for one a phone was at.
+  String? get placeCaution => placeCautionOf(
+    exactTo: (raw['place_exact_to_m'] as num?)?.toDouble(),
+    byHand: raw['place_by_hand'] == true,
+  );
+
+  /// "Written today 2:05 PM, sent later": every report of it waited for a
+  /// signal, so it burns since before it was reported (backend v1.12.74).
+  String? get timeCaution => timeCautionOf(at('written_at'));
 
   List<String> _agencies(String key) =>
       ((raw[key] as List?) ?? const []).whereType<String>().toList();

@@ -12,6 +12,7 @@ import 'api/api_client.dart';
 import 'api/phone_gate.dart';
 import 'api/push_service.dart';
 import 'app_version.dart';
+import 'api/report_job.dart';
 import 'api/report_queue.dart';
 import 'screens/splash_screen.dart';
 import 'widgets/launch_mark.dart';
@@ -33,9 +34,11 @@ import 'screens/report_status_screen.dart';
 import 'screens/role_gate.dart';
 import 'alerts/app_start.dart';
 import 'alerts/inbox_watcher.dart';
+import 'alerts/phone_alerts.dart';
 import 'location/last_place.dart';
 import 'screens/signed_in_elsewhere_screen.dart';
 import 'screens/start_over.dart';
+import 'widgets/still_burning.dart';
 import 'widgets/toast.dart';
 
 Future<void> main() async {
@@ -79,7 +82,10 @@ Future<void> main() async {
   // Where the map opens: the last spot this phone knew (v1.12.43).
   await LastPlace.load();
   // A report saved with no signal in an earlier session starts retrying now,
-  // and says so wherever the person is in the app when it finally goes.
+  // and says so wherever the person is in the app when it finally goes. One
+  // from more than an hour ago asks first (v2.0.17).
+  ReportJob.listen();
+  ReportQueue.instance.asks.addListener(() => unawaited(StillBurning.offer()));
   unawaited(ReportQueue.instance.load());
   ReportQueue.instance.delivered.listen((report) {
     PushService.messengerKey.currentState?.toast(
@@ -209,6 +215,11 @@ class _RepLitAppState extends State<RepLitApp> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     // Opened without internet: there may be some now.
     unawaited(AccountCheck.instance.ask());
+    // Sent, or asked about, at once.
+    unawaited(ReportQueue.instance.flush());
+    unawaited(StillBurning.offer());
+    // Back from the phone's Settings, perhaps.
+    unawaited(PhoneAlerts.look());
     _keepLocationFresh();
     unawaited(_syncClosedReports());
     // Back to the front: a newer release? (At most every 15 minutes.)

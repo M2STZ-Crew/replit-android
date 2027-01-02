@@ -9,6 +9,7 @@ import 'package:geolocator_platform_interface/geolocator_platform_interface.dart
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:replit/api/api_client.dart';
 import 'package:replit/api/live_hub.dart';
@@ -257,6 +258,9 @@ void main() {
   });
 
   group('the staff map layers', () {
+    // A layer is asked for with the mark of the saved one (MapCache.markOf).
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
     test('every chip has data behind it', () {
       final layers = opsLayers(ApiClient());
       expect(layers.first.key, 'incidents');

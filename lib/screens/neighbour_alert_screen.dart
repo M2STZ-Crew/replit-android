@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../alerts/fire_on_screen.dart';
 import '../alerts/touch.dart';
 import '../api/api_client.dart';
+import '../api/last_answer.dart';
 import '../diagnostics/report_timing.dart';
 import '../location/place_names.dart';
 import '../location/sos_location.dart';
@@ -17,6 +18,7 @@ import '../models/resident_status.dart';
 import '../theme.dart';
 import '../widgets/design.dart';
 import '../widgets/field_ops.dart';
+import '../widgets/no_connection.dart';
 import '../widgets/report_gate.dart';
 import '../widgets/proximity_map.dart';
 import '../i18n/fire_names.dart';
@@ -132,10 +134,13 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen>
     if (mounted) setState(() {});
   }
 
+  final LastAnswer _answers = LastAnswer();
+
   Future<void> _load() async {
     try {
       final area = await _api.getArea(widget.areaId);
       if (!mounted) return;
+      _answers.came();
       setState(() => _area = area);
       if (_ended != null) _poll?.cancel();
       final c = _centre;
@@ -143,7 +148,9 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen>
       final name = await PlaceNames.of(c.latitude, c.longitude);
       if (mounted) setState(() => _street = name.street);
     } catch (_) {
-      // Without the area the screen still asks the question.
+      // Without the area the screen still asks the question. With one, it
+      // says from when it is.
+      if (mounted) setState(_answers.missed);
     }
   }
 
@@ -342,6 +349,10 @@ class _NeighbourAlertScreenState extends State<NeighbourAlertScreen>
           padding: const EdgeInsets.fromLTRB(24, 36, 24, 30),
           gap: 24,
           content: [
+            NoConnection(
+              ended == null ? _answers.lostSince : null,
+              padding: const EdgeInsets.only(bottom: 16),
+            ),
             _badges(ended),
             const SizedBox(height: 16),
             _proximityMap(ended),
