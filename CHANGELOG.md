@@ -49,7 +49,8 @@ with an older one the app is as it was.
   could not load them before. One pressed twice rings once.
 - An alert that arrives late, because the phone slept, no longer rings for a fire that is
   over.
-- The post-incident report asks for no names of victims.
+- The post-incident report asks for no names of victims. The keyboard no longer comes
+  back by itself after a truck, a driver or the equipment was picked.
 - The page of the personal email says how long to wait before another one.
 
 **Everyone**

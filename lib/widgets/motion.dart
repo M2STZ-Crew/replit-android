@@ -116,6 +116,10 @@ const double kSheetMaxHeight = 0.9;
 /// like alarm level to get back to incident detail but it isn't"). A long
 /// one used to fill the screen, its handle under the status bar, where a
 /// swipe down pulls the phone's own notifications instead.
+///
+/// A field somebody was writing in gives up the keyboard first: it got it back
+/// as the sheet closed, and the page jumped to it (v2.0.18, the post-incident
+/// report).
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -127,25 +131,31 @@ Future<T?> showAppSheet<T>({
   bool enableDrag = true,
   bool useRootNavigator = false,
   BoxConstraints? constraints,
-}) => showModalBottomSheet<T>(
-  context: context,
-  builder: (sheet) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(sheet).height * kSheetMaxHeight,
+}) {
+  final focus = FocusManager.instance.primaryFocus;
+  if (focus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+    focus!.unfocus();
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    builder: (sheet) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(sheet).height * kSheetMaxHeight,
+      ),
+      child: Builder(builder: builder),
     ),
-    child: Builder(builder: builder),
-  ),
-  backgroundColor: backgroundColor,
-  shape: shape,
-  isScrollControlled: isScrollControlled,
-  useSafeArea: useSafeArea,
-  isDismissible: isDismissible,
-  enableDrag: enableDrag,
-  useRootNavigator: useRootNavigator,
-  constraints: constraints,
-  barrierColor: context.pal.scrim,
-  sheetAnimationStyle: Motion.of(context).sheet,
-);
+    backgroundColor: backgroundColor,
+    shape: shape,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    useRootNavigator: useRootNavigator,
+    constraints: constraints,
+    barrierColor: context.pal.scrim,
+    sheetAnimationStyle: Motion.of(context).sheet,
+  );
+}
 
 /// [showDialog] with the same timing and scrim as [showAppSheet].
 Future<T?> showAppDialog<T>({
